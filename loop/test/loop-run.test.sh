@@ -183,6 +183,45 @@ eq "only the idle session of a task with an open MR is closed when sessions exce
 lacks "a closed session leaves no record" "$RECORDS" "$TMP/web-app/.claude/worktrees/EX-2"$'\t'
 has "a working session keeps its record" "$RECORDS" "$TMP/web-app/.claude/worktrees/EX-22"$'\t'
 
+for task in EX-30 EX-31; do printf -- '---\ntask: %s\nstatus: ready\n---\n' "$task" > "$LOOP/specs/$task.md"; done
+printf -- '---\ntask: UT-30\nstatus: ready\n---\n' > "$LOOP/specs/UT-30.md"
+printf 'NOTIFY: none\nPICK: EX-30 web-app low\nPICK: EX-31 web-app low\nPICK: UT-30 api low\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+LOOP_MAX_WORKERS=9 run_loop
+eq "the first pick of a repo starts" "$(state get EX-30 status)" "working"
+has "a second pick of the same repo waits for the next run" "$LOG" "worker skipped — EX-31: this run already started a Worker in web-app"
+eq "a pick of another repo starts in the same run" "$(state get UT-30 status)" "working"
+lacks "the report keeps no WAITING line" "$LOOP/state/last-triage.md" "WAITING:"
+
+chained() { LOOP_CHAINED=1 run_loop; }
+triaged() { rm -f "$FAKE_HOME/triage-prompt.txt"; "$@"; [ -f "$FAKE_HOME/triage-prompt.txt" ] && echo yes || echo no; }
+quiet_round() { printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\nWAITING: %s\n' "$1" > "$FAKE_HOME/triage-out"; run_loop; }
+
+quiet_round 0
+eq "a chained run triages while a ready spec has no Worker" "$(triaged chained)" "yes"
+for task in EX-20 EX-21 EX-31; do state set "$task" working repo=web-app; done
+spec block OT-1 "gone" ; spec block EX-1 "gone"
+quiet_round 0
+eq "a chained run triages while a design can start" "$(triaged chained)" "yes"
+rm -rf "$LOOP/designs"/*
+quiet_round 0
+eq "a chained run with nothing waiting skips triage" "$(triaged chained)" "no"
+has "the skip is logged" "$LOG" "triage skipped — the last round left nothing waiting"
+eq "a run the owner starts always triages" "$(triaged run_loop)" "yes"
+eq "a chained run for one task always triages" "$(ONLY_TASK=EX-1 triaged chained)" "yes"
+quiet_round 2
+eq "a chained run triages while a task waits for a slot" "$(triaged chained)" "yes"
+quiet_round ""
+eq "a chained run triages when triage gave no count" "$(triaged chained)" "yes"
+quiet_round 0
+state set EX-31 merged
+eq "a chained run triages after a merge" "$(triaged chained)" "yes"
+quiet_round 0
+echo changed > "$LOOP/workspace.md"
+eq "a chained run triages after the sprint file changes" "$(triaged chained)" "yes"
+printf 'NOTIFY: none\nPICK: none\nDESIGN: UT-9 nowhere low\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+run_loop
+eq "a chained run triages after a design that could not start" "$(triaged chained)" "yes"
+
 printf 'true\n' > "$TMP/probe.sh"
 orca() { HOME="$FAKE_HOME" LOOP_ORCA="$BIN/orca" "$LOOP/bin/loop-orca" "$@"; }
 LOOP_ORCA_WORKSPACE="$TMP/elsewhere" orca launch "probe" "$TMP/outside" "$TMP/probe.sh"

@@ -1,0 +1,57 @@
+#!/bin/bash
+set -u
+
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+STATE="$LOOP_DIR/bin/loop-state"
+
+usage() {
+  cat >&2 <<'USAGE'
+loop-env-example adds key names to the tracked .env.example of a Loop task's worktree, and nothing else.
+
+  loop-env-example <task> <path to .env.example> <KEY>...   append each missing KEY as "KEY=" and stage the file
+
+It takes key names only, never a value, and prints only the names it was given.
+USAGE
+  exit 2
+}
+
+die() { echo "loop-env-example: $*" >&2; exit 1; }
+
+check_keys() {
+  local key
+  for key in "$@"; do
+    [[ "$key" =~ ^[A-Z][A-Z0-9_]*$ ]] || die "a key name is capitals, digits and _ with no value"
+  done
+}
+
+find_file() {
+  local worktree real root
+  case "$("$STATE" get "$TASK" status)" in working|mr-open) ;; *) die "$TASK is not working or mr-open" ;; esac
+  worktree=$("$STATE" path "$("$STATE" get "$TASK" repo)" "$TASK") || die "no worktree path for $TASK"
+  [ -d "$worktree" ] || die "no worktree at $worktree"
+  case "/$1/" in *"/../"*|//*) die "the path is relative to the worktree" ;; esac
+  [ "$(basename "$1")" = .env.example ] || die "only .env.example, not $(basename "$1")"
+  [ ! -L "$worktree/$1" ] || die "$1 is a link"
+  git -C "$worktree" ls-files --error-unmatch -- "$1" >/dev/null 2>&1 || die "$1 is not tracked by git"
+  real=$(cd "$worktree/$(dirname "$1")" && pwd -P) || die "no folder for $1"
+  root=$(cd "$worktree" && pwd -P)
+  case "$real/" in "$root/"*) ;; *) die "$1 is outside the worktree" ;; esac
+  WORKTREE="$worktree"
+}
+
+append_key() {
+  local file="$1" key="$2"
+  if grep -Eq "^[[:space:]]*(export[[:space:]]+)?$key=" "$file"; then echo "kept $key"; return; fi
+  [ -z "$(tail -c 1 "$file")" ] || printf '\n' >> "$file" || die "could not write the file"
+  printf '%s=\n' "$key" >> "$file" || die "could not write the file"
+  echo "added $key"
+}
+
+[ $# -ge 3 ] || usage
+TASK="$1" TARGET="$2"
+shift 2
+case "$TASK" in ""|*/*|.*|-*) die "bad task key '$TASK'" ;; esac
+check_keys "$@"
+find_file "$TARGET"
+for key in "$@"; do append_key "$WORKTREE/$TARGET" "$key"; done
+git -C "$WORKTREE" add -- "$TARGET" || die "could not stage $TARGET"

@@ -12,5 +12,5 @@ if [ -e "$LOOP_DIR/state/paused" ]; then
   exit 0
 fi
 mkdir -p "$LOOP_DIR/logs"
-nohup "$LOOP_DIR/bin/loop-run.sh" >> "$LOOP_DIR/logs/runner.log" 2>&1 < /dev/null &
+LOOP_CHAINED=1 nohup "$LOOP_DIR/bin/loop-run.sh" >> "$LOOP_DIR/logs/runner.log" 2>&1 < /dev/null &
 echo "loop-next: started a run"

@@ -29,6 +29,7 @@ SPECS="$LOOP_DIR/specs"
 LOCK="$LOOP_DIR/state/run.lock"
 mkdir -p "$LOOP_DIR/logs" "$LOOP_DIR/state"
 
+QUIET="$LOOP_DIR/state/quiet-triage"
 notify() {
   osascript -e "display notification \"$1\" with title \"Loop\"" >/dev/null 2>&1
 }
@@ -316,6 +317,31 @@ $OTHER_RELEASE_NOTE"
 spec_ready() { grep -qx 'status: ready' "$SPECS/$1.md" 2>/dev/null; }
 READY_SPECS=$(grep -lx 'status: ready' "$SPECS"/*.md 2>/dev/null | xargs -n1 basename 2>/dev/null | sed 's/\.md$//')
 
+merged_tasks() { "$STATE" list merged | cut -d' ' -f1 | sort; }
+quiet_key() { { echo "$TODAY $MERGE_BACK_PENDING"; cat "$LOOP_DIR/workspace.md" 2>/dev/null; merged_tasks; } | cksum; }
+unhandled_spec() {
+  local task
+  for task in $READY_SPECS; do "$STATE" get "$task" >/dev/null || return 0; done
+  return 1
+}
+startable_design() { "$SPEC" list | cut -d' ' -f2 | grep -qxE 'none|redo|blocked'; }
+nothing_to_triage() {
+  [ "${LOOP_CHAINED:-0}" = 1 ] && [ -z "${ONLY_TASK:-}" ] && [ "${TRIAGE_ONLY:-0}" != 1 ] || return 1
+  [ "$(cat "$QUIET" 2>/dev/null)" = "$(quiet_key)" ] || return 1
+  ! unhandled_spec && ! startable_design
+}
+remember_quiet() {
+  [ -z "${ONLY_TASK:-}" ] || return 0
+  rm -f "$QUIET"
+  [ "$WAITING" = 0 ] && quiet_key > "$QUIET"
+  return 0
+}
+if nothing_to_triage; then
+  log "## $NOW triage skipped — the last round left nothing waiting and nothing to start since"
+  trim_idle_sessions
+  exit 0
+fi
+
 OUT=$(cd "$LOOP_DIR" && claude -p "/jk-loop:triage
 
 Only task: ${ONLY_TASK:-(all)}
@@ -362,12 +388,13 @@ fi
 MSG=$(field "$OUT" NOTIFY)
 PICKS=$(printf '%s\n' "$OUT" | grep '^PICK:' | sed 's/^PICK: *//' | grep -v '^none$')
 DESIGN_PICKS=$(printf '%s\n' "$OUT" | grep '^DESIGN:' | sed 's/^DESIGN: *//' | grep -v '^none$')
+WAITING=$(field "$OUT" WAITING)
 CLOSED=$(printf '%s\n' "$OUT" | grep '^CLOSED:' | sed 's/^CLOSED: *//' | grep -v '^none$' | tr '\n' ' ')
 if [ -n "${ONLY_TASK:-}" ]; then
   PICKS=$(printf '%s\n' "$PICKS" | grep "^$ONLY_TASK ")
   DESIGN_PICKS=$(printf '%s\n' "$DESIGN_PICKS" | grep "^$ONLY_TASK ")
 fi
-REPORT=$(printf '%s\n' "$OUT" | tail -n +$((NLINE + 1)) | grep -v -e '^PICK:' -e '^DESIGN:' -e '^CLOSED:')
+REPORT=$(printf '%s\n' "$OUT" | tail -n +$((NLINE + 1)) | grep -v -e '^PICK:' -e '^DESIGN:' -e '^CLOSED:' -e '^WAITING:')
 printf '%s\n' "$REPORT" > "$LAST"
 log "## $NOW triage" "" "PICK: ${PICKS:-none}" "WORKERS: $WORKING working · $SLOTS free of $MAX_WORKERS" \
   "DESIGN: ${DESIGN_PICKS:-none}" "DESIGNERS: $DESIGNING designing · $MAX_DESIGNERS per space · full: ${FULL_SPACES:-none}" \
@@ -378,11 +405,14 @@ if [ -n "${CLOSED// /}" ]; then
   [ -n "$CLEANED" ] && { DID=1; log "## $NOW cleanup (closed outside the Loop)" "" "$CLEANED" ""; }
 fi
 
+remember_quiet
+
 # ---------- Workers ----------
 [ "${TRIAGE_ONLY:-0}" = "1" ] && exit 0
 [ -z "$PICKS" ] && [ -z "$DESIGN_PICKS" ] && exit 0
 
 STARTED=0
+STARTED_REPOS=" "
 while read -r TASK REPO RISK AFTER; do
   [ -z "$TASK" ] && continue
   if BLOCKER=$(blocker_unfinished "${AFTER#after=}"); then
@@ -391,14 +421,17 @@ while read -r TASK REPO RISK AFTER; do
   fi
   spec_ready "$TASK" || { log "## $NOW worker skipped — $TASK: no ready spec in $SPECS"; continue; }
   [ "$STARTED" -ge "$SLOTS" ] && { log "## $NOW worker skipped — $TASK: no free Worker slot"; continue; }
+  case "$STARTED_REPOS" in *" $REPO "*) log "## $NOW worker skipped — $TASK: this run already started a Worker in $REPO"; continue ;; esac
   start_worker "$TASK" "$REPO" "$RISK"
   STARTED=$((STARTED + 1))
+  STARTED_REPOS="$STARTED_REPOS$REPO "
 done <<< "$PICKS"
 
 while read -r TASK REPO RISK; do
   [ -z "$TASK" ] && continue
-  [ "$(designing_in "$(space_of "$TASK")")" -ge "$MAX_DESIGNERS" ] && { log "## $NOW designer skipped — $TASK: no free Designer slot in $(space_of "$TASK")"; continue; }
+  [ "$(designing_in "$(space_of "$TASK")")" -ge "$MAX_DESIGNERS" ] && { rm -f "$QUIET"; log "## $NOW designer skipped — $TASK: no free Designer slot in $(space_of "$TASK")"; continue; }
   start_designer "$TASK" "$REPO" "$RISK"
+  case "$("$SPEC" status "$TASK")" in designing|proposed|approved|split) ;; *) rm -f "$QUIET" ;; esac
   DESIGNING_KEYS=$("$SPEC" list designing | cut -d' ' -f1)
 done <<< "$DESIGN_PICKS"
 trim_idle_sessions

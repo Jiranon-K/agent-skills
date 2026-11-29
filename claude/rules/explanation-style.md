@@ -13,6 +13,10 @@ Every reply that explains something (how a thing works, why it is that way, what
 - **`unslop`**: short declarative sentences, active voice, no em dash, no colon as a mid-sentence connector, no framing labels ("key insight", "TL;DR", "the tricky part"), no forced groups of three, no decorative emoji, no chatbot phrases, no closing summary that repeats the answer.
 - **A conversation, not a lecture.** No quizzes and no pacing theater. Put any offer to go deeper at the end, in one line.
 
+## Drafts for other people
+
+Every text that someone else will read (a Workspace or GitLab comment, an MR description, a chat message, a doc) goes through pstack's `unslop` before I see it, without waiting for me to type the slash command. A text that explains something technical also goes through `technical-writing`. `Read` the skill file under `~/loop/pstack/skills/<name>/SKILL.md` and follow it. The language of each place stays as `thai-language.md` and the repo say, and showing me the exact draft before posting still holds.
+
 ## Artifacts
 
 A page that explains (an Artifact) follows the same rules. Published overviews of my systems are Claude Artifacts, never a local `.html` file.

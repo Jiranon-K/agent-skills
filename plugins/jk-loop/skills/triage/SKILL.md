@@ -82,7 +82,7 @@ The prompt gives `Worker slots: N`. Pick up to N tasks (0 → none) that have `r
 3. Then priority: URGENT > HIGH > MEDIUM > LOW.
 4. Then oldest `updatedAt`.
 
-Never pick a `web-app` task while the release context says merge-back is pending (>0). Never pick two tasks for the same repo in one run. Never pick a task whose design in the "Designs" list names several repos (`repo=a,b`) or is `split`: a Worker builds one repo, so each part is picked as its own task once the owner has handed it out.
+Never pick a `web-app` task while the release context says merge-back is pending (>0). The runner starts at most one Worker per repo in one run and skips the second pick, so give a free slot to a task of another repo when there is one. Never pick a task whose design in the "Designs" list names several repos (`repo=a,b`) or is `split`: a Worker builds one repo, so each part is picked as its own task once the owner has handed it out.
 
 A **ready spec** is `~/loop/specs/<task key>.md` with the line `status: ready`: the owner approved the Designer's package with `/jk-loop:design-review`, or wrote the spec by hand. Never write or edit a spec. A `route=agent` task without one is not picked: it goes to design (below).
 
@@ -99,6 +99,7 @@ Then one line per pick: `PICK: <task key> <repo key> <risk>` (repo key = first c
 When the prompt says `Only task: <task key>`, triage that task alone: route it, and write a `PICK` or `DESIGN` line for it only. Every other task keeps its row in the report from the previous report.
 Then one line per task sent to design: `DESIGN: <task key> <repo key> <risk>`, or a single `DESIGN: none`. For a task that touches several repos write every repo key joined by commas with no space, the repo that holds most of the change first: `DESIGN: <task key> <repo key>,<repo key> <risk>`.
 Then one line per task closed outside the Loop: `CLOSED: <task key>`, or a single `CLOSED: none`. A key qualifies when it is in "Ready specs" or "Designs", is not in "Handled tickets", is missing from the open tasks you listed, and `get_task <key>` shows it in a done or cancelled status. A task that only moved to another assignee or is still open does not qualify. The runner archives its spec and design package.
+Then one line `WAITING: <n>`: how many tasks qualified for a pick or a design this run and got no line because no slot was free, plus every unfinished read that could have qualified one. Write `WAITING: 0` only when you are sure there is none. The runner skips the next chained triage on a 0.
 
 Then a Thai markdown report. Every task cell is a link to its task URL from `workspace.md`, written `[APP-39](<url>)`, so the summary can link it without tools.
 

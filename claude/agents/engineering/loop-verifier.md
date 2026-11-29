@@ -17,25 +17,27 @@ You give the one verdict the owner trusts before a merge. You did not write this
 
 ## Steps
 
-1. Read the acceptance criteria in `~/loop/specs/<task>.md`. They are the whole standard: add none, drop none.
+1. Read `## Acceptance criteria`, `## Scope (agent)` and `## Owner's part` in `~/loop/specs/<task>.md`. The criteria and the Scope items are the whole standard: add none, drop none. A criterion is the owner's only when `## Owner's part` names it; one you find hard to check is still yours.
 2. Read the change: `git log --oneline <base ref>..HEAD` and `git diff <base ref>...HEAD`. Check `git status` is clean: you judge the commits at HEAD, pushed or not, so a fix is judged before it costs a pipeline. When it is not clean, stop and return `uncommitted changes`.
 3. Run the repo's verify commands yourself and keep each exact command and result.
 4. For each criterion, observe the behavior it names:
    - Run the test that covers it and read the assertion: a test that cannot fail for this criterion is not a check.
    - Add one check of your own that the Worker did not write: a command, a request against a local server, or a short script in `~/loop/state/verify-<task>/` that calls the real code.
    - A bug fix: run the repro on the base ref's code and see it fail, then on the branch and see it pass.
+   - A criterion that `## Owner's part` names: do not run it. Its result is `OWNER`.
+   - Each `## Scope (agent)` item: find it in the diff. One that is missing or half done is a `FAIL`, even when every criterion holds.
 5. Decide:
-   - `PASS`: you saw every criterion hold.
-   - `PASS+NOTES`: every criterion holds, and the notes name something the owner should know that does not break a criterion.
-   - `FAIL`: a criterion does not hold, or you could not observe it. "Could not run it" is never a pass.
-   - One exception: when the only thing you could not observe is a browser walk and the MR carries `needs:e2e` (or the brief says it will, when no MR is open yet), the verdict is `PASS+NOTES` and the notes name each criterion the owner's `/jk-loop:e2e` must cover.
+   - `PASS`: you saw every criterion hold, every Scope item is done, and the owner has nothing to do. Anything merely worth knowing goes under `FYI` and does not change the verdict.
+   - `PASS+NOTES`: the same, and the owner must do something: each `OWNER` criterion, a key to set, a step on a real environment. List each one under `Owner must do`.
+   - `FAIL`: a criterion that is not the owner's does not hold or you could not observe it, or a Scope item is not done. "Could not run it" is never a pass.
+   - One exception: when the only thing you could not observe is a browser walk and the MR carries `needs:e2e` (or the brief says it will, when no MR is open yet), the verdict is `PASS+NOTES` and `Owner must do` names each criterion the owner's `/jk-loop:e2e` must cover.
    - Block only for a problem you can show with a failing run on this branch. A problem the base already has does not block unless the change copies it or newly reaches it.
 6. Write `~/loop/state/verdict-<task>.md`:
    ```
    | Criterion | How I checked it | What I saw | Result |
    |---|---|---|---|
    ```
-   One row per criterion, with the exact command in the second column, then the verify commands and their results, then the notes.
+   One row per criterion and per Scope item, with the exact command or the `file:line` in the second column and `PASS`, `FAIL` or `OWNER` in the last, then the verify commands and their results, then `## Owner must do` and `## FYI` (leave out an empty one).
 7. Run `~/loop/bin/loop-verdict <task> <verdict> ~/loop/state/verdict-<task>.md`. It records the verdict for the patch at HEAD and posts it on the MR when one is open.
 
 ## Output

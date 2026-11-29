@@ -15,7 +15,7 @@ My Claude Code setup in one repo: the skills I use, the global instructions, a c
 | Folder | Count | Holds |
 | :--- | :--- | :--- |
 | [skills/](skills) | 4 | Skills in three buckets: productivity, design, personal |
-| [plugins/jk-loop/](plugins/jk-loop) | 12 | The `jk-loop` plugin: the Loop skills, called as `/jk-loop:<name>` |
+| [plugins/jk-loop/](plugins/jk-loop) | 13 | The `jk-loop` plugin: the Loop skills, called as `/jk-loop:<name>` |
 | [claude/agents/](claude/agents) | 55 | Subagents, one folder per category |
 | [claude/rules/](claude/rules) | 8 | Code style, testing, self-improvement, explanation style, worktree commands, and three pstack rules |
 | [loop/](loop) | 15 | The Loop Engineering runner, its scripts, and their tests |
@@ -114,6 +114,7 @@ Logs, state, and summaries stay in `~/loop` and are never committed.
 | `loop-merge` | The gates and the merge behind `/jk-loop:merge-approved` |
 | `loop-upload` | Uploading e2e screenshots to the MR |
 | `loop-preview` | The dev server of a task's branch |
+| `loop-env-example` | Adding key names to a tracked `.env.example` |
 | `loop-clean` | Archiving finished tasks and removing their worktrees |
 
 Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
@@ -135,6 +136,7 @@ Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
 | jk-loop plugin | `jk-loop:triage`, `jk-loop:design`, `jk-loop:work`, `jk-loop:review` | The Coordinator, the Designer, the Worker, and the Reviewer |
 | jk-loop plugin | `jk-loop:design-review`, `jk-loop:merge-approved`, `jk-loop:e2e` | Your gates: approve the design, merge the MR, run browser e2e by hand |
 | jk-loop plugin | `jk-loop:summary`, `jk-loop:board`, `jk-loop:explain` | Read-only views: what ran, every task by stage, one task explained from its record |
+| jk-loop plugin | `jk-loop:sprint-test` | Tests the sprint's cards in Chrome with a checklist and a result per card |
 | jk-loop plugin | `jk-loop:reflect` | Proposes edits to the loop skills from the week's sessions |
 
 </details>

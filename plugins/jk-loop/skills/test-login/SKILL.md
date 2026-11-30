@@ -20,6 +20,7 @@ description: Gets Claude in Chrome logged in to a product site (local, dev, stag
 1. Open the site in this session's Chrome tab. When it is already logged in, stop here: a second login drops the other session.
 2. Read the tab's URL from `tabs_context_mcp`. Its host and port must be the site's. When they differ, stop and say so.
 3. When the list says `no account`, follow "Add an account", then go on.
+   When `loop-login` answers that there is no macOS Keychain on this machine (Linux, WSL), follow "Log in (`owner-login`)" instead.
 4. Run `~/loop/bin/loop-login copy <site> username` as one plain command. Click the username or email field, press `cmd+a`, then `cmd+v`.
 5. Run `~/loop/bin/loop-login copy <site> password`. Click the password field, press `cmd+a`, then `cmd+v`, then `Return`. Paste at once: the clipboard clears after 30 seconds. Leave the show-password icon alone.
 6. Take a screenshot. An offer to turn on two-factor is skipped (`later`). Done means the page is past the login form.

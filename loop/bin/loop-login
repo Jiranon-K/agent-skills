@@ -140,6 +140,7 @@ case "$COMMAND $FIELD" in
   "add "|"copy username"|"copy password") ;;
   *) usage ;;
 esac
+command -v osascript >/dev/null 2>&1 || die "there is no macOS Keychain on this machine: the owner logs in to $2 by hand"
 resolve_site "$2"
 case "$COMMAND" in
   add) add_account ;;

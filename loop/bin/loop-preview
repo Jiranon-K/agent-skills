@@ -5,7 +5,7 @@ LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
 STATE="$LOOP_DIR/bin/loop-state"
 CONFIG="$LOOP_DIR/config.sh"
 [ -f "$CONFIG" ] && . "$CONFIG"
-export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH="${LOOP_PATH:+$LOOP_PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 usage() {
   cat >&2 <<'USAGE'
@@ -78,7 +78,8 @@ run_here() {
   mkdir -p "$(dirname "$PID_FILE")"
   printf '%s\n' $$ "$DEV" > "$PID_FILE"
   cd "$WT" || die "could not enter $WT"
-  exec /bin/zsh -lc "$DEV"
+  [ -x /bin/zsh ] && exec /bin/zsh -lc "$DEV"
+  exec bash -lc "$DEV"
 }
 
 ACTION=detached

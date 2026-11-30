@@ -25,7 +25,7 @@ printf '{"hooks":{}}\n' > "$M/.claude/settings.local.json"
 printf 'guard\n' > "$M/.claude/hooks/guard.mjs"
 printf '# links\n.env\n/.claude/hooks/\ndocs/specs\nmissing-in-main\nREADME\n../escape\n' > "$M/.worktreelinks"
 printf '.claude/settings.local.json\n**/*.glob\n' > "$M/.worktreeinclude"
-printf '.claude/hooks/\n' >> "$M/.git/info/exclude"
+printf '.claude/hooks/\n.claude/settings.local.json\n' >> "$M/.git/info/exclude"
 
 W="$TMP/wt"
 git -C "$M" worktree add -q --detach "$W" HEAD

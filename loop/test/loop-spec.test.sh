@@ -31,7 +31,7 @@ eq "list shows meta" "$("$SPEC" list)" "EX-1 designing repo=web-app risk=low"
 errs "done without files" done EX-1
 
 write_package EX-1
-sed -i '' 's/status: proposed/status: ready/' "$LOOP_DIR/designs/EX-1/spec.md"
+sed -i.bak 's/status: proposed/status: ready/' "$LOOP_DIR/designs/EX-1/spec.md"
 errs "done refuses a spec the Designer marked ready" done EX-1
 write_package EX-1
 "$SPEC" done EX-1

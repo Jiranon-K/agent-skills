@@ -71,17 +71,17 @@ refused() {
 run EX-1 >/dev/null && fail "a missing body is refused" || ok
 echo 'Full description follows in the next update.' > "$BODY"
 refused "a one-line body"
-write_body; sed -i '' '/^```/d' "$BODY"
+write_body; sed -i.bak '/^```/d' "$BODY"
 refused "a change list without a diagram"
-write_body; sed -i '' '/Before/d' "$BODY"
+write_body; sed -i.bak '/Before/d' "$BODY"
 refused "a verification without a before"
-write_body; sed -i '' 's/two-way/maybe/' "$BODY"
+write_body; sed -i.bak 's/two-way/maybe/' "$BODY"
 refused "a door that is neither one-way nor two-way"
-write_body; sed -i '' 's/^## Verification$/## Evidence/' "$BODY"
+write_body; sed -i.bak 's/^## Verification$/## Evidence/' "$BODY"
 refused "a renamed section"
-write_body; sed -i '' '/^## Scope$/d' "$BODY"
+write_body; sed -i.bak '/^## Scope$/d' "$BODY"
 refused "a body without a scope"
-write_body; sed -i '' -e 's/^## Why$/## Swap/' -e 's/^## Scope$/## Why/' -e 's/^## Swap$/## Scope/' "$BODY"
+write_body; sed -i.bak -e 's/^## Why$/## Swap/' -e 's/^## Scope$/## Why/' -e 's/^## Swap$/## Scope/' "$BODY"
 refused "sections out of order"
 
 write_body

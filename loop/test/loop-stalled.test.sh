@@ -82,7 +82,7 @@ eq "--check marks nothing" "$(code "$STALLED" --check)" "0"
 eq "--report prints the new line" "$("$STALLED" --report | cut -d' ' -f1,2)" "EX-6 mr-waits"
 eq "--report is silent the second time" "$("$STALLED" --report)" ""
 eq "--check is silent after a report" "$(code "$STALLED" --check)" "1"
-sed -i '' 's/^[0-9-]*/2026-01-01/' "$LOOP_DIR/state/stalled-seen"
+sed -i.bak 's/^[0-9-]*/2026-01-01/' "$LOOP_DIR/state/stalled-seen"
 eq "it reminds again on another day" "$(code "$STALLED" --check)" "0"
 
 reset; ticket EX-8 working; rm -f "$AGENTS"

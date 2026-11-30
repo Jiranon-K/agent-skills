@@ -25,7 +25,7 @@ USAGE
 }
 
 die() { echo "loop-stalled: $*" >&2; exit 2; }
-minutes_since_change() { echo $(( ($(date +%s) - $(stat -f %m "$1")) / 60 )); }
+minutes_since_change() { echo $(( ($(date +%s) - $(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1")) / 60 )); }
 
 session_line() {
   local task="$1" name="$2" answer state minutes

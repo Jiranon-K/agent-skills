@@ -2,6 +2,8 @@
 # "bad interpreter: /usr/bin/env bash^M" on Linux and macOS, which is exactly
 # where CI runs them.
 *.sh text eol=lf
+loop/bin/* text eol=lf
+scripts/* text eol=lf
 
 # Markdown, YAML and JSON are read by tooling on every platform; normalise them
 # so a Windows checkout does not produce a diff against a Linux one.

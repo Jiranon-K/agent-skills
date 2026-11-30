@@ -225,6 +225,12 @@ printf 'NOTIFY: none\nPICK: none\nDESIGN: UT-9 nowhere low\nCLOSED: none\nWAITIN
 run_loop
 eq "a chained run triages after a design that could not start" "$(triaged chained)" "yes"
 
+printf '%s\n' 'RELEASE_REPO=""' 'OTHER_RELEASE_NOTE=""' >> "$LOOP/config.sh"
+rm -f "$FAKE_HOME/triage-prompt.txt"
+run_loop
+has "a machine with no release repo" "$FAKE_HOME/triage-prompt.txt" "- no release cadence"
+lacks "no merge-back without a release repo" "$FAKE_HOME/triage-prompt.txt" "merge-back pending (master"
+
 printf 'true\n' > "$TMP/probe.sh"
 orca() { HOME="$FAKE_HOME" LOOP_ORCA="$BIN/orca" "$LOOP/bin/loop-orca" "$@"; }
 LOOP_ORCA_WORKSPACE="$TMP/elsewhere" orca launch "probe" "$TMP/outside" "$TMP/probe.sh"

@@ -20,7 +20,7 @@ cat > "$LOOP_DIR/bin/loop-merge" <<'MERGE'
 echo "$*" >> "$ASKED"
 echo "loop-merge: a line on stderr" >&2
 head -n 1 "$GATES"
-[ "$(wc -l < "$GATES")" -gt 1 ] && sed -i '' '1d' "$GATES"
+[ "$(wc -l < "$GATES")" -gt 1 ] && sed -i.bak '1d' "$GATES"
 exit 0
 MERGE
 chmod +x "$LOOP_DIR/bin/loop-merge"

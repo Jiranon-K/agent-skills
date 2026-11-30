@@ -19,7 +19,9 @@ CONFIG="$LOOP_DIR/config.sh"
 . "$CONFIG"
 MAX_WORKERS="${LOOP_MAX_WORKERS:-2}"
 MAX_DESIGNERS="${LOOP_MAX_DESIGNERS:-1}"
-export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+RELEASE_LINE=""
+[ -n "$RELEASE_REPO" ] && RELEASE_LINE="🚦 release $RELEASE_REPO: <วัน DD/MM> · merge-back <✅ หรือ ⛔ รอ N commits>"
+export PATH="${LOOP_PATH:+$LOOP_PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 TODAY=$(date +%F)
 NOW=$(date +%H:%M)
@@ -31,7 +33,11 @@ mkdir -p "$LOOP_DIR/logs" "$LOOP_DIR/state"
 
 QUIET="$LOOP_DIR/state/quiet-triage"
 notify() {
-  osascript -e "display notification \"$1\" with title \"Loop\"" >/dev/null 2>&1
+  if command -v osascript >/dev/null 2>&1; then
+    osascript -e "display notification \"$1\" with title \"Loop\"" >/dev/null 2>&1
+    return
+  fi
+  notify-send Loop "$1" >/dev/null 2>&1
 }
 log() { printf '%s\n' "$@" >> "$LOG"; }
 
@@ -58,7 +64,7 @@ summarize() {
 ใช้รูปแบบ Dashboard นี้เป๊ะ ๆ (ภาษาไทย ไม่เกิน 16 บรรทัด ไม่ต้องมีหัวข้ออื่นเพิ่ม):
 
 ☀️ Loop <DD/MM> · <HH:MM>
-🚦 release $RELEASE_REPO: <วัน DD/MM> · merge-back <✅ หรือ ⛔ รอ N commits>
+${RELEASE_LINE}
 
 ✅ ทำแล้ว    <สรุปสั้น เช่น route 2 ใบ · comment คำถาม 1 ใบ — ลิงก์ task ที่ถูกแก้ทุกใบ> หรือ —
 🔨 กำลังทำ   <task → Worker session ที่เปิด (risk) พร้อมลิงก์> หรือ —
@@ -146,7 +152,7 @@ open_session() {
   echo "Orca session '$name' (claude --resume $session)"
 }
 
-new_session_id() { uuidgen | tr '[:upper:]' '[:lower:]'; }
+new_session_id() { python3 -I -c 'import uuid; print(uuid.uuid4())'; }
 
 resume_dead_workers() {
   local task repo wt session where
@@ -308,13 +314,18 @@ PSTACK=$(ls -dt "$HOME"/.claude/plugins/cache/*/pstack/*/ 2>/dev/null | head -n 
 # "chore(release): x.y.z" on master, then master is merged back into staging.
 # Until that merge-back lands, master has commits staging lacks; merging into
 # staging in that window breaks the version and CHANGELOG.
+MERGE_BACK_PENDING=0
 RELEASE_DIR=$("$STATE" repo "$RELEASE_REPO" 2>/dev/null | cut -d' ' -f1)
-git -C "$RELEASE_DIR" fetch -q origin master staging 2>/dev/null
-MERGE_BACK_PENDING=$(git -C "$RELEASE_DIR" rev-list --count origin/staging..origin/master 2>/dev/null || echo "?")
-NEXT_WED=$(date -v+"$(( (3 - $(date +%u) + 7) % 7 ))"d +%F)
+if [ -n "$RELEASE_REPO" ]; then
+  git -C "$RELEASE_DIR" fetch -q origin master staging 2>/dev/null
+  MERGE_BACK_PENDING=$(git -C "$RELEASE_DIR" rev-list --count origin/staging..origin/master 2>/dev/null || echo "?")
+fi
+in_days() { date -v+"$1"d +%F 2>/dev/null || date -d "+$1 days" +%F; }
+NEXT_WED=$(in_days "$(( (3 - $(date +%u) + 7) % 7 ))")
 RELEASE_CTX="- $RELEASE_REPO ($RELEASE_SPACE_NOTE): release every Wednesday. Next release: $NEXT_WED. Cut-off for that release: the Monday before, 14:00.
 - $RELEASE_REPO merge-back pending (master commits not in staging): $MERGE_BACK_PENDING (0 = clear; >0 = do not merge anything into staging)
 $OTHER_RELEASE_NOTE"
+[ -n "$RELEASE_REPO" ] || RELEASE_CTX="${OTHER_RELEASE_NOTE:-- no release cadence}"
 
 spec_ready() { grep -qx 'status: ready' "$SPECS/$1.md" 2>/dev/null; }
 READY_SPECS=$(grep -lx 'status: ready' "$SPECS"/*.md 2>/dev/null | xargs -n1 basename 2>/dev/null | sed 's/\.md$//')
@@ -400,7 +411,7 @@ REPORT=$(printf '%s\n' "$OUT" | tail -n +$((NLINE + 1)) | grep -v -e '^PICK:' -e
 printf '%s\n' "$REPORT" > "$LAST"
 log "## $NOW triage" "" "PICK: ${PICKS:-none}" "WORKERS: $WORKING working · $SLOTS free of $MAX_WORKERS" \
   "DESIGN: ${DESIGN_PICKS:-none}" "DESIGNERS: $DESIGNING designing · $MAX_DESIGNERS per space · full: ${FULL_SPACES:-none}" \
-  "RELEASE: $RELEASE_REPO next $NEXT_WED · merge-back pending commits: $MERGE_BACK_PENDING" "$REPORT" ""
+  "RELEASE: ${RELEASE_REPO:+$RELEASE_REPO next $NEXT_WED · merge-back pending commits: $MERGE_BACK_PENDING}" "$REPORT" ""
 [ "$MSG" != "none" ] && { DID=1; notify "$MSG"; }
 if [ -n "${CLOSED// /}" ]; then
   CLEANED=$("$LOOP_DIR/bin/loop-clean" archive $CLOSED 2>&1)

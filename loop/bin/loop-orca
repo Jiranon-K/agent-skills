@@ -1,14 +1,28 @@
 #!/bin/bash
 set -u
 
-ORCA="${LOOP_ORCA:-/Applications/Orca.app/Contents/Resources/bin/orca}"
-WORKSPACE="${LOOP_ORCA_WORKSPACE:-$HOME/Home}"
-RECORDS="${LOOP_DIR:-$HOME/loop}/state/orca-terminals.tsv"
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+MAC_ORCA="/Applications/Orca.app/Contents/Resources/bin/orca"
+RECORDS="$LOOP_DIR/state/orca-terminals.tsv"
+
+from_config() { (unset "$1"; . "$LOOP_DIR/config.sh" >/dev/null 2>&1; printf '%s' "${!1:-}") 2>/dev/null; }
+
+default_orca() {
+  if [ -x "$MAC_ORCA" ]; then echo "$MAC_ORCA"; return; fi
+  echo "${ORCA_CLI_COMMAND:-orca-ide}"
+}
+
+ORCA="${LOOP_ORCA:-$(from_config LOOP_ORCA)}"
+ORCA="${ORCA:-$(default_orca)}"
+WORKSPACE="${LOOP_ORCA_WORKSPACE:-$(from_config LOOP_ORCA_WORKSPACE)}"
+WORKSPACE="${WORKSPACE:-$HOME/Home}"
 
 usage() {
   cat >&2 <<'USAGE'
 loop-orca is the one place the Loop talks to the Orca app. LOOP_ORCA=off turns every call into a no-op.
 Every terminal opens in the Orca workspace LOOP_ORCA_WORKSPACE (default ~/Home); the launch script moves to <folder>.
+Both can be set in $LOOP_DIR/config.sh. Without LOOP_ORCA the CLI is the one in the macOS app, then ORCA_CLI_COMMAND,
+then orca-ide: on Linux a bare `orca` is the GNOME screen reader.
 
   loop-orca up                                    open Orca and wait until it answers
   loop-orca launch <name> <folder> <script>       open a terminal named <name> that runs <script>, recorded for <folder>
@@ -16,6 +30,8 @@ Every terminal opens in the Orca workspace LOOP_ORCA_WORKSPACE (default ~/Home);
   loop-orca agent <name>                          print "<state> <minutes since it changed>" of the agent in the newest terminal <name>, or "none"
   loop-orca mark <folder> <note>                  retitle the terminals launched for <folder> as "<name> · <note>"
   loop-orca close <folder>                        close the terminals launched for <folder>; other terminals stay
+  loop-orca sessions                              print every live agent session as Orca's JSON
+  loop-orca path                                  print the Orca CLI and the Orca workspace, tab-separated
 USAGE
   exit 2
 }
@@ -132,9 +148,20 @@ cmd_close() {
   forget "$1" || die "could not drop the record of $1"
 }
 
+cmd_sessions() {
+  [ $# -eq 0 ] || usage
+  "$ORCA" agent list --json
+}
+
+cmd_path() {
+  [ $# -eq 0 ] || usage
+  printf '%s\t%s\n' "$ORCA" "$WORKSPACE"
+}
+
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
-case "$cmd" in up|launch|alive|agent|mark|close) ;; *) usage ;; esac
+case "$cmd" in up|launch|alive|agent|mark|close|sessions|path) ;; *) usage ;; esac
+[ "$cmd" = path ] && { cmd_path "$@"; exit 0; }
 [ "$ORCA" = off ] && exit 0
-[ -x "$ORCA" ] || die "no Orca CLI at $ORCA"
+command -v "$ORCA" >/dev/null 2>&1 || die "no Orca CLI at $ORCA"
 "cmd_$cmd" "$@"

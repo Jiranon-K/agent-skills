@@ -140,7 +140,7 @@ open_session() {
   local name="$1" folder="$2" session="$3" command="$4" how="${5:---session-id}" dirs=("$LOOP_DIR") line script
   while IFS= read -r line; do [ -n "$line" ] && dirs+=("$line"); done <<< "${SESSION_DIRS:-}"
   script="$LOOP_DIR/state/launch-${name// /-}.sh"
-  write_launcher "$script" "$folder" claude "$how" "$session" -n "$name" --model opus --effort medium \
+  write_launcher "$script" "$folder" claude "$how" "$session" -n "$name" --model opus --effort "${SESSION_EFFORT:-medium}" \
     --permission-mode bypassPermissions --add-dir "${dirs[@]}" --disallowedTools "${SESSION_DENY[@]}" -- "$command"
   "$ORCA_BIN" launch "$name" "$folder" "$script" 2>&1 || return 1
   echo "Orca session '$name' (claude --resume $session)"
@@ -214,6 +214,7 @@ start_designer() {
   fi
   DID=1
   SESSION_DIRS="$other_dirs"
+  SESSION_EFFORT=high
   if where=$(open_session "design $task" "$first_dir" "$(new_session_id)" "/jk-loop:design $task $repos $risk"); then
     log "## $NOW designer started $task ($repos, risk:$risk) — $where" "package: $("$SPEC" path "$task")" ""
     notify "Designer เริ่ม $task ($repos, risk:$risk)"
@@ -223,6 +224,7 @@ start_designer() {
     notify "เปิด Designer session ไม่ได้ ($task)"
   fi
   SESSION_DIRS=""
+  SESSION_EFFORT=""
 }
 
 start_worker() {

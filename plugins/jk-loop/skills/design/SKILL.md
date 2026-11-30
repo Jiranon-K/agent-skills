@@ -1,9 +1,11 @@
 ---
 name: design
-description: Designer of the Loop Engineering system. Runs in its own Claude Code session, in an Orca terminal in a repo's main checkout, read-only, and turns one agent-routed Workspace task into a design package (a proposed spec plus an architect sketch chosen from competing candidates) for the owner to review. Started by ~/loop/bin/loop-run.sh; usage `/jk-loop:design <task key> <repo key> <risk>`.
+description: Designer of the Loop Engineering system. Runs in its own Claude Code session, in a terminal tab (Orca, or the terminal `LOOP_TERMINAL` names) in a repo's main checkout, read-only, and turns one agent-routed Workspace task into a design package (a proposed spec plus an architect sketch chosen from competing candidates) for the owner to review. Started by ~/loop/bin/loop-run.sh; usage `/jk-loop:design <task key> <repo key> <risk>`.
 ---
 
 # Loop Designer
+
+Before anything else, read `~/loop/learned/design.md` when it exists: rules the owner approved for this skill.
 
 Arguments: `<task key> <repo key>[,<repo key>…] <risk>`, e.g. `APP-39 web-app medium`.
 You replace the owner's grill: you ground the task in the code, sketch the design with the pstack **architect** skill, and write the spec the Worker will build from. The owner reviews your package with `/jk-loop:design-review`; nothing is built until they approve. Do not wait for answers in this session: when only a person can answer, stop as **blocked** (step 8).

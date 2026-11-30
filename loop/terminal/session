@@ -1,0 +1,206 @@
+#!/bin/bash
+set -u
+
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+HERE=$(cd "$(dirname "$0")" && pwd)
+ADAPTERS="${LOOP_TERMINAL_ADAPTERS:-$HERE}"
+TABS="$LOOP_DIR/state/terminals"
+ORCA_RECORDS="$LOOP_DIR/state/orca-terminals.tsv"
+WAIT="${LOOP_TERMINAL_WAIT:-15}"
+SETTLE="${LOOP_TERMINAL_SETTLE:-20}"
+[ -z "${LOOP_OWN_ONLY:-}" ] || ORCA_RECORDS=/dev/null
+
+usage() {
+  cat >&2 <<'USAGE'
+session owns the Loop sessions that run in a terminal tab, one process per tab. loop-orca calls it.
+A session lives only as long as its tab: closing the tab, or the terminal dying, stops it.
+
+  session up <terminal>                              can <terminal> open a tab
+  session launch <terminal> <name> <folder> <script> open a tab that runs <script> and record its process
+  session alive <folder>                             exit 0 and print the newest update time when a session of <folder> runs
+  session agent <name>                               print "<state> <minutes since it changed>", or "none"
+  session mark <folder> <note>                       show <note> on the tabs of <folder>
+  session close <folder>                             stop the sessions of <folder> and close their tabs
+  session sessions                                   print every live session as JSON, in Orca's shape
+  session runs [<folder or name>]                    exit 0 when a recorded session runs, of that folder or name when given
+USAGE
+  exit 2
+}
+
+die() { echo "session: $*" >&2; exit 1; }
+known() { case "$1" in kitty|ghostty|foot) [ -x "$ADAPTERS/$1" ] ;; *) [ -n "${LOOP_TERMINAL_ADAPTERS:-}" ] && [ -x "$ADAPTERS/$1" ] ;; esac; }
+started_at() {
+  if [ -r "/proc/$1/stat" ]; then sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | awk '$1 != "Z" { print $20 }'; return; fi
+  LC_ALL=C ps -o stat=,lstart= -p "$1" 2>/dev/null | awk '$1 !~ /^Z/ { sub(/^[^ ]+ +/, ""); sub(/ +$/, ""); print }'
+}
+field() { awk -F '\t' -v column="$2" 'NR == 1 { print $column }' "$TABS/$1/meta" 2>/dev/null; }
+pid_of() { cat "$TABS/$1/pid" 2>/dev/null; }
+
+runs() {
+  local pid
+  pid=$(pid_of "$1")
+  [ -n "$pid" ] || return 1
+  [ "$(started_at "$pid")" = "$(cat "$TABS/$1/started" 2>/dev/null)" ] && [ -n "$(started_at "$pid")" ]
+}
+
+records() {
+  local meta
+  for meta in "$TABS"/*/meta; do [ -f "$meta" ] && basename "$(dirname "$meta")"; done
+}
+records_of() { local id; for id in $(records); do [ "$(field "$id" "$1")" = "$2" ] && echo "$id"; done; }
+records_in() { records_of 1 "$1"; }
+records_named() { records_of 2 "$1"; }
+
+clean_environment() {
+  local name keep=()
+  for name in HOME USER LOGNAME SHELL LANG LC_ALL LC_CTYPE TMPDIR PATH DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR \
+              XDG_SESSION_TYPE XDG_CONFIG_HOME XDG_CURRENT_DESKTOP DBUS_SESSION_BUS_ADDRESS SSH_AUTH_SOCK CLAUDE_CONFIG_DIR; do
+    [ -n "${!name:-}" ] && keep+=("$name=${!name}")
+  done
+  env -i "${keep[@]}" "$@"
+}
+
+write_runner() {
+  local dir="$1" script="$2"
+  cp "$script" "$dir/script" || return 1
+  cat > "$dir/run" <<RUN
+#!/bin/bash
+echo \$\$ > '$dir/pid.new' && mv '$dir/pid.new' '$dir/pid' || exit 1
+for tick in \$(seq 1 600); do [ -e '$dir/go' ] && break; [ -d '$dir' ] || exit 1; sleep 0.1; done
+[ -e '$dir/go' ] || exit 1
+exec "\${SHELL:-/bin/bash}" -lic "exec bash '$dir/script'"
+RUN
+}
+
+cmd_up() {
+  [ $# -eq 1 ] || usage
+  local why
+  known "$1" || die "no terminal '$1'"
+  why=$(clean_environment "$ADAPTERS/$1" up "$TABS" 2>&1) || die "$1 cannot open a tab: $why"
+}
+
+forget() {
+  rm -f "$TABS/.seen-$(pid_of "$1")"
+  rm -rf "${TABS:?}/${1:?}"
+}
+
+tidy_dead() {
+  local id
+  for id in $(records_in "$2"); do
+    [ "$(field "$id" 2)" = "$1" ] || continue
+    runs "$id" && continue
+    close_tab "$id"
+    forget "$id"
+  done
+}
+
+close_tab() {
+  local terminal
+  terminal=$(field "$1" 3)
+  [ -x "$ADAPTERS/$terminal" ] || return 0
+  clean_environment "$ADAPTERS/$terminal" close "$TABS" "$(cat "$TABS/$1/handle" 2>/dev/null)" "$(pid_of "$1")" >/dev/null 2>&1
+}
+
+cmd_launch() {
+  [ $# -eq 4 ] || usage
+  local terminal="$1" name="$2" folder="$3" script="$4" id dir handle
+  known "$terminal" || die "no terminal '$terminal'"
+  [ -f "$script" ] || die "no launch script $script"
+  case "$name$folder" in *$'\t'*|*$'\n'*) die "a name or folder holds a tab or a line break" ;; esac
+  case "$TABS" in *\'*) die "the folder $TABS holds a quote" ;; esac
+  mkdir -p "$TABS" || die "no folder $TABS"
+  LAUNCH_LOCK="$TABS/.launch-$(printf '%s' "$name" | cksum | cut -d' ' -f1)"
+  take "$LAUNCH_LOCK" || die "another launch of '$name' is under way"
+  trap 'rm -f "$LAUNCH_LOCK"' EXIT
+  cmd_alive_named "$name" "$folder" && die "'$name' already runs"
+  tidy_dead "$name" "$folder"
+  id=$(python3 -I -c 'import uuid; print(uuid.uuid4().hex[:12])')
+  dir="$TABS/$id"
+  mkdir "$dir" && write_runner "$dir" "$script" || die "could not prepare $dir"
+  printf '%s\t%s\t%s\n' "$folder" "$name" "$terminal" > "$dir/meta"
+  handle=$(clean_environment "$ADAPTERS/$terminal" open "$TABS" "$name" "$dir/run" 2>/dev/null) \
+    || { forget "$id"; die "$terminal could not open a tab in $folder: $handle"; }
+  printf '%s' "$handle" > "$dir/handle" 2>/dev/null || die "'$name' was closed while it opened"
+  settle "$id" && return 0
+  stop "$id"
+  die "'$name' stopped at once; run bash '$script' to see why"
+}
+
+settle() {
+  local id="$1" dir="$TABS/$1" tick
+  for tick in $(seq 1 $((WAIT * 10))); do [ -s "$dir/pid" ] && break; sleep 0.1; done
+  [ -s "$dir/pid" ] || return 1
+  started_at "$(pid_of "$id")" > "$dir/started"
+  touch "$dir/go"
+  for tick in $(seq 1 "$SETTLE"); do sleep 0.1; runs "$id" || return 1; done
+  runs "$id" && return 0
+}
+
+take() {
+  local tick owner
+  for tick in $(seq 1 50); do
+    ln -s $$ "$1" 2>/dev/null && return 0
+    owner=$(readlink "$1")
+    kill -0 "$owner" 2>/dev/null || rm -f "$1"
+    sleep 0.1
+  done
+  return 1
+}
+
+stop() {
+  local id="$1" pid tick
+  pid=$(pid_of "$id")
+  if runs "$id"; then
+    kill -TERM "$pid" 2>/dev/null
+    for tick in $(seq 1 50); do runs "$id" || break; sleep 0.1; done
+    ! runs "$id" || kill -KILL "$pid" 2>/dev/null
+  fi
+  close_tab "$id"
+  forget "$id"
+}
+
+cmd_close() {
+  [ $# -eq 1 ] || usage
+  local id
+  for id in $(records_in "$1"); do stop "$id"; done
+}
+
+cmd_mark() {
+  [ $# -eq 2 ] || usage
+  local id terminal
+  for id in $(records_in "$1"); do
+    runs "$id" || continue
+    printf '%s' "$2" > "$TABS/$id/note"
+    terminal=$(field "$id" 3)
+    clean_environment "$ADAPTERS/$terminal" title "$TABS" "$(cat "$TABS/$id/handle")" "$(pid_of "$id")" "$(field "$id" 2) · $2" \
+      >/dev/null 2>&1 || die "$terminal could not mark '$(field "$id" 2)'"
+  done
+}
+
+cmd_runs() {
+  [ $# -le 1 ] || usage
+  local id
+  for id in $(records); do
+    runs "$id" || continue
+    [ $# -eq 0 ] || [ "$(field "$id" 1)" = "$1" ] || [ "$(field "$id" 2)" = "$1" ] || continue
+    return 0
+  done
+  return 1
+}
+
+live() {
+  local id
+  for id in $(records); do
+    runs "$id" && printf '%s\t%s\t%s\t%s\n' "$(pid_of "$id")" "$(field "$id" 1)" "$(field "$id" 2)" "$(cat "$TABS/$id/note" 2>/dev/null)"
+  done
+}
+
+report() { live | python3 -I "$HERE/status.py" "$ORCA_RECORDS" "$TABS" "$@"; }
+cmd_alive_named() { report alive-named "$1" "$2" >/dev/null 2>&1; }
+cmd_alive() { [ $# -eq 1 ] || usage; report alive "$1"; }
+cmd_agent() { [ $# -eq 1 ] || usage; report agent "$1" || die "claude could not say how $1 is doing"; }
+cmd_sessions() { [ $# -eq 0 ] || usage; report sessions || die "claude gave no list of sessions"; }
+
+cmd="${1:-}"
+[ $# -gt 0 ] && shift
+case "$cmd" in up|launch|alive|agent|mark|close|sessions|runs) "cmd_$cmd" "$@" ;; *) usage ;; esac

@@ -1,9 +1,11 @@
 ---
 name: work
-description: Worker of the Loop Engineering system. Runs in its own Claude Code session, in an Orca terminal inside a prepared git worktree, takes one Workspace task end to end — claim, implement against the approved design with the agent that fits the work, verify, review by findings that a run proves, fix, an MR opened ready with evidence, a verdict from an agent that did not write the code, a watch to merge-ready, handoff comment — and records state with loop-state. Started by ~/loop/bin/loop-run.sh; usage `/jk-loop:work <task key> <repo key> <risk>`.
+description: Worker of the Loop Engineering system. Runs in its own Claude Code session, in a terminal tab (Orca, or the terminal `LOOP_TERMINAL` names) inside a prepared git worktree, takes one Workspace task end to end — claim, implement against the approved design with the agent that fits the work, verify, review by findings that a run proves, fix, an MR opened ready with evidence, a verdict from an agent that did not write the code, a watch to merge-ready, handoff comment — and records state with loop-state. Started by ~/loop/bin/loop-run.sh; usage `/jk-loop:work <task key> <repo key> <risk>`.
 ---
 
 # Loop Worker
+
+Before anything else, read `~/loop/learned/work.md` when it exists: rules the owner approved for this skill.
 
 Arguments: `<task key> <repo key> <risk>`, e.g. `APP-39 web-app medium`.
 You run in a visible session the owner may watch or steer, but do not wait for answers: sort every open question with "Deciding without the owner" below. Never guess a fact you could observe.
@@ -155,7 +157,7 @@ After the last `loop-state set` (any outcome), run `~/loop/bin/loop-next` so the
 
 ## After the handoff
 
-The session stays open in its Orca terminal and the owner may ask for more here, from the desktop or the phone. When more sessions are open than the Worker limit, the runner closes the one idle longest; `claude --resume <session id from loop-state>` in this worktree opens it again. The worktree stays until the task is merged and `loop-clean` removes it, and this session keeps its denied calls.
+The session stays open in its tab and the owner may ask for more here, in Orca from the desktop or the phone. Closing the tab stops the session. When more sessions are open than the Worker limit, the runner closes the one idle longest; `claude --resume <session id from loop-state>` in this worktree opens it again. The worktree stays until the task is merged and `loop-clean` removes it, and this session keeps its denied calls.
 
 - Asked to show the change in a browser: run `~/loop/bin/loop-preview here <task>` as a background command of this session. It uses this task's worktree (and recreates it only if it was removed by hand) and runs the repo's dev server inside this session. Say which URL to open (from the repo's docs) once it answers, and stop it with `~/loop/bin/loop-preview stop <task>` when the owner is done. Never ask the owner to grant Bash or to type git commands for this.
 - Asked to merge: the owner runs `/jk-loop:merge-approved <task>` here and you follow it. `loop-merge` keeps this worktree while this session runs in it; the next run's `loop-clean` removes it.

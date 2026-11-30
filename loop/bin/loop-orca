@@ -16,12 +16,20 @@ ORCA="${LOOP_ORCA:-$(from_config LOOP_ORCA)}"
 ORCA="${ORCA:-$(default_orca)}"
 WORKSPACE="${LOOP_ORCA_WORKSPACE:-$(from_config LOOP_ORCA_WORKSPACE)}"
 WORKSPACE="${WORKSPACE:-$HOME/Home}"
+TERMINAL="${LOOP_TERMINAL:-$(from_config LOOP_TERMINAL)}"
+TERMINAL="${TERMINAL:-orca}"
+SELF="$0"
+[ -L "$SELF" ] && SELF=$(readlink "$SELF")
+[ "$TERMINAL" != orca ] || export LOOP_OWN_ONLY=1
+TABS_OWNER="$(cd "$(dirname "$SELF")/../terminal" 2>/dev/null && pwd)/session"
 
 usage() {
   cat >&2 <<'USAGE'
-loop-orca is the one place the Loop talks to the Orca app. LOOP_ORCA=off turns every call into a no-op.
+loop-orca is the one place the Loop opens, watches and closes its sessions. LOOP_ORCA=off turns every call into a no-op.
+Sessions open in Orca, or in the terminal LOOP_TERMINAL names: orca (default), kitty, ghostty or foot. Sessions opened
+in one terminal stay visible and closable after a switch to another.
 Every terminal opens in the Orca workspace LOOP_ORCA_WORKSPACE (default ~/Home); the launch script moves to <folder>.
-Both can be set in $LOOP_DIR/config.sh. Without LOOP_ORCA the CLI is the one in the macOS app, then ORCA_CLI_COMMAND,
+All three can be set in $LOOP_DIR/config.sh. Without LOOP_ORCA the CLI is the one in the macOS app, then ORCA_CLI_COMMAND,
 then orca-ide: on Linux a bare `orca` is the GNOME screen reader.
 
   loop-orca up                                    open Orca and wait until it answers
@@ -32,6 +40,7 @@ then orca-ide: on Linux a bare `orca` is the GNOME screen reader.
   loop-orca close <folder>                        close the terminals launched for <folder>; other terminals stay
   loop-orca sessions                              print every live agent session as Orca's JSON
   loop-orca path                                  print the Orca CLI and the Orca workspace, tab-separated
+  loop-orca terminal                              print the terminal new sessions open in
 USAGE
   exit 2
 }
@@ -158,10 +167,66 @@ cmd_path() {
   printf '%s\t%s\n' "$ORCA" "$WORKSPACE"
 }
 
+cmd_terminal() {
+  [ $# -eq 0 ] || usage
+  echo "$TERMINAL"
+}
+
+uses_tabs() { [ "$TERMINAL" != orca ] || "$TABS_OWNER" runs; }
+in_orca() { [ -f "$RECORDS" ] && FOLDER="$1" awk -F '\t' '$1 == ENVIRON["FOLDER"] { found = 1 } END { exit !found }' "$RECORDS"; }
+orca_cli() { command -v "$ORCA" >/dev/null 2>&1; }
+
+tabs_up() { "$TABS_OWNER" up "$TERMINAL"; }
+tabs_launch() { [ $# -eq 3 ] || usage; "$TABS_OWNER" launch "$TERMINAL" "$@"; }
+
+tabs_alive() {
+  [ $# -eq 1 ] || usage
+  local times
+  times=$("$TABS_OWNER" alive "$1"; orca_cli && cmd_alive "$1")
+  [ -n "$times" ] || return 1
+  sort -n <<< "$times" | tail -n 1
+}
+
+tabs_agent() {
+  [ $# -eq 1 ] || usage
+  if [ "$TERMINAL" != orca ] || "$TABS_OWNER" runs "$1"; then "$TABS_OWNER" agent "$1"; return; fi
+  cmd_agent "$1"
+}
+
+tabs_both() {
+  local verb="$1" status=0
+  shift
+  "$TABS_OWNER" "$verb" "$@" || status=1
+  in_orca "$1" || return "$status"
+  if orca_cli && ("cmd_$verb" "$@"); then return "$status"; fi
+  [ "$verb" = close ] && ! "$TABS_OWNER" alive "$1" >/dev/null && forget "$1" && return "$status"
+  return 1
+}
+tabs_mark() { [ $# -eq 2 ] || usage; tabs_both mark "$@"; }
+tabs_close() { [ $# -eq 1 ] || usage; tabs_both close "$@"; }
+
+tabs_sessions() {
+  [ $# -eq 0 ] || usage
+  local own orca=""
+  own=$("$TABS_OWNER" sessions) || exit 1
+  if [ "$TERMINAL" = orca ]; then orca=$(cmd_sessions) || exit 1; fi
+  printf '%s\n%s' "$own" "$orca" | python3 -I -c 'import json, sys
+decoder, text, agents = json.JSONDecoder(), sys.stdin.read().strip(), []
+while text:
+    answer, end = decoder.raw_decode(text)
+    agents += answer.get("result", {}).get("agents", [])
+    text = text[end:].strip()
+print(json.dumps({"ok": True, "result": {"agents": agents}}))'
+}
+
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
-case "$cmd" in up|launch|alive|agent|mark|close|sessions|path) ;; *) usage ;; esac
-[ "$cmd" = path ] && { cmd_path "$@"; exit 0; }
+case "$cmd" in up|launch|alive|agent|mark|close|sessions|path|terminal) ;; *) usage ;; esac
+case "$cmd" in path|terminal) "cmd_$cmd" "$@"; exit 0 ;; esac
 [ "$ORCA" = off ] && exit 0
+if uses_tabs; then
+  if [ "$TERMINAL" != orca ]; then "tabs_$cmd" "$@"; exit; fi
+  case "$cmd" in up|launch) ;; *) "tabs_$cmd" "$@"; exit ;; esac
+fi
 command -v "$ORCA" >/dev/null 2>&1 || die "no Orca CLI at $ORCA"
 "cmd_$cmd" "$@"

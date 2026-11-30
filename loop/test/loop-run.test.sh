@@ -72,7 +72,8 @@ fake claude 'case "$*" in
     if [ -f "$HOME/triage-out" ]; then cat "$HOME/triage-out"; exit 0; fi
     printf "NOTIFY: picked\nPICK: EX-2 web-app medium\nDESIGN: EX-1 web-app low\nDESIGN: EX-5 web-app low\nDESIGN: OT-1 web-app,api high\nDESIGN: UT-1 api low\nCLOSED: EX-9\n### report\n" ;;
   "--session-id "*|"--resume "*)
-    python3 -I -c "import json, sys; print(json.dumps({\"folder\": sys.argv[1], \"argv\": sys.argv[2:]}))" "$PWD" "$@" >> "$HOME/sessions.json" ;;
+    python3 -I -c "import json, sys; print(json.dumps({\"folder\": sys.argv[1], \"argv\": sys.argv[2:]}))" "$PWD" "$@" >> "$HOME/sessions.json"
+    [ ! -e "$HOME/sessions-stay" ] || exec sleep 60 ;;
   *) echo "summary" ;;
 esac'
 
@@ -125,6 +126,8 @@ case "$(session_field "loop EX-2" deny)" in *"Bash(git push:*)"*"Read(**/.env*)"
 eq "worker session starts under a new session id" "$(session_field "loop EX-2" how)" "--session-id"
 eq "the Worker's session id is kept in its state" "$(state get EX-2 session)" "$(session_field "loop EX-2" session)"
 
+case "$(session_field "loop EX-2" deny)" in *"Edit($LOOP/learned/**)"*"loop-learn approve"*"loop-learn revert"*|*"loop-learn approve"*"loop-learn revert"*"Edit(/$LOOP/learned/**)"*) ok ;; *) fail "worker may not approve a lesson" ;; esac
+case "$(session_field "design EX-1" deny)" in *"loop-learn approve"*) ok ;; *) fail "designer may not approve a lesson" ;; esac
 eq "designer claims the design" "$(spec status EX-1)" "designing"
 eq "designer session runs jk-loop:design" "$(session_field "design EX-1" command)" "/jk-loop:design EX-1 web-app low"
 eq "designer session asks for no permission" "$(session_field "design EX-1" mode)" "bypassPermissions"
@@ -240,6 +243,21 @@ orca alive "$TMP/outside-other" > /dev/null && fail "a folder with no terminal i
 orca close "$TMP/outside"
 orca alive "$TMP/outside" > /dev/null && fail "a closed folder is not alive" || ok
 lacks "closing one folder closes no other terminal" "$FAKE_HOME/closed" "EX-22"
+
+printf '%s\n' 'LOOP_TERMINAL="pty"' >> "$LOOP/config.sh"
+export LOOP_TERMINAL_ADAPTERS="$REPO/loop/test/contract"
+state set EX-2 working
+printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+mv "$BIN/orca" "$BIN/orca.away"
+touch "$FAKE_HOME/sessions-stay"; touch "$FAKE_HOME/.zshrc"
+run_loop
+eq "a Worker opens again in the terminal config.sh names" "$(grep -c '"loop EX-2"' "$FAKE_HOME/sessions.json")" "3"
+has "the log names the terminal" "$LOG" "worker resumed EX-2 — pty session 'loop EX-2'"
+touch "$LOOP/state/terminals/pty/no-gui"
+run_loop
+has "a run with no screen fails and says why" "$LOG" "run FAILED — pty cannot open a tab: no display"
+kill -9 "$(cat "$LOOP/state/terminals/pty/server")"
+mv "$BIN/orca.away" "$BIN/orca"
 
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

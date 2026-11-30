@@ -80,13 +80,24 @@ When the tracker does not answer, the `workspace` targets wait for the restart a
 
 When there is only one product, delete the half of the sentence that speaks of the second.
 
-## orca
+## terminal
+
+Ask first, and only then look at the rest: in which terminal should the Loop open its sessions? Offer what this machine has: `orca` (desktop and phone, the default), `kitty` (macOS, Linux), `ghostty` (macOS), `foot` (Linux with Wayland). Say what each costs:
+
+- `orca` shows every session and its state in one sidebar and on the phone. The app must be installed.
+- `kitty` opens one Loop window with a tab per session. The Loop starts its own kitty with remote control on a private socket; the owner's `kitty.conf` is not changed.
+- `ghostty` opens one Loop window with a tab per session over AppleScript. macOS asks once whether the Loop may control Ghostty; the owner answers.
+- `foot` has no tabs, so it is a window per session, and it cannot show a note on the window title.
+
+Outside Orca a session lives only as long as its tab: closing the tab or quitting the terminal stops it and frees its memory (about 450 MB each). The next run opens a `working` task again in a new tab with `claude --resume`; `/jk-loop:start stop` keeps it closed. Without a screen nothing opens, and the run fails and says so.
 
 | Target | Look up | What to do |
 |---|---|---|
-| `cli` | `~/loop/bin/loop-orca path`, `$ORCA_CLI_COMMAND` | Install Orca per [platforms.md](platforms.md). When the CLI is elsewhere, write `LOOP_ORCA="<path>"` in `config.sh`. On Linux the bare name `orca` is a screen reader that starts speaking: use `orca-ide` or a full path |
-| `app` | `<cli> status --json` | Ask the owner to open Orca |
-| `workspace` | `<cli> repo list --json` | Ask which folder holds every Loop terminal (recommend `~/Home`). After a yes: `<cli> repo add --path <folder> --json`, with `--kind folder` when it is not a git repo. Another folder than `~/Home`: `LOOP_ORCA_WORKSPACE="<folder>"` in `config.sh` |
+| `choice` | `~/loop/bin/loop-orca terminal` | For anything but Orca write `LOOP_TERMINAL="<name>"` in `config.sh`, after a yes. For Orca leave the line out. Switching later is this one line: sessions that are open stay visible and closable |
+| `status` | `claude agents --json` | Update Claude Code when it gives no list |
+| `cli` (Orca only) | `~/loop/bin/loop-orca path`, `$ORCA_CLI_COMMAND` | Install Orca per [platforms.md](platforms.md). When the CLI is elsewhere, write `LOOP_ORCA="<path>"` in `config.sh`. On Linux the bare name `orca` is a screen reader that starts speaking: use `orca-ide` or a full path |
+| `app` (Orca only) | `<cli> status --json` | Ask the owner to open Orca |
+| `workspace` (Orca only) | `<cli> repo list --json` | Ask which folder holds every Loop terminal (recommend `~/Home`). After a yes: `<cli> repo add --path <folder> --json`, with `--kind folder` when it is not a git repo. Another folder than `~/Home`: `LOOP_ORCA_WORKSPACE="<folder>"` in `config.sh` |
 
 Sessions run with `--permission-mode bypassPermissions` behind the deny lists of `loop-run.sh`, so they ask for nothing. Tell the owner this in plain words and ask for a yes before the first run on this machine. Claude Code asks once by itself the first time: have the owner run `claude --permission-mode bypassPermissions` in a terminal, accept, and quit. A repo that Claude Code does not trust stops a session too: `~/.claude/hooks/trust-folders --dry-run` lists what it would trust; after a yes, copy `~/.claude.json` to `~/.claude/backups/` without opening it and run `trust-folders` without the flag.
 

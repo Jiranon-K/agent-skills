@@ -1,0 +1,9 @@
+#!/bin/bash
+set -u
+
+SELF="$0"
+[ -L "$SELF" ] && SELF=$(readlink "$SELF")
+exec python3 -I -B -c 'import sys
+sys.path.insert(0, sys.argv[1])
+import cli
+sys.exit(cli.safely(sys.argv[2:]))' "$(cd "$(dirname "$SELF")/../learn" && pwd)" "$@"

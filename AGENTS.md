@@ -6,7 +6,7 @@ Personal Claude Code setup for a Mac, published with example values.
   `productivity`, `design`, `personal`.
 - `plugins/jk-loop/` — the Loop skills as one plugin, called as `/jk-loop:<name>`. `.claude-plugin/marketplace.json` at the root lists it.
 - `claude/` — global `CLAUDE.md`, `AGENTS.md`, statusline, agents.
-- `loop/` — Loop Engineering runner and its scripts; sessions open in Orca, started by `/jk-loop:start`. Logs, state and summaries stay on the machine.
+- `loop/` — Loop Engineering runner and its scripts; sessions open in Orca or in the terminal `LOOP_TERMINAL` names, started by `/jk-loop:start`. Logs, state and summaries stay on the machine.
 - `scheduled/` — scheduled-task prompts (daily-standup).
 - Skills available from a plugin are listed in `plugins.md`, never copied in.
 - Never commit secrets, `settings.json`, or anything under `~/loop/{logs,state,summaries}`.

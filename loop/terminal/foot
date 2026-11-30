@@ -1,0 +1,23 @@
+#!/bin/bash
+set -u
+
+cmd="${1:-}"
+
+fail() { echo "$*"; exit 1; }
+check() {
+  command -v foot >/dev/null || fail "foot is not installed"
+  [ -n "${WAYLAND_DISPLAY:-}" ] || fail "no Wayland screen to open a window on"
+}
+
+open_window() {
+  check
+  setsid foot -o locked-title=yes -T "$1" bash "$2" < /dev/null > /dev/null 2>&1 &
+  echo "$!"
+}
+
+case "$cmd" in
+  up) check ;;
+  open) open_window "$3" "$4" ;;
+  title|close) ;;
+  *) fail "foot: up, open, title or close" ;;
+esac

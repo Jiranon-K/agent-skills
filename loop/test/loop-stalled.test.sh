@@ -85,6 +85,33 @@ eq "--check is silent after a report" "$(code "$STALLED" --check)" "1"
 sed -i.bak 's/^[0-9-]*/2026-01-01/' "$LOOP_DIR/state/stalled-seen"
 eq "it reminds again on another day" "$(code "$STALLED" --check)" "0"
 
+days_ago() { python3 -I -c 'import os, sys, time
+when = time.time() - 86400 * float(sys.argv[2])
+open(sys.argv[1], "a").close(); os.utime(sys.argv[1], (when, when))' "$1" "$2"; }
+proposal() { mkdir -p "$LOOP_DIR/state/learn/proposals"; printf '{"id": "%s", "status": "%s", "created": %s}' "$1" "$2" "$(($(date +%s) - 86400 * $3))" > "$LOOP_DIR/state/learn/proposals/$1.json"; }
+reset; rm -rf "$LOOP_DIR/reflect"
+eq "a machine that never learned says nothing" "$(kinds)" ""
+mkdir -p "$LOOP_DIR/reflect"; echo "no choices yet" > "$LOOP_DIR/reflect/2026-W01.md"; days_ago "$LOOP_DIR/reflect/2026-W01.md" 1
+eq "a fresh weekly report is left alone" "$(kinds)" ""
+days_ago "$LOOP_DIR/reflect/2026-W01.md" 9
+eq "no weekly run since the last report" "$(kinds)" "learn learn-overdue"
+mkdir -p "$LOOP_DIR/state/learn"; days_ago "$LOOP_DIR/state/learn/last-run" 2
+eq "a weekly run in time is left alone" "$(kinds)" ""
+days_ago "$LOOP_DIR/state/learn/last-run" 9
+eq "a weekly run that did not come" "$(kinds)" "learn learn-overdue"
+days_ago "$LOOP_DIR/state/learn/last-run" 2; echo "claude gave no answer" > "$LOOP_DIR/state/learn/last-error"
+eq "a weekly run that failed" "$(kinds)" "learn learn-failed"
+rm "$LOOP_DIR/state/learn/last-error"
+proposal aaaaaaaa pending 1; eq "a fresh proposal is left alone" "$(kinds)" ""
+echo "{" > "$LOOP_DIR/state/learn/proposals/eeeeeeee.json"; ticket EX-9 blocked
+eq "a broken proposal hides no other line" "$(kinds | sort | tr '\n' " ")" "EX-9 blocked learn learn-broken "
+rm "$LOOP_DIR/state/learn/proposals/eeeeeeee.json" "$LOOP_DIR/state/tickets/EX-9"
+proposal bbbbbbbb pending 5; proposal cccccccc approved 50
+eq "a proposal that waits too long, never a decided one" "$("$STALLED")" "learn learn-waits 2 proposals wait, the oldest for 5 days"
+printf '## Owner choices\n_(pending)_\n' > "$LOOP_DIR/reflect/2026-W01.md"; days_ago "$LOOP_DIR/reflect/2026-W01.md" 9; rm -r "$LOOP_DIR/state/learn/proposals"
+eq "a report whose choices still wait" "$("$STALLED")" "learn report-waits 2026-W01 has waited 9 days for choices"
+rm -rf "$LOOP_DIR/reflect"
+
 reset; ticket EX-8 working; rm -f "$AGENTS"
 eq "no answer from Orca is an error, not silence" "$(code "$STALLED")" "2"
 eq "--check fails on it too" "$(code "$STALLED" --check)" "2"

@@ -1,0 +1,75 @@
+#!/bin/bash
+set -u
+
+cmd="${1:-}" dir="${2:-}"
+
+fail() { echo "$*"; exit 1; }
+script() { osascript - "$@"; }
+check() {
+  [ "$(uname -s)" = Darwin ] || fail "Ghostty is driven over AppleScript, which only macOS has"
+  [ -d /Applications/Ghostty.app ] || [ -d "$HOME/Applications/Ghostty.app" ] || fail "Ghostty is not installed"
+}
+
+open_tab() {
+  check
+  local answer
+  answer=$(script "$1" "/bin/bash '$2'" "$(cat "$dir/ghostty-window" 2>/dev/null)" <<'APPLESCRIPT'
+on run argv
+  tell application "Ghostty"
+    set loopSettings to new surface configuration
+    set command of loopSettings to item 2 of argv
+    set loopWindow to missing value
+    if item 3 of argv is not "" then
+      if exists (first window whose id is (item 3 of argv)) then set loopWindow to first window whose id is (item 3 of argv)
+    end if
+    if loopWindow is missing value then
+      set loopWindow to new window with configuration loopSettings
+      set loopTab to selected tab of loopWindow
+    else
+      set loopTab to new tab in loopWindow with configuration loopSettings
+    end if
+    set loopSurface to focused terminal of loopTab
+    set name override of loopTab to item 1 of argv
+    set name override of loopSurface to item 1 of argv
+    return (id of loopWindow) & " " & (id of loopSurface)
+  end tell
+end run
+APPLESCRIPT
+  ) || fail "Ghostty opened no tab: $answer"
+  echo "${answer%% *}" > "$dir/ghostty-window"
+  echo "${answer#* }"
+}
+
+title() {
+  script "$1" "$2" <<'APPLESCRIPT'
+on run argv
+  tell application "Ghostty"
+    set name override of (first terminal whose id is (item 1 of argv)) to item 2 of argv
+    repeat with loopWindow in windows
+      repeat with candidate in tabs of loopWindow
+        if id of focused terminal of candidate is item 1 of argv then set name override of candidate to item 2 of argv
+      end repeat
+    end repeat
+  end tell
+end run
+APPLESCRIPT
+}
+
+close_tab() {
+  pgrep -f 'Ghostty.app/Contents/MacOS/ghostty' >/dev/null || return 0
+  script "$1" <<'APPLESCRIPT'
+on run argv
+  tell application "Ghostty"
+    if exists (first terminal whose id is (item 1 of argv)) then close (first terminal whose id is (item 1 of argv))
+  end tell
+end run
+APPLESCRIPT
+}
+
+case "$cmd" in
+  up) check ;;
+  open) open_tab "$3" "$4" ;;
+  title) title "$3" "$5" ;;
+  close) close_tab "$3" ;;
+  *) fail "ghostty: up, open, title or close" ;;
+esac

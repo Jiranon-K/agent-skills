@@ -1,0 +1,28 @@
+#!/bin/bash
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+cmd="$1" dir="$2/pty"
+mkdir -p "$dir"
+server() { [ -f "$dir/server" ] && kill -0 "$(cat "$dir/server")" 2>/dev/null; }
+start() {
+  server && return
+  rm -f "$dir"/*.tab
+  "$HERE/pty-terminal" "$dir" < /dev/null > "$dir/log" 2>&1 &
+  echo $! > "$dir/server"
+}
+case "$cmd" in
+  up) [ ! -e "$dir/no-gui" ] || { echo "no display"; exit 1; } ;;
+  open)
+    [ ! -e "$dir/no-gui" ] || { echo "no display"; exit 1; }
+    until mkdir "$dir/lock" 2>/dev/null; do sleep 0.05; done
+    start
+    rmdir "$dir/lock"
+    request=$(mktemp "$dir/XXXXXX")
+    printf '%s' "$4" > "$request.part"
+    mv "$request.part" "$request.open"
+    for _ in $(seq 1 100); do [ -s "$request.tab" ] && break; sleep 0.05; done
+    cat "$request.tab"
+    printf '%s' "$3" > "$dir/$(cat "$request.tab").title" ;;
+  title) printf '%s' "$5" > "$dir/$3.title" ;;
+  close) touch "$dir/$3.close" ;;
+esac

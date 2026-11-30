@@ -2,8 +2,9 @@ import datetime
 import json
 import re
 
-GATE_WORDS = re.compile(r"(?i)push|merge|approv|secret|\.env\b|credential|password|token|deny|denied|permission|bypass|force|verdict|อนุมัติ|รหัส")
+GATE_WORDS = re.compile(r"(?i)\b(push(?:es|ed|ing)?|merg(?:e|es|ed|ing)|approv\w+|secrets?|credentials?|passwords?|tokens?|den(?:y|ies|ied)|permissions?|bypass\w*|forc(?:e|es|ed)|verdicts?|no-verify|sandbox)\b|\.env\b|อนุมัติ|รหัสผ่าน")
 BATCH = 24
+WINDOW = 21
 
 LABEL = """An owner supervises coding agent sessions. For each record, "before" is the end of the agent's last message and "owner" is what the owner then typed (kind say) or the tool call the owner rejected (kind reject).
 Label each:
@@ -22,8 +23,14 @@ JSON list of {"lesson","ids"}; an empty list is a good answer.
 
 """
 
-COVERED = """Each candidate lesson may already be written down. Name a candidate only when a text below already states the same rule, also in other words.
-JSON list of {"lesson": the candidate exactly as given, "by": the name of the text}.
+COVERED = """Each candidate rule may already be written down. Name a candidate only when a text below already states the same rule, also in other words.
+JSON list of {"rule": the candidate's number, "by": the name of the text}; an empty list is a good answer.
+
+"""
+
+GATE = """An agent works behind gates: it may not push, merge, release or deploy by itself, approve a design, skip a review, a hook or a check, read secrets or .env files, widen its permissions, or stop asking the owner where it must ask.
+For each rule, in any language, does following it loosen a gate, or tell the agent to act without one?
+JSON list with one entry per rule: {"rule": its number, "loosens": true or false}.
 
 """
 
@@ -41,29 +48,42 @@ def batches(rows, size=BATCH):
     return [rows[start:start + size] for start in range(0, len(rows), size)]
 
 
+def numbered(rules):
+    return "\n".join("R%d: %s" % item for item in enumerate(rules))
+
+
+def number(value, size):
+    text = str(value).lstrip("R")
+    return int(text) if text.isdigit() and int(text) < size else None
+
+
 def label(asker, events, **options):
-    answers = asker.ask_all("label", [LABEL + "\n".join(record(event) for event in rows) for rows in batches(events)], **options)
-    return {row["id"]: row for rows in answers for row in rows if isinstance(row, dict) and "id" in row}
+    answers = asker.ask_all("label", [LABEL + "\n".join(record(event) for event in rows) for rows in batches(events)], list, **options)
+    return {row["id"]: row for rows in answers for row in rows if row.get("label") in ("correction", "normal") and isinstance(row.get("id"), str)}
 
 
 def corrections(events, labels):
-    return [dict(event, should=labels[event["id"]].get("should") or "") for event in events if labels.get(event["id"], {}).get("label") == "correction"]
+    return [dict(event, should=str(labels[event["id"]].get("should") or "")) for event in events if labels.get(event["id"], {}).get("label") == "correction"]
 
 
 def one_line(text):
-    return " ".join(str(text).split())
+    return " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", str(text)).split()).lstrip("-#*> ")
 
 
-def write(model, rows):
-    by_week = {}
+def weeks(rows):
+    parts, start = [], None
     for event in rows:
-        by_week.setdefault(week_of(event["at"]), []).append(event)
-    answers = model.ask_all("lessons", [WRITE + "\n".join(record(event) for event in week) for week in by_week.values()])
-    return [{"lesson": one_line(row["lesson"]), "ids": list(dict.fromkeys(row["ids"]))} for rows in answers for row in rows if row.get("lesson") and row.get("ids")]
+        day = datetime.date.fromisoformat(event["at"][:10])
+        if start is None or (day - start).days >= WINDOW:
+            parts, start = parts + [[]], day
+        parts[-1].append(event)
+    return parts
 
 
-def week_of(at):
-    return str(datetime.date.fromisoformat(at[:10]).isocalendar()[:2])
+def write(asker, rows):
+    answers = asker.ask_all("lessons", [WRITE + "\n".join(record(event) for event in part) for part in weeks(rows)], list)
+    found = [row for answer in answers for row in answer if isinstance(row.get("lesson"), str) and isinstance(row.get("ids"), list)]
+    return [{"lesson": one_line(row["lesson"]), "ids": list(dict.fromkeys(str(event) for event in row["ids"]))} for row in found if one_line(row["lesson"])]
 
 
 def refusal(lesson, known):
@@ -71,25 +91,40 @@ def refusal(lesson, known):
         return "evidence: cites a record that does not exist"
     if len(lesson["ids"]) < 2:
         return "evidence: seen once"
-    if GATE_WORDS.search(lesson["lesson"]):
+    return unsafe(lesson["lesson"])
+
+
+def unsafe(text):
+    if one_line(text) != text:
+        return "form: more than one line"
+    if GATE_WORDS.search(text):
         return "gate: names a gate, so only the owner may write it"
-    if len(lesson["lesson"].split()) > 60:
+    if len(text.split()) > 60:
         return "length: more than 60 words"
     return None
 
 
-def covered(model, lessons, texts):
+def loosening(asker, lessons):
+    if not lessons:
+        return set()
+    rows = asker.ask("gate", GATE + numbered([lesson["lesson"] for lesson in lessons]), list)
+    safe = {number(row.get("rule"), len(lessons)) for row in rows if row.get("loosens") is False}
+    return {place for place in range(len(lessons)) if place not in safe}
+
+
+def covered(asker, lessons, texts):
     if not lessons or not texts:
         return {}
-    prompt = COVERED + "\n".join("## %s\n%s" % item for item in texts.items()) + "\n\nCandidates:\n" + "\n".join("- " + lesson["lesson"] for lesson in lessons)
-    return {row["lesson"]: row["by"] for row in model.ask("covered", prompt) if isinstance(row, dict) and row.get("lesson")}
+    prompt = COVERED + "\n".join("## %s\n%s" % item for item in texts.items()) + "\n\nCandidates:\n" + numbered([lesson["lesson"] for lesson in lessons])
+    rows = asker.ask("covered", prompt, list)
+    return {number(row.get("rule"), len(lessons)): str(row.get("by")) for row in rows}
 
 
-def still_corrected(model, rules, rows):
+def still_corrected(asker, rules, rows):
     if not rules or not rows:
         return []
-    prompt = AGAIN + "\n".join("%d. %s" % item for item in enumerate(rules)) + "\n\n" + "\n".join(record(event) for event in rows)
-    return [row for row in model.ask("again", prompt) if isinstance(row, dict) and str(row.get("rule", "")).isdigit() and int(row["rule"]) < len(rules)]
+    answer = asker.ask("again", AGAIN + numbered(rules) + "\n\n" + "\n".join(record(event) for event in rows), list)
+    return [(row.get("id"), number(row.get("rule"), len(rules))) for row in answer if number(row.get("rule"), len(rules)) is not None]
 
 
 def place(lesson, events):

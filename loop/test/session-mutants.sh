@@ -44,9 +44,9 @@ mutant "a folder matches by its start" loop/terminal/status.py 'row["folder"] ==
 mutant "every session is working" loop/terminal/status.py '"idle": "done", "waiting": "waiting"' '"idle": "working", "waiting": "working"'
 mutant "waiting is read as done" loop/terminal/status.py '"waiting": "waiting"' '"waiting": "done"'
 mutant "no answer reads as none" loop/terminal/status.py '            return 1
-        sessions = []' '            print("none")
+        if any' '            print("none")
             return 0
-        sessions = []'
+        if any'
 mutant "the caller's environment leaks" loop/terminal/session '  env -i "${keep[@]}" "$@"' '  "$@"'
 mutant "a mark goes to every tab" loop/terminal/session 'for id in $(records_in "$1"); do
     runs' 'for id in $(records); do
@@ -56,7 +56,9 @@ mutant "a launch with no screen succeeds" loop/terminal/session '|| { forget "$i
 mutant "a switch to Orca hides open tabs" loop/bin/loop-orca 'uses_tabs() { [ "$TERMINAL" != orca ] ||' 'uses_tabs() { [ "$TERMINAL" != orca ] && '
 mutant "an error is an empty board" loop/bin/loop-orca '  own=$("$TABS_OWNER" sessions) || exit 1' '  own=$("$TABS_OWNER" sessions)'
 mutant "a half-open launch is forgotten" loop/terminal/session '[ -e '"'"'$dir/go'"'"' ] && break' 'break'
-mutant "a session that stops at once is a launch" loop/terminal/session '  runs "$id" && return 0' '  return 0'
+mutant "a session that stops at once is a launch" loop/terminal/session 'sleep 0.1; runs "$id" || return 1; done
+  runs "$id" && return 0' 'sleep 0.1; done
+  return 0'
 mutant "dead tabs stay" loop/terminal/session '  close_tab "$id"
   forget "$id"
 }

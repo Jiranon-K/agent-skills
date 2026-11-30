@@ -41,7 +41,8 @@ One task key per line. Only the owner adds a key here, and removes it when the t
 ## Creating and listing tasks
 
 - `create_task` needs `status_id`, unless `triage` is true. With no space, the status must be a global one.
-- A parent set through `create_task` or `update_task` must be an Epic in the same space. A subtask of a normal task is made with `add_subtask`.
+- `parent_task_id` (in `create_task` or `update_task`) must be an Epic in the same space.
+- A sub-task card of a normal task is made with `create_task` and `parent_task` (key or id): a full task with its own key, in the parent's space, Epic and sprint, with no story points, one level only. Use it for anything that needs a key, such as a repo's part for `loop-spec part`. `add_subtask` makes only a checklist step inside the card, with no key.
 - `list_tasks` takes `done` as `recent`, `hide` or `all`.
 
 ## Labels the loop writes

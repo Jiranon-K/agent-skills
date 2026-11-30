@@ -156,5 +156,25 @@ PY
 "$LEARN" run > /dev/null
 has "an old window is read in full" "$("$LEARN" status)" "ok"
 
+rm -rf "$LOOP_DIR/state/learn"
+tomorrow=$(python3 -I -c 'import datetime; print(datetime.date.today() + datetime.timedelta(days=2))')
+say s4 human "first request" 2026-01-10T08:00:00.000Z
+say s4 assistant "English" 2026-01-10T08:01:00.000Z
+say s4 human "ขอไทย" 2026-01-10T08:02:00.000Z
+say s4 human "ขอไทยอีก" 2026-01-10T08:03:00.000Z
+answers "$(sed 's/"replay": {}/"judge": [{"id": "E0000", "caught": ["R0"], "wrong": []}], "replay": {}/' "$HOME/answers")"
+rm -f "$HOME/prompts"
+measured=$("$LEARN" eval 2026-01-20 "$tomorrow" 2>&1)
+has "eval names what it held out" "$measured" "held out 2026-01-20"
+has "eval compares with doing nothing" "$measured" "nothing  "
+has "eval measures the kept rules" "$measured" "loop-learn: repeated and safe"
+has "a second model rates the held-out messages" "$(cat "$HOME/argv")" "--model opus"
+python3 -I - "$HOME/prompts" <<'PY' && ok || fail "the learning step sees no held-out message"
+import sys
+steps = open(sys.argv[1]).read().split("=====")
+sys.exit(1 if any("STEP lessons" in step and "ตอบเป็นไทยสิ" in step for step in steps) else 0)
+PY
+eq "eval proposes nothing" "$("$LEARN" list)" ""
+
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

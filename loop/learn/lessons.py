@@ -41,8 +41,8 @@ def batches(rows, size=BATCH):
     return [rows[start:start + size] for start in range(0, len(rows), size)]
 
 
-def label(model, events, **options):
-    answers = model.ask_all("label", [LABEL + "\n".join(record(event) for event in rows) for rows in batches(events)], **options)
+def label(asker, events, **options):
+    answers = asker.ask_all("label", [LABEL + "\n".join(record(event) for event in rows) for rows in batches(events)], **options)
     return {row["id"]: row for rows in answers for row in rows if isinstance(row, dict) and "id" in row}
 
 

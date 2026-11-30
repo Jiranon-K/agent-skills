@@ -18,6 +18,7 @@ loop-stalled lists the Loop tasks that stand still. It starts, closes and approv
   loop-stalled --report   print the lines not reported today and remember them
 
 Kinds: session-stopped session-waits blocked design-waits mr-waits
+The task "learn" is the weekly learning itself: learn-overdue learn-failed learn-waits report-waits
 Limits in minutes: LOOP_STALL_MINUTES (30) LOOP_REVIEW_MINUTES (120) LOOP_VERIFY_MINUTES (240)
 Exit 2 when the terminal or a Loop script gives no answer.
 USAGE
@@ -71,12 +72,32 @@ design_lines() {
   done
 }
 
+learn_lines() {
+  python3 -I -c 'import glob, json, os, sys, time
+loop, learn = sys.argv[1], sys.argv[1] + "/state/learn"
+days = lambda when: int((time.time() - when) / 86400)
+reports = sorted(glob.glob(loop + "/reflect/*.md"), key=os.path.getmtime)
+runs = [path for path in [learn + "/last-run"] if os.path.exists(path)] or reports[-1:]
+if os.path.exists(learn + "/last-error"):
+    print("learn learn-failed " + open(learn + "/last-error").read().strip())
+elif runs and days(os.path.getmtime(runs[0])) > 7:
+    print("learn learn-overdue no weekly run for %d days" % days(os.path.getmtime(runs[0])))
+waiting = [row["created"] for row in (json.load(open(path)) for path in glob.glob(learn + "/proposals/*.json")) if row["status"] == "pending"]
+if waiting and days(min(waiting)) >= 3:
+    print("learn learn-waits %d proposals wait, the oldest for %d days" % (len(waiting), days(min(waiting))))
+for path in reports:
+    if "_(pending)_" in open(path).read() and days(os.path.getmtime(path)) >= 3:
+        print("learn report-waits %s has waited %d days for choices" % (os.path.basename(path)[:-3], days(os.path.getmtime(path))))' "$LOOP_DIR" \
+    || die "the learning state could not be read"
+}
+
 stalled() {
   local tasks designs
   tasks=$("$BIN/loop-state" list) || die "loop-state gave no list"
   designs=$("$BIN/loop-spec" list) || die "loop-spec gave no list"
   task_lines <<< "$tasks"
   design_lines <<< "$designs"
+  learn_lines
 }
 
 unseen() {

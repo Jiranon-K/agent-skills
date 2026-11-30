@@ -241,5 +241,19 @@ orca close "$TMP/outside"
 orca alive "$TMP/outside" > /dev/null && fail "a closed folder is not alive" || ok
 lacks "closing one folder closes no other terminal" "$FAKE_HOME/closed" "EX-22"
 
+printf '%s\n' 'LOOP_TERMINAL="pty"' >> "$LOOP/config.sh"
+export LOOP_TERMINAL_ADAPTERS="$REPO/loop/test/contract"
+state set EX-2 working
+printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+mv "$BIN/orca" "$BIN/orca.away"
+run_loop
+eq "a Worker opens again in the terminal config.sh names" "$(grep -c '"loop EX-2"' "$FAKE_HOME/sessions.json")" "3"
+has "the log names the terminal" "$LOG" "worker resumed EX-2 — pty session 'loop EX-2'"
+touch "$LOOP/state/terminals/pty/no-gui"
+run_loop
+has "a run with no screen fails and says why" "$LOG" "run FAILED — pty cannot open a tab: no display"
+kill -9 "$(cat "$LOOP/state/terminals/pty/server")"
+mv "$BIN/orca.away" "$BIN/orca"
+
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

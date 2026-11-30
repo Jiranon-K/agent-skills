@@ -11,7 +11,7 @@ KERNEL="${LOOP_KERNEL:-$(uname -s) $(uname -r)}"
 EXAMPLES='project-[ab]|project_[ab]|owner:you|example\.com|example-team|/Users/you/|<sprint id>'
 AGENTS="frontend-dev backend-dev minimal-fix docs-writer e2e-tester codebase-guide security-reviewer git-helper test-results-analyzer loop-reviewer loop-verifier"
 HOOKS="wt-setup wt-prune trust-folders"
-PHASES="machine install accounts config orca context"
+PHASES="machine install accounts config terminal context"
 NEEDS=0
 
 usage() {
@@ -19,7 +19,7 @@ usage() {
 loop-doctor says what this machine still needs before the Loop can run. It changes nothing and prints no value.
 
   loop-doctor                 every phase
-  loop-doctor <phase>...      machine install accounts config orca context
+  loop-doctor <phase>...      machine install accounts config terminal context (orca: only the Orca part of terminal)
 
 One line per target: "<status> <phase> <target>: <detail>"
   ok    in place
@@ -253,12 +253,32 @@ sys.exit(0 if json.load(sys.stdin)["result"]["runtime"]["reachable"] else 1)' 2>
   if orca_knows "$cli" "$workspace"; then say ok workspace "$workspace"; else say need workspace "Orca has no project at $workspace"; fi
 }
 
+lists_sessions() {
+  claude agents --json 2>/dev/null | python3 -I -c 'import json, sys
+sys.exit(0 if isinstance(json.load(sys.stdin), list) else 1)' 2>/dev/null
+}
+
+check_terminal() {
+  local terminal why
+  [ -x "$LOOP_DIR/bin/loop-orca" ] || { say need choice "no loop-orca in $LOOP_DIR/bin"; return; }
+  terminal=$("$LOOP_DIR/bin/loop-orca" terminal)
+  if [ "$terminal" = orca ]; then
+    say ok choice "orca"
+    PHASE=orca check_orca
+    return
+  fi
+  if [ "${LOOP_ORCA:-$(setting LOOP_ORCA)}" = off ]; then say need choice "LOOP_ORCA=off turns $terminal off too"; return; fi
+  why=$("$LOOP_DIR/bin/loop-orca" up 2>&1) || { say need choice "${why#session: }"; return; }
+  say ok choice "$terminal"
+  if lists_sessions; then say ok status "claude lists its sessions"; else say need status "'claude agents --json' gives no list; update Claude Code"; fi
+}
+
 check_context() {
   if compgen -G "$CLAUDE_DIR/teams/*.md" >/dev/null; then say ok teams "found"; else say opt teams "no team file; triage cannot name whom to ask"; fi
   if [ -f "$HOME/Home/docs/repo-map.md" ]; then say ok repo-map "found"; else say need repo-map "no $HOME/Home/docs/repo-map.md"; fi
 }
 
-is_phase() { case " $PHASES " in *" $1 "*) return 0 ;; esac; return 1; }
+is_phase() { case " $PHASES orca " in *" $1 "*) return 0 ;; esac; return 1; }
 
 for PHASE in "$@"; do is_phase "$PHASE" || usage; done
 for PHASE in ${*:-$PHASES}; do "check_$PHASE"; done

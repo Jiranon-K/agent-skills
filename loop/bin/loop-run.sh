@@ -55,6 +55,12 @@ RUN_START=1
 [ -f "$LOG" ] && RUN_START=$(( $(wc -l < "$LOG") + 1 ))
 DID=0   # set to 1 when the run changed something or failed, so a summary is worth writing
 
+terminal_label() {
+  local terminal
+  terminal=$("$ORCA_BIN" terminal 2>/dev/null)
+  if [ "${terminal:-orca}" = orca ]; then echo Orca; else echo "$terminal"; fi
+}
+
 # Summary session: turns this run's log into a short Thai digest with a link to every place acted on.
 summarize() {
   local section summary
@@ -77,7 +83,7 @@ ${RELEASE_LINE}
 
 👉 ต้องทำ
 1. <action สั้น> → [เปิด](<ลิงก์>)
-(เฉพาะเรื่องใหม่รอบนี้: ดู Worker session ใน Orca, ไปถามข้อมูลของ task ที่เพิ่งติด needs:human ห้ามยกคำถามเก่าที่ยังไม่ได้คำตอบมาซ้ำ ถ้าไม่มีให้เขียน \"ไม่มี\" แทนรายการ)
+(เฉพาะเรื่องใหม่รอบนี้: ดู Worker session ใน $(terminal_label), ไปถามข้อมูลของ task ที่เพิ่งติด needs:human ห้ามยกคำถามเก่าที่ยังไม่ได้คำตอบมาซ้ำ ถ้าไม่มีให้เขียน \"ไม่มี\" แทนรายการ)
 
 ถ้ารันพัง ให้บรรทัด ✅ เป็น \"รันไม่สำเร็จ: <สาเหตุสั้น>\" และ 👉 เป็นสิ่งที่ควรเช็ค
 
@@ -149,7 +155,7 @@ open_session() {
   write_launcher "$script" "$folder" claude "$how" "$session" -n "$name" --model opus --effort "${SESSION_EFFORT:-medium}" \
     --permission-mode bypassPermissions --add-dir "${dirs[@]}" --disallowedTools "${SESSION_DENY[@]}" -- "$command"
   "$ORCA_BIN" launch "$name" "$folder" "$script" 2>&1 || return 1
-  echo "Orca session '$name' (claude --resume $session)"
+  echo "$(terminal_label) session '$name' (claude --resume $session)"
 }
 
 new_session_id() { python3 -I -c 'import uuid; print(uuid.uuid4())'; }
@@ -277,10 +283,11 @@ start_worker() {
   fi
 }
 
-if ! "$ORCA_BIN" up 2>/dev/null; then
+if ! WHY=$("$ORCA_BIN" up 2>&1); then
   DID=1
-  log "## $NOW run FAILED — Orca did not start" ""
-  notify "เปิด Orca ไม่ได้ Loop ไม่ได้รัน"
+  if [ "$(terminal_label)" = Orca ]; then WHY="Orca did not start"; fi
+  log "## $NOW run FAILED — ${WHY#session: }" ""
+  notify "เปิด $(terminal_label) ไม่ได้ Loop ไม่ได้รัน"
   exit 1
 fi
 

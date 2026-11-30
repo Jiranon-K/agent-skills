@@ -106,6 +106,19 @@ echo '{}' > "$HOME/.claude.json"
 has "a tracker that is not added" "$("$DOCTOR" accounts)" "need accounts tracker: no MCP server 'acme-tracker'"
 has "a workspace Orca does not know" "$(LOOP_ORCA_WORKSPACE="$HOME/other" "$DOCTOR" orca)" "need orca workspace: Orca has no project"
 
+has "Orca is the terminal when nothing is set" "$("$DOCTOR" terminal)" "ok   terminal choice: orca"
+has "the Orca checks run with it" "$("$DOCTOR" terminal)" "ok   orca workspace"
+has "a terminal that cannot open a tab" "$(LOOP_TERMINAL=foot PATH="$BIN:/usr/bin:/bin" "$DOCTOR" terminal)" "need terminal choice: foot cannot open a tab"
+lacks "Orca is not needed with another terminal" "$(LOOP_TERMINAL=foot "$DOCTOR" terminal)" "orca"
+has "an unknown terminal" "$(LOOP_TERMINAL=xterm "$DOCTOR" terminal)" "need terminal choice: no terminal 'xterm'"
+has "a script of the folder is no terminal" "$(LOOP_TERMINAL=session "$DOCTOR" terminal)" "need terminal choice: no terminal 'session'"
+has "a claude that cannot list its sessions" "$(LOOP_TERMINAL=pty LOOP_TERMINAL_ADAPTERS="$REPO/loop/test/contract" "$DOCTOR" terminal)" "need terminal status"
+echo 'LOOP_TERMINAL="pty"' >> "$LOOP_DIR/config.sh"
+fake claude 'echo "[]"'
+out=$(LOOP_TERMINAL_ADAPTERS="$REPO/loop/test/contract" "$DOCTOR" terminal)
+has "one line in config.sh chooses the terminal" "$out" "ok   terminal choice: pty"
+has "claude lists its sessions" "$out" "ok   terminal status"
+
 unset LOOP_ORCA
 orca_path() { "$LOOP_DIR/bin/loop-orca" path; }
 echo 'LOOP_ORCA="/from/config"' >> "$LOOP_DIR/config.sh"

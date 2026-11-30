@@ -10,6 +10,7 @@ has_screen() { [ "$(uname -s)" = Darwin ] || [ -n "${WAYLAND_DISPLAY:-}${DISPLAY
 remote() { kitten @ --to "$SOCKET" "$@"; }
 answers() { remote ls >/dev/null 2>&1; }
 check() {
+  [ ${#SOCKET} -le 105 ] || fail "the folder $dir is too long for a kitty socket"
   command -v kitty >/dev/null && command -v kitten >/dev/null || fail "kitty is not installed"
   has_screen || fail "no screen to open a window on"
 }
@@ -31,13 +32,13 @@ open_tab() {
   local lock="$dir/.kitty-start" tick handle status=0
   check
   for tick in $(seq 1 200); do
-    mkdir "$lock" 2>/dev/null && break
-    [ -z "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ] || rmdir "$lock" 2>/dev/null
+    ln -s $$ "$lock" 2>/dev/null && break
+    kill -0 "$(readlink "$lock")" 2>/dev/null || rm -f "$lock"
     sleep 0.1
   done
   if answers; then handle=$(remote launch --type=tab --keep-focus --tab-title "$1" bash "$2" 2>&1) || status=1
   else handle=$(start "$1" "$2") || status=1; fi
-  rmdir "$lock" 2>/dev/null
+  rm -f "$lock"
   [ "$status" -eq 0 ] || fail "kitty opened no tab: $handle"
   echo "$handle"
 }
@@ -46,6 +47,6 @@ case "$cmd" in
   up) check ;;
   open) open_tab "$3" "$4" ;;
   title) remote set-tab-title --match "window_id:$3" "$5" ;;
-  close) remote close-window --match "id:$3" ;;
+  close) remote close-window --match "id:$3 and pid:$4" ;;
   *) fail "kitty: up, open, title or close" ;;
 esac

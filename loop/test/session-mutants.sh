@@ -53,7 +53,20 @@ mutant "a mark goes to every tab" loop/terminal/session 'for id in $(records_in 
     runs'
 mutant "a session outlives its tab" loop/test/contract/pty-terminal 'os.execv("/bin/bash", ["bash", script])' 'os.execv("/usr/bin/nohup", ["nohup", "/bin/bash", script])'
 mutant "a launch with no screen succeeds" loop/terminal/session '|| { forget "$id"; die "$terminal could not open a tab in $folder: $handle"; }' '|| { forget "$id"; exit 0; }'
-mutant "a switch to Orca hides open tabs" loop/bin/loop-orca 'uses_tabs() { [ "$TERMINAL" != orca ] || compgen' 'uses_tabs() { [ "$TERMINAL" != orca ] && compgen'
+mutant "a switch to Orca hides open tabs" loop/bin/loop-orca 'uses_tabs() { [ "$TERMINAL" != orca ] ||' 'uses_tabs() { [ "$TERMINAL" != orca ] && '
+mutant "an error is an empty board" loop/bin/loop-orca '  own=$("$TABS_OWNER" sessions) || exit 1' '  own=$("$TABS_OWNER" sessions)'
+mutant "a half-open launch is forgotten" loop/terminal/session '[ -e '"'"'$dir/go'"'"' ] && break' 'break'
+mutant "a session that stops at once is a launch" loop/terminal/session '  runs "$id" && return 0' '  return 0'
+mutant "dead tabs stay" loop/terminal/session '  close_tab "$id"
+  forget "$id"
+}
+
+cmd_close' '  forget "$id"
+}
+
+cmd_close'
+mutant "a lock holds for ever" loop/terminal/session 'kill -0 "$owner" 2>/dev/null || rm -f "$1"' ':'
+mutant "the owner's shell settings are skipped" loop/terminal/session '-lic' '-c'
 mutant "the update time stands still" loop/terminal/status.py 'told_change(row["pid"]) or seen_change(tabs, row["pid"], row["state"])' '1700000000000'
 mutant "a stuck start is called working" loop/terminal/status.py '"waiting" if now() - launched' '"working" if now() - launched'
 

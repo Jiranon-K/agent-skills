@@ -20,6 +20,7 @@ TERMINAL="${LOOP_TERMINAL:-$(from_config LOOP_TERMINAL)}"
 TERMINAL="${TERMINAL:-orca}"
 SELF="$0"
 [ -L "$SELF" ] && SELF=$(readlink "$SELF")
+[ "$TERMINAL" != orca ] || export LOOP_OWN_ONLY=1
 TABS_OWNER="$(cd "$(dirname "$SELF")/../terminal" 2>/dev/null && pwd)/session"
 
 usage() {
@@ -171,7 +172,7 @@ cmd_terminal() {
   echo "$TERMINAL"
 }
 
-uses_tabs() { [ "$TERMINAL" != orca ] || compgen -G "$LOOP_DIR/state/terminals/*/meta" >/dev/null; }
+uses_tabs() { [ "$TERMINAL" != orca ] || "$TABS_OWNER" runs; }
 in_orca() { [ -f "$RECORDS" ] && FOLDER="$1" awk -F '\t' '$1 == ENVIRON["FOLDER"] { found = 1 } END { exit !found }' "$RECORDS"; }
 orca_cli() { command -v "$ORCA" >/dev/null 2>&1; }
 
@@ -188,9 +189,7 @@ tabs_alive() {
 
 tabs_agent() {
   [ $# -eq 1 ] || usage
-  local answer
-  answer=$("$TABS_OWNER" agent "$1") || exit 1
-  if [ "$answer" != none ] || [ "$TERMINAL" != orca ]; then echo "$answer"; return; fi
+  if [ "$TERMINAL" != orca ] || "$TABS_OWNER" runs "$1"; then "$TABS_OWNER" agent "$1"; return; fi
   cmd_agent "$1"
 }
 
@@ -198,16 +197,20 @@ tabs_both() {
   local verb="$1" status=0
   shift
   "$TABS_OWNER" "$verb" "$@" || status=1
-  in_orca "$1" && orca_cli || return "$status"
-  ("cmd_$verb" "$@") || status=1
-  return "$status"
+  in_orca "$1" || return "$status"
+  if orca_cli && ("cmd_$verb" "$@"); then return "$status"; fi
+  [ "$verb" = close ] && ! "$TABS_OWNER" alive "$1" >/dev/null && forget "$1" && return "$status"
+  return 1
 }
 tabs_mark() { [ $# -eq 2 ] || usage; tabs_both mark "$@"; }
 tabs_close() { [ $# -eq 1 ] || usage; tabs_both close "$@"; }
 
 tabs_sessions() {
   [ $# -eq 0 ] || usage
-  { "$TABS_OWNER" sessions || exit 1; orca_cli && [ "$TERMINAL" = orca ] && cmd_sessions; } | python3 -I -c 'import json, sys
+  local own orca=""
+  own=$("$TABS_OWNER" sessions) || exit 1
+  if [ "$TERMINAL" = orca ]; then orca=$(cmd_sessions) || exit 1; fi
+  printf '%s\n%s' "$own" "$orca" | python3 -I -c 'import json, sys
 decoder, text, agents = json.JSONDecoder(), sys.stdin.read().strip(), []
 while text:
     answer, end = decoder.raw_decode(text)

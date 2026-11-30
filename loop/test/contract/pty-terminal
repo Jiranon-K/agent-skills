@@ -15,9 +15,12 @@ while True:
                 os.execv("/bin/bash", ["bash", script])
             os.set_inheritable(master, False)
             tabs[pid] = master
+            open(os.path.join(folder, "%d.shown" % pid), "w").close()
             open(os.path.join(folder, name[:-5] + ".tab"), "w").write(str(pid))
         if name.endswith(".close"):
             os.unlink(path)
+            if os.path.exists(path[:-6] + ".shown"):
+                os.unlink(path[:-6] + ".shown")
             master = tabs.pop(int(name[:-6]), None)
             if master is not None:
                 os.close(master)

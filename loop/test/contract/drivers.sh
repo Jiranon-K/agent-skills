@@ -4,6 +4,7 @@ titles_work() { true; }
 can_close_tab() { true; }
 can_kill_terminal() { true; }
 can_hide_gui() { false; }
+dead_tabs() { echo 0; }
 refuse_to_run() { false; }
 reuse_pid() {
   local meta
@@ -17,6 +18,11 @@ orca_cli() { "${LOOP_ORCA:-/Applications/Orca.app/Contents/Resources/bin/orca}" 
 case "$BACKEND" in
   pty)
     shows() { grep -qF -- "$1" "$TABS/pty/$2.title" 2>/dev/null; }
+    dead_tabs() {
+      local shown count=0
+      for shown in "$TABS"/pty/*.shown; do [ -e "$shown" ] && ! running "$(basename "$shown" .shown)" && count=$((count + 1)); done
+      echo "$count"
+    }
     close_tab() { touch "$TABS/pty/$1.close"; }
     kill_terminal() { kill -9 "$(cat "$TABS/pty/server")"; }
     quit_terminal() { kill_terminal; }
@@ -41,6 +47,7 @@ sys.exit(0 if any(sys.argv[1] in t["title"] and any(w["pid"] == int(sys.argv[2])
     ;;
   ghostty)
     refuse_to_run() { pgrep -f "Ghostty.app/Contents/MacOS/ghostty" > /dev/null; }
+    dead_tabs() { ghostty_do "count (every terminal whose pid is 0)"; }
     shows() { ghostty_do "get name of every terminal" | grep -qF -- "$1"; }
     close_tab() { ghostty_do "close (first terminal whose id is \"$(cat "$(dirname "$(grep -lx "$1" "$TABS"/*/pid)")/handle")\")"; }
     kill_terminal() { kill -9 "$(pgrep -f 'Ghostty.app/Contents/MacOS/ghostty' | head -n 1)"; sleep 1; }

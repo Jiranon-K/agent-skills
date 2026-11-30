@@ -7,6 +7,8 @@ ADAPTERS="${LOOP_TERMINAL_ADAPTERS:-$HERE}"
 TABS="$LOOP_DIR/state/terminals"
 ORCA_RECORDS="$LOOP_DIR/state/orca-terminals.tsv"
 WAIT="${LOOP_TERMINAL_WAIT:-15}"
+SETTLE="${LOOP_TERMINAL_SETTLE:-20}"
+[ -z "${LOOP_OWN_ONLY:-}" ] || ORCA_RECORDS=/dev/null
 
 usage() {
   cat >&2 <<'USAGE'
@@ -20,13 +22,17 @@ A session lives only as long as its tab: closing the tab, or the terminal dying,
   session mark <folder> <note>                       show <note> on the tabs of <folder>
   session close <folder>                             stop the sessions of <folder> and close their tabs
   session sessions                                   print every live session as JSON, in Orca's shape
+  session runs [<folder or name>]                    exit 0 when a recorded session runs, of that folder or name when given
 USAGE
   exit 2
 }
 
 die() { echo "session: $*" >&2; exit 1; }
 known() { case "$1" in kitty|ghostty|foot) [ -x "$ADAPTERS/$1" ] ;; *) [ -n "${LOOP_TERMINAL_ADAPTERS:-}" ] && [ -x "$ADAPTERS/$1" ] ;; esac; }
-started_at() { LC_ALL=C ps -o stat=,lstart= -p "$1" 2>/dev/null | awk '$1 !~ /^Z/ { sub(/^[^ ]+ +/, ""); sub(/ +$/, ""); print }'; }
+started_at() {
+  if [ -r "/proc/$1/stat" ]; then sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | awk '$1 != "Z" { print $20 }'; return; fi
+  LC_ALL=C ps -o stat=,lstart= -p "$1" 2>/dev/null | awk '$1 !~ /^Z/ { sub(/^[^ ]+ +/, ""); sub(/ +$/, ""); print }'
+}
 field() { awk -F '\t' -v column="$2" 'NR == 1 { print $column }' "$TABS/$1/meta" 2>/dev/null; }
 pid_of() { cat "$TABS/$1/pid" 2>/dev/null; }
 
@@ -48,7 +54,7 @@ records_named() { records_of 2 "$1"; }
 clean_environment() {
   local name keep=()
   for name in HOME USER LOGNAME SHELL LANG LC_ALL LC_CTYPE TMPDIR PATH DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR \
-              XDG_SESSION_TYPE XDG_CONFIG_HOME XDG_CURRENT_DESKTOP DBUS_SESSION_BUS_ADDRESS CLAUDE_CONFIG_DIR; do
+              XDG_SESSION_TYPE XDG_CONFIG_HOME XDG_CURRENT_DESKTOP DBUS_SESSION_BUS_ADDRESS SSH_AUTH_SOCK CLAUDE_CONFIG_DIR; do
     [ -n "${!name:-}" ] && keep+=("$name=${!name}")
   done
   env -i "${keep[@]}" "$@"
@@ -59,10 +65,10 @@ write_runner() {
   cp "$script" "$dir/script" || return 1
   cat > "$dir/run" <<RUN
 #!/bin/bash
-LC_ALL=C ps -o stat=,lstart= -p \$\$ | awk '{ sub(/^[^ ]+ +/, ""); sub(/ +\$/, ""); print }' > '$dir/started'
-echo \$\$ > '$dir/pid.new'
-mv '$dir/pid.new' '$dir/pid'
-exec "\${SHELL:-/bin/bash}" -lc "exec bash '$dir/script'"
+echo \$\$ > '$dir/pid.new' && mv '$dir/pid.new' '$dir/pid' || exit 1
+for tick in \$(seq 1 600); do [ -e '$dir/go' ] && break; [ -d '$dir' ] || exit 1; sleep 0.1; done
+[ -e '$dir/go' ] || exit 1
+exec "\${SHELL:-/bin/bash}" -lic "exec bash '$dir/script'"
 RUN
 }
 
@@ -97,33 +103,45 @@ close_tab() {
 
 cmd_launch() {
   [ $# -eq 4 ] || usage
-  local terminal="$1" name="$2" folder="$3" script="$4" id dir handle tick
+  local terminal="$1" name="$2" folder="$3" script="$4" id dir handle
   known "$terminal" || die "no terminal '$terminal'"
   [ -f "$script" ] || die "no launch script $script"
+  case "$name$folder" in *$'\t'*|*$'\n'*) die "a name or folder holds a tab or a line break" ;; esac
+  case "$TABS" in *\'*) die "the folder $TABS holds a quote" ;; esac
   mkdir -p "$TABS" || die "no folder $TABS"
   LAUNCH_LOCK="$TABS/.launch-$(printf '%s' "$name" | cksum | cut -d' ' -f1)"
   take "$LAUNCH_LOCK" || die "another launch of '$name' is under way"
-  trap 'rmdir "$LAUNCH_LOCK"' EXIT
+  trap 'rm -f "$LAUNCH_LOCK"' EXIT
   cmd_alive_named "$name" "$folder" && die "'$name' already runs"
   tidy_dead "$name" "$folder"
   id=$(python3 -I -c 'import uuid; print(uuid.uuid4().hex[:12])')
   dir="$TABS/$id"
   mkdir "$dir" && write_runner "$dir" "$script" || die "could not prepare $dir"
-  handle=$(clean_environment "$ADAPTERS/$terminal" open "$TABS" "$name" "$dir/run" 2>&1) \
-    || { forget "$id"; die "$terminal could not open a tab in $folder: $handle"; }
-  printf '%s' "$handle" > "$dir/handle"
-  for tick in $(seq 1 $((WAIT * 10))); do [ -s "$dir/pid" ] && break; sleep 0.1; done
   printf '%s\t%s\t%s\n' "$folder" "$name" "$terminal" > "$dir/meta"
-  [ -s "$dir/pid" ] && return 0
+  handle=$(clean_environment "$ADAPTERS/$terminal" open "$TABS" "$name" "$dir/run" 2>/dev/null) \
+    || { forget "$id"; die "$terminal could not open a tab in $folder: $handle"; }
+  printf '%s' "$handle" > "$dir/handle" 2>/dev/null || die "'$name' was closed while it opened"
+  settle "$id" && return 0
   stop "$id"
-  die "$terminal opened a tab in $folder that never started"
+  die "'$name' stopped at once; run bash '$script' to see why"
+}
+
+settle() {
+  local id="$1" dir="$TABS/$1" tick
+  for tick in $(seq 1 $((WAIT * 10))); do [ -s "$dir/pid" ] && break; sleep 0.1; done
+  [ -s "$dir/pid" ] || return 1
+  started_at "$(pid_of "$id")" > "$dir/started"
+  touch "$dir/go"
+  for tick in $(seq 1 "$SETTLE"); do sleep 0.1; runs "$id" || return 1; done
+  runs "$id" && return 0
 }
 
 take() {
-  local tick
+  local tick owner
   for tick in $(seq 1 50); do
-    mkdir "$1" 2>/dev/null && return 0
-    [ -z "$(find "$1" -maxdepth 0 -mmin +2 2>/dev/null)" ] || rmdir "$1" 2>/dev/null
+    ln -s $$ "$1" 2>/dev/null && return 0
+    owner=$(readlink "$1")
+    kill -0 "$owner" 2>/dev/null || rm -f "$1"
     sleep 0.1
   done
   return 1
@@ -159,6 +177,17 @@ cmd_mark() {
   done
 }
 
+cmd_runs() {
+  [ $# -le 1 ] || usage
+  local id
+  for id in $(records); do
+    runs "$id" || continue
+    [ $# -eq 0 ] || [ "$(field "$id" 1)" = "$1" ] || [ "$(field "$id" 2)" = "$1" ] || continue
+    return 0
+  done
+  return 1
+}
+
 live() {
   local id
   for id in $(records); do
@@ -174,4 +203,4 @@ cmd_sessions() { [ $# -eq 0 ] || usage; report sessions || die "claude gave no l
 
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
-case "$cmd" in up|launch|alive|agent|mark|close|sessions) "cmd_$cmd" "$@" ;; *) usage ;; esac
+case "$cmd" in up|launch|alive|agent|mark|close|sessions|runs) "cmd_$cmd" "$@" ;; *) usage ;; esac

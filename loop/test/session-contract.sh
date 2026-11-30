@@ -19,7 +19,11 @@ export PATH="$TMP/bin:$PATH" CLAUDECODE=1 CLAUDE_CODE_PROBE=1 ORCA_PROBE=1 STRAY
 [ "$BACKEND" = orca ] || export LOOP_ORCA="$TMP/no-orca"
 mkdir -p "$LOOP_DIR/state" "$TMP/bin" "$CLAUDE_CONFIG_DIR"
 cp "$CONTRACT/claude" "$TMP/bin/claude"
-[ "$BACKEND" != pty ] || export LOOP_TERMINAL_ADAPTERS="$CONTRACT"
+if [ "$BACKEND" = pty ]; then
+  export LOOP_TERMINAL_ADAPTERS="$CONTRACT" HOME="$TMP/home" SHELL="$(command -v zsh || command -v bash)"
+  mkdir -p "$HOME"
+  for rc in .zshrc .bash_profile; do echo 'export RC_PROBE=1' > "$HOME/$rc"; done
+fi
 . "$CONTRACT/drivers.sh"
 refuse_to_run && { echo "[$BACKEND] refused: it would disturb a terminal that is already open"; exit 2; }
 DOOR="$REPO/loop/bin/loop-orca"
@@ -69,6 +73,7 @@ for name in "$A" "$B" "$C"; do within 20 test -n "$(pid_of "$name")"; done
 for name in "$A" "$B" "$C"; do yes_ "$name runs" running "$(pid_of "$name")"; done
 eq "a folder with Thai and spaces is the session's folder" "$(started "$A" cwd)" "$(cd "$SPACE/a" && pwd -P)"
 eq "no variable of the caller's session leaks in" "$(started "$A" leaked)" "[]"
+[ "$BACKEND" != pty ] || eq "the owner's shell settings reach the session" "$(started "$A" rc)" "1"
 for folder in a b c; do yes_ "$folder is alive" within 10 alive "$SPACE/$folder"; done
 eq "alive prints one number" "$("$DOOR" alive "$SPACE/a" | grep -cE '^[0-9]{13}$')" "1"
 no "another folder with the same start of its name is not alive" "$DOOR" alive "$SPACE/a2"
@@ -94,6 +99,7 @@ yes_ "close stops the session" within 10 stopped "$p"
 yes_ "close lets the session clean up first" test -f "$CLAUDE_CONFIG_DIR/left-$p"
 no "a closed folder is not alive" "$DOOR" alive "$SPACE/c"
 [ "$BACKEND" = orca ] || eq "a closed folder leaves no record" "$(recorded "$SPACE/c")" "0"
+eq "close leaves no dead tab" "$(dead_tabs)" "0"
 eq "a closed session has no agent" "$("$DOOR" agent "$C")" "none"
 yes_ "close leaves the other sessions" running "$(pid_of "$A")"
 yes_ "close leaves the other sessions (2)" running "$(pid_of "$B")"
@@ -107,6 +113,7 @@ yes_ "it opens again" launch "$B" "$SPACE/b" --resume "$session"
 yes_ "the session comes back" within 20 alive "$SPACE/b"
 eq "it comes back under its session id" "$(started "$B" sessionId) $(started "$B" how)" "$session --resume"
 eq "it runs once" "$(copies "$B")" "1"
+eq "the killed session left no dead tab" "$(dead_tabs)" "0"
 if [ "$BACKEND" = orca ]; then skip "a session that runs is not opened twice"; else
   no "a session that runs is not opened twice" launch "$B" "$SPACE/b" --resume "$session"
   eq "it still runs once" "$(copies "$B")" "1"
@@ -147,6 +154,7 @@ if [ "$BACKEND" != orca ]; then
   launch "$C" "$SPACE/c"; within 20 alive "$SPACE/c"
   touch "$CLAUDE_CONFIG_DIR/agents-broken"
   no "no answer from claude is an error, not silence" "$DOOR" agent "$C"
+  no "nor an empty board" "$DOOR" sessions
   yes_ "a process that runs is alive without that answer" alive "$SPACE/c"
   rm "$CLAUDE_CONFIG_DIR/agents-broken"
   p=$(pid_of "$C"); kill -9 "$p"; within 10 stopped "$p"
@@ -154,6 +162,39 @@ if [ "$BACKEND" != orca ]; then
   no "a reused process id is not a live session" "$DOOR" alive "$SPACE/c"
   "$DOOR" close "$SPACE/c"; yes_ "close does not kill a reused process id" running "$stranger"
   kill "$stranger" 2>/dev/null
+fi
+
+if [ "$BACKEND" != orca ]; then
+  printf '#!/bin/bash\nexit 3\n' > "$TMP/quitter.sh"; mkdir -p "$SPACE/q"
+  no "a session that stops at once is no launch" "$DOOR" launch quitter "$SPACE/q" "$TMP/quitter.sh"
+  eq "and leaves no record" "$(recorded "$SPACE/q")" "0"
+  no "a folder that holds a line break is refused" launch "breaker" "$SPACE/x
+y"
+  ln -s 999999 "$TABS/.launch-$(printf %s "lone" | cksum | cut -d' ' -f1)"
+  yes_ "a lock whose owner died does not hold" launch "lone" "$SPACE/lone"; "$DOOR" close "$SPACE/lone"
+fi
+
+if [ "$BACKEND" = pty ]; then
+  touch "$TABS/pty/fail-after-open"
+  no "an adapter that breaks after its tab opened fails the launch" launch "half" "$SPACE/half"
+  sleep 1; eq "and nothing runs unseen" "$(copies half)" "0"
+  rm "$TABS/pty/fail-after-open"; launch "half" "$SPACE/half"
+  eq "a retry runs once" "$(copies half)" "1"; "$DOOR" close "$SPACE/half"
+  touch "$TABS/pty/slow"; launch "slow" "$SPACE/slow" 2>/dev/null & opening=$!; sleep 1.5; "$DOOR" close "$SPACE/slow"; wait "$opening"; rm "$TABS/pty/slow"
+  sleep 1; eq "a close during the launch is not lost" "$(copies slow)" "0"
+
+  launch "left" "$SPACE/left"; kill -9 "$(pid_of left)"; sleep 1
+  printf '%s\ttab:leaf\tloop in-orca\n' "$SPACE/in-orca" > "$LOOP_DIR/state/orca-terminals.tsv"
+  export LOOP_ORCA="$CONTRACT/one-agent-orca"
+  eq "a dead record changes nothing for Orca" "$(LOOP_TERMINAL=orca "$DOOR" sessions)" "$("$LOOP_ORCA" agent list)"
+  launch "left" "$SPACE/left"
+  eq "with both, each session is listed once" "$(LOOP_TERMINAL=orca "$DOOR" sessions | grep -o '"title"' | grep -c .)" "2"
+  touch "$CLAUDE_CONFIG_DIR/agents-broken"
+  case "$(LOOP_TERMINAL=orca "$DOOR" agent "loop in-orca")" in "working "*) ok ;; *) fail "Orca answers for its own session when claude does not" ;; esac
+  yes_ "a session of Orca is not called dead when claude gives no answer" "$DOOR" alive "$SPACE/in-orca"
+  rm "$CLAUDE_CONFIG_DIR/agents-broken"; export LOOP_ORCA="$TMP/no-orca"
+  yes_ "an old record of Orca does not fail a close for ever" "$DOOR" close "$SPACE/in-orca"
+  "$DOOR" close "$SPACE/left"
 fi
 
 if can_hide_gui; then

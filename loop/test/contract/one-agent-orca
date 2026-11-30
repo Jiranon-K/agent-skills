@@ -1,0 +1,5 @@
+#!/bin/bash
+case "$1 $2" in
+  "agent list") echo '{"ok": true, "result": {"agents": [{"paneKey": "tab:leaf", "title": "loop in-orca", "state": "working", "updatedAt": 1700000000000}]}}' ;;
+  *) echo '{"ok": true, "result": {"terminals": []}}' ;;
+esac

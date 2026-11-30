@@ -59,11 +59,15 @@ def own_tabs():
     return rows
 
 
-def orca_tabs(records, sessions, taken):
+def orca_records(records):
     if not os.path.exists(records):
-        return []
+        return set()
+    return {tuple(line.rstrip("\n").split("\t")) for line in open(records) if line.count("\t") == 2}
+
+
+def orca_tabs(records, sessions, taken):
     rows = []
-    for folder, _, name in {tuple(line.rstrip("\n").split("\t")) for line in open(records) if line.count("\t") == 2}:
+    for folder, _, name in orca_records(records):
         for session in sessions:
             same_folder = os.path.realpath(session.get("cwd", "")) == os.path.realpath(folder)
             if session.get("name") == name and same_folder and session["pid"] not in taken:
@@ -91,6 +95,9 @@ def main():
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         if command not in ("alive", "alive-named"):
             return 1
+        if any(folder == arguments[-1] for folder, _, _ in orca_records(records)):
+            print(now())
+            return 0
         sessions = []
     rows += orca_tabs(records, sessions, {row["pid"] for row in rows})
     if command == "alive":

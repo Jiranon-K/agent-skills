@@ -72,7 +72,8 @@ fake claude 'case "$*" in
     if [ -f "$HOME/triage-out" ]; then cat "$HOME/triage-out"; exit 0; fi
     printf "NOTIFY: picked\nPICK: EX-2 web-app medium\nDESIGN: EX-1 web-app low\nDESIGN: EX-5 web-app low\nDESIGN: OT-1 web-app,api high\nDESIGN: UT-1 api low\nCLOSED: EX-9\n### report\n" ;;
   "--session-id "*|"--resume "*)
-    python3 -I -c "import json, sys; print(json.dumps({\"folder\": sys.argv[1], \"argv\": sys.argv[2:]}))" "$PWD" "$@" >> "$HOME/sessions.json" ;;
+    python3 -I -c "import json, sys; print(json.dumps({\"folder\": sys.argv[1], \"argv\": sys.argv[2:]}))" "$PWD" "$@" >> "$HOME/sessions.json"
+    [ ! -e "$HOME/sessions-stay" ] || exec sleep 60 ;;
   *) echo "summary" ;;
 esac'
 
@@ -248,6 +249,7 @@ export LOOP_TERMINAL_ADAPTERS="$REPO/loop/test/contract"
 state set EX-2 working
 printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
 mv "$BIN/orca" "$BIN/orca.away"
+touch "$FAKE_HOME/sessions-stay"; touch "$FAKE_HOME/.zshrc"
 run_loop
 eq "a Worker opens again in the terminal config.sh names" "$(grep -c '"loop EX-2"' "$FAKE_HOME/sessions.json")" "3"
 has "the log names the terminal" "$LOG" "worker resumed EX-2 — pty session 'loop EX-2'"

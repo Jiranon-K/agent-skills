@@ -125,6 +125,8 @@ case "$(session_field "loop EX-2" deny)" in *"Bash(git push:*)"*"Read(**/.env*)"
 eq "worker session starts under a new session id" "$(session_field "loop EX-2" how)" "--session-id"
 eq "the Worker's session id is kept in its state" "$(state get EX-2 session)" "$(session_field "loop EX-2" session)"
 
+case "$(session_field "loop EX-2" deny)" in *"loop-learn approve"*"loop-learn revert"*) ok ;; *) fail "worker may not approve a lesson" ;; esac
+case "$(session_field "design EX-1" deny)" in *"loop-learn approve"*) ok ;; *) fail "designer may not approve a lesson" ;; esac
 eq "designer claims the design" "$(spec status EX-1)" "designing"
 eq "designer session runs jk-loop:design" "$(session_field "design EX-1" command)" "/jk-loop:design EX-1 web-app low"
 eq "designer session asks for no permission" "$(session_field "design EX-1" mode)" "bypassPermissions"

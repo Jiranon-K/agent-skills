@@ -130,12 +130,16 @@ WORKER_DENY=(
   "Bash(git push:*)" "Bash(git -C:*)" "Bash(glab mr create:*)" "Bash(glab mr update:*)" "Bash(glab api -X:*)" "Bash(glab api --method:*)"
   "Bash(~/loop/bin/loop-spec approve:*)" "Bash($HOME/loop/bin/loop-spec approve:*)"
   "Bash(~/loop/bin/loop-spec part:*)" "Bash($HOME/loop/bin/loop-spec part:*)"
+  "Bash(~/loop/bin/loop-learn approve:*)" "Bash($HOME/loop/bin/loop-learn approve:*)"
+  "Bash(~/loop/bin/loop-learn revert:*)" "Bash($HOME/loop/bin/loop-learn revert:*)"
 )
 DESIGNER_DENY=(
   "${DENY_COMMON[@]}" "${WORKSPACE_DENY[@]}" "NotebookEdit"
   "Bash(git push:*)" "Bash(git commit:*)" "Bash(git add:*)" "Bash(git checkout:*)" "Bash(git switch:*)"
   "Bash(~/loop/bin/loop-spec approve:*)" "Bash($HOME/loop/bin/loop-spec approve:*)"
   "Bash(~/loop/bin/loop-spec part:*)" "Bash($HOME/loop/bin/loop-spec part:*)"
+  "Bash(~/loop/bin/loop-learn approve:*)" "Bash($HOME/loop/bin/loop-learn approve:*)"
+  "Bash(~/loop/bin/loop-learn revert:*)" "Bash($HOME/loop/bin/loop-learn revert:*)"
   "Bash(~/loop/bin/loop-spec feedback:*)" "Bash($HOME/loop/bin/loop-spec feedback:*)"
   "mcp__${WORKSPACE_MCP}__transition_task" "mcp__${WORKSPACE_MCP}__start_work"
   "mcp__${WORKSPACE_MCP}__finish_work" "mcp__${WORKSPACE_MCP}__update_work_state"

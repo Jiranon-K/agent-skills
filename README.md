@@ -120,6 +120,7 @@ Logs, state, and summaries stay in `~/loop` and are never committed.
 | `loop-upload` | Uploading e2e screenshots to the MR |
 | `loop-login` | Test accounts in the macOS Keychain, pasted through the clipboard |
 | `loop-preview` | The dev server of a task's branch |
+| `loop-learn` | Rules proposed from your own corrections, each with evidence, a diff and a replay; nothing is written before you approve it |
 | `loop-doctor` | What this machine still needs before the Loop can run, read-only |
 | `loop-env-example` | Adding key names to a tracked `.env.example` |
 | `loop-clean` | Archiving finished tasks and removing their worktrees |

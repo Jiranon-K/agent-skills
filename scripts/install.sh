@@ -111,6 +111,7 @@ link loop/bin/loop-clean "$HOME/loop/bin/loop-clean"
 link loop/bin/loop-env-example "$HOME/loop/bin/loop-env-example"
 link loop/bin/loop-orca "$HOME/loop/bin/loop-orca"
 link loop/bin/loop-doctor "$HOME/loop/bin/loop-doctor"
+link loop/bin/loop-learn "$HOME/loop/bin/loop-learn"
 
 # SessionStart hook and loop-run.sh call it; it reads each repo's own .worktreelinks.
 link scripts/wt-setup "$HOME/.claude/hooks/wt-setup"

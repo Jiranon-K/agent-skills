@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG = Path(os.environ.get("CLAUDE_CONFIG_FILE", HOME / ".claude.json"))
+REPO_ROOTS = os.environ.get("TRUST_REPO_ROOTS", str(HOME / "Home")).split(":")
+BOT_ROOTS = os.environ.get("TRUST_BOT_ROOTS", str(HOME / ".orca/bots")).split(":")
+USAGE = """trust-folders marks your own folders as trusted in Claude Code.
+
+  trust-folders --dry-run   show the folders it would trust
+  trust-folders             trust them
+  trust-folders --hook      same, silent: for a SessionStart hook
+
+Folders: every git repo under TRUST_REPO_ROOTS (default ~/Home) and every folder in
+TRUST_BOT_ROOTS (default ~/.orca/bots). Both take several paths split by a colon.
+"""
+
+
+def git_repos(root):
+    found = subprocess.run(
+        ["find", root, "-maxdepth", "4", "-name", "node_modules", "-prune", "-o", "-name", ".git", "-type", "d", "-print"],
+        capture_output=True, text=True, check=False,
+    ).stdout.splitlines()
+    return [str(Path(path).parent.resolve()) for path in found]
+
+
+def folders_to_trust():
+    repos = [repo for root in REPO_ROOTS if Path(root).is_dir() for repo in git_repos(root)]
+    bots = [str(bot.resolve()) for root in BOT_ROOTS if Path(root).is_dir() for bot in Path(root).iterdir() if bot.is_dir()]
+    return sorted(set(repos + bots))
+
+
+def untrusted(config):
+    projects = config.get("projects", {})
+    return [folder for folder in folders_to_trust() if not projects.get(folder, {}).get("hasTrustDialogAccepted")]
+
+
+def read_config():
+    return json.loads(CONFIG.read_text())
+
+
+def acquire_lock(lock):
+    for _ in range(50):
+        try:
+            lock.mkdir()
+            return
+        except FileExistsError:
+            time.sleep(0.1)
+    sys.exit(f"trust-folders: {lock} is held; try again later")
+
+
+def write_config(config):
+    handle, temporary = tempfile.mkstemp(dir=CONFIG.parent)
+    with os.fdopen(handle, "w") as file:
+        json.dump(config, file, indent=2, ensure_ascii=False)
+    os.chmod(temporary, CONFIG.stat().st_mode & 0o777)
+    os.replace(temporary, CONFIG)
+
+
+def trust():
+    if not untrusted(read_config()):
+        return []
+    lock = Path(f"{CONFIG}.lock")
+    acquire_lock(lock)
+    try:
+        config = read_config()
+        missing = untrusted(config)
+        for folder in missing:
+            config.setdefault("projects", {}).setdefault(folder, {})["hasTrustDialogAccepted"] = True
+        write_config(config)
+        return missing
+    finally:
+        lock.rmdir()
+
+
+def main(arguments):
+    if arguments not in ([], ["--dry-run"], ["--hook"]):
+        sys.exit(USAGE)
+    folders = untrusted(read_config()) if arguments == ["--dry-run"] else trust()
+    if arguments == ["--hook"]:
+        return
+    print("\n".join(folders) or "nothing to trust")
+
+
+main(sys.argv[1:])

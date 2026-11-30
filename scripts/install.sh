@@ -113,6 +113,7 @@ link loop/bin/loop-orca "$HOME/loop/bin/loop-orca"
 link scripts/wt-setup "$HOME/.claude/hooks/wt-setup"
 # SessionStart hook: removes worktrees whose branch was merged (never main/master/staging/develop).
 link scripts/wt-prune "$HOME/.claude/hooks/wt-prune"
+link scripts/trust-folders "$HOME/.claude/hooks/trust-folders"
 
 
 [ "$dry" -eq 1 ] && echo "(dry run: nothing changed)"

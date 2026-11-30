@@ -87,6 +87,7 @@ done
 link loop/bin/loop-run.sh "$HOME/loop/bin/loop-run.sh"
 copy_template loop/config.example.sh "$HOME/loop/config.sh"
 copy_template loop/repos.example "$HOME/loop/repos"
+copy_template loop/test-sites.example "$HOME/loop/test-sites"
 copy_template loop/workspace.example.md "$HOME/loop/workspace.md"
 # loop-state holds no placeholders and is the protocol the runner and loop skills share: keep it current.
 link loop/bin/loop-state "$HOME/loop/bin/loop-state"
@@ -100,6 +101,7 @@ link loop/bin/loop-verdict "$HOME/loop/bin/loop-verdict"
 link loop/bin/loop-watch "$HOME/loop/bin/loop-watch"
 link loop/bin/loop-stalled "$HOME/loop/bin/loop-stalled"
 link loop/bin/loop-upload "$HOME/loop/bin/loop-upload"
+link loop/bin/loop-login "$HOME/loop/bin/loop-login"
 link loop/bin/loop-preview "$HOME/loop/bin/loop-preview"
 # loop-next: a Worker starts the next run when its task ends.
 link loop/bin/loop-next "$HOME/loop/bin/loop-next"

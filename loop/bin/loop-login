@@ -1,0 +1,147 @@
+#!/bin/bash
+set -u
+
+SITES="${LOOP_DIR:-$HOME/loop}/test-sites"
+CLEAR_SECONDS="${LOOP_LOGIN_CLEAR_SECONDS:-30}"
+TEST_LABEL='^(.*-)?(dev|staging|stg|test|qa|sandbox|preview)(-.*)?$'
+
+COPY_JS='ObjC.import("AppKit");
+function run() {
+  const data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
+  const text = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding);
+  const board = $.NSPasteboard.generalPasteboard;
+  board.clearContents;
+  board.setStringForType(text, "public.utf8-plain-text");
+  board.setStringForType("", "org.nspasteboard.ConcealedType");
+  return board.changeCount;
+}'
+CLEAR_JS='ObjC.import("AppKit");
+function run(argv) {
+  const board = $.NSPasteboard.generalPasteboard;
+  if (String(board.changeCount) === argv[0]) board.clearContents;
+}'
+
+ASK_SCRIPT='on run argv
+  tell current application to activate
+  if item 2 of argv is "hidden" then
+    set reply to display dialog (item 1 of argv) default answer "" with title "loop-login" with hidden answer
+  else
+    set reply to display dialog (item 1 of argv) default answer "" with title "loop-login"
+  end if
+  return text returned of reply
+end run'
+
+usage() {
+  cat >&2 <<'USAGE'
+loop-login keeps test accounts in the macOS Keychain and puts one value on the clipboard, never on the screen.
+
+  loop-login list                             each site: name, host, access, and whether an account is stored
+  loop-login add <site>                       ask the owner for the account in two macOS windows and store it
+  loop-login copy <site> username|password    copy one value; the clipboard clears itself after 30 seconds
+
+Sites are the lines of $LOOP_DIR/test-sites: <site> <host[:port]> <access> [<account of> [<test target>]].
+<site> may also be the host. <account of> names the site whose account this one shares, or - for its own.
+<test target> is free text: the one record a test may change.
+access: full (write freely), test-data (write only what the test made), owner-login (production: the owner logs in,
+nothing is stored or copied). A host without a test label (dev, staging, stg, test, qa, sandbox, preview) is refused.
+USAGE
+  exit 2
+}
+
+die() { echo "loop-login: $*" >&2; exit 1; }
+
+is_test_host() {
+  local name="${1%%:*}" label
+  [[ "$1" =~ ^[a-z0-9.-]+(:[0-9]+)?$ ]] || return 1
+  case "$name" in localhost|127.0.0.1|*.localhost|*.test) return 0 ;; esac
+  while [[ "$name" == *.* ]]; do
+    label="${name%%.*}"
+    name="${name#*.}"
+    [[ "$label" =~ $TEST_LABEL ]] && return 0
+  done
+  return 1
+}
+
+store() {
+  printf 'add-generic-password -U -s "loop-login:%s" -a "%s" -X %s\n' "$HOST" "$1" "$(printf '%s' "$2" | xxd -p | tr -d '\n')" \
+    | security -i >/dev/null || die "the Keychain refused the $1"
+}
+
+site_line() {
+  awk -v key="$1" '!/^#/ && ($1 == key || $2 == key) { print $1, $2, $3, $4; exit }' "$SITES" 2>/dev/null
+}
+
+resolve_site() {
+  local line shared
+  line=$(site_line "$1")
+  [ -n "$line" ] || die "no site '$1' in $SITES"
+  read -r SITE HOST ACCESS shared <<< "$line"
+  require_stored_login
+  [ "${shared:--}" = - ] && return
+  line=$(site_line "$shared")
+  [ -n "$line" ] || die "$SITE uses the account of '$shared', which is not in $SITES"
+  read -r SITE HOST ACCESS _ <<< "$line"
+  require_stored_login
+}
+
+require_stored_login() {
+  [ "$ACCESS" != owner-login ] || die "$SITE is production: the owner logs in there by hand"
+  case "$ACCESS" in full|test-data) ;; *) die "$SITE has an unknown access '$ACCESS'" ;; esac
+  is_test_host "$HOST" || die "'$HOST' is not a local or test host"
+}
+
+has_account() {
+  security find-generic-password -s "loop-login:$1" -a password >/dev/null 2>&1
+}
+
+list_sites() {
+  local site host access shared target account_host stored
+  while read -r site host access shared target; do
+    case "$site" in ""|\#*) continue ;; esac
+    account_host="$host"
+    [ "${shared:--}" = - ] || read -r _ account_host _ <<< "$(site_line "$shared")"
+    stored="no account"
+    [ "$access" = owner-login ] && stored="owner logs in"
+    has_account "$account_host" && stored="account stored"
+    [ "${shared:--}" = - ] || stored="$stored ($shared)"
+    printf '%-18s %-32s %-12s %-34s %s\n' "$site" "$host" "$access" "$stored" "$target"
+  done < "$SITES"
+}
+
+ask() {
+  osascript -e "$ASK_SCRIPT" "$1" "$2" 2>/dev/null
+}
+
+add_account() {
+  local username password
+  username=$(ask "$SITE ($HOST): username หรือ email" shown) || die "cancelled, nothing was stored"
+  password=$(ask "$SITE ($HOST): password" hidden) || die "cancelled, nothing was stored"
+  [ -n "$username" ] && [ -n "$password" ] || die "the username and the password may not be empty"
+  store username "$username"
+  store password "$password"
+  echo "เก็บบัญชีของ $SITE แล้ว ให้ AI agent ใช้ได้เลย"
+}
+
+copy_field() {
+  local value count
+  value=$(security find-generic-password -s "loop-login:$HOST" -a "$FIELD" -w 2>/dev/null) \
+    || die "no $FIELD stored for $SITE; run: loop-login add $SITE"
+  count=$(printf '%s' "$value" | osascript -l JavaScript -e "$COPY_JS") || die "could not write the clipboard"
+  ( sleep "$CLEAR_SECONDS"; osascript -l JavaScript -e "$CLEAR_JS" "$count" ) >/dev/null 2>&1 < /dev/null &
+  echo "$FIELD for $SITE is on the clipboard for $CLEAR_SECONDS seconds"
+}
+
+[ -f "$SITES" ] || die "$SITES is missing"
+[ "$#" -eq 1 ] && [ "$1" = list ] && { list_sites; exit 0; }
+[ $# -ge 2 ] || usage
+COMMAND="$1" FIELD="${3:-}"
+
+case "$COMMAND $FIELD" in
+  "add "|"copy username"|"copy password") ;;
+  *) usage ;;
+esac
+resolve_site "$2"
+case "$COMMAND" in
+  add) add_account ;;
+  copy) copy_field ;;
+esac

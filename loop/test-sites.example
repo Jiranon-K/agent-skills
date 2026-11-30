@@ -1,0 +1,5 @@
+# <site> <host[:port]> <access> [<account of> [<test target>]] — read by loop-login. Local only.
+# access: full, test-data or owner-login (production). <account of>: the site whose account it shares, or -
+web-app-local localhost:4200 test-data web-app-staging bot <test bot id> <test bot name>
+web-app-staging app-staging.example.com test-data - bot <test bot id> <test bot name>
+web-app-prod app.example.com owner-login

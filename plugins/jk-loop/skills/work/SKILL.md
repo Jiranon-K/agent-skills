@@ -5,6 +5,8 @@ description: Worker of the Loop Engineering system. Runs in its own Claude Code 
 
 # Loop Worker
 
+Before anything else, read `~/loop/learned/work.md` when it exists: rules the owner approved for this skill.
+
 Arguments: `<task key> <repo key> <risk>`, e.g. `APP-39 web-app medium`.
 You run in a visible session the owner may watch or steer, but do not wait for answers: sort every open question with "Deciding without the owner" below. Never guess a fact you could observe.
 

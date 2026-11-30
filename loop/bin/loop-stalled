@@ -18,7 +18,7 @@ loop-stalled lists the Loop tasks that stand still. It starts, closes and approv
   loop-stalled --report   print the lines not reported today and remember them
 
 Kinds: session-stopped session-waits blocked design-waits mr-waits
-The task "learn" is the weekly learning itself: learn-overdue learn-failed learn-waits report-waits
+The task "learn" is the weekly learning itself: learn-overdue learn-failed learn-waits learn-broken report-waits
 Limits in minutes: LOOP_STALL_MINUTES (30) LOOP_REVIEW_MINUTES (120) LOOP_VERIFY_MINUTES (240)
 Exit 2 when the terminal or a Loop script gives no answer.
 USAGE
@@ -82,13 +82,21 @@ if os.path.exists(learn + "/last-error"):
     print("learn learn-failed " + open(learn + "/last-error").read().strip())
 elif runs and days(os.path.getmtime(runs[0])) > 7:
     print("learn learn-overdue no weekly run for %d days" % days(os.path.getmtime(runs[0])))
-waiting = [row["created"] for row in (json.load(open(path)) for path in glob.glob(learn + "/proposals/*.json")) if row["status"] == "pending"]
+waiting, broken = [], 0
+for path in glob.glob(learn + "/proposals/*.json"):
+    try:
+        row = json.load(open(path))
+        waiting += [row["created"]] if row["status"] == "pending" else []
+    except (OSError, ValueError, KeyError, TypeError):
+        broken += 1
+if broken:
+    print("learn learn-broken %d proposals cannot be read" % broken)
 if waiting and days(min(waiting)) >= 3:
     print("learn learn-waits %d proposals wait, the oldest for %d days" % (len(waiting), days(min(waiting))))
 for path in reports:
     if "_(pending)_" in open(path).read() and days(os.path.getmtime(path)) >= 3:
         print("learn report-waits %s has waited %d days for choices" % (os.path.basename(path)[:-3], days(os.path.getmtime(path))))' "$LOOP_DIR" \
-    || die "the learning state could not be read"
+    || echo "learn learn-broken the learning state could not be read"
 }
 
 stalled() {

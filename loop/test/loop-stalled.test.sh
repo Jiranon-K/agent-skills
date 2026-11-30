@@ -103,6 +103,9 @@ days_ago "$LOOP_DIR/state/learn/last-run" 2; echo "claude gave no answer" > "$LO
 eq "a weekly run that failed" "$(kinds)" "learn learn-failed"
 rm "$LOOP_DIR/state/learn/last-error"
 proposal aaaaaaaa pending 1; eq "a fresh proposal is left alone" "$(kinds)" ""
+echo "{" > "$LOOP_DIR/state/learn/proposals/eeeeeeee.json"; ticket EX-9 blocked
+eq "a broken proposal hides no other line" "$(kinds | sort | tr '\n' " ")" "EX-9 blocked learn learn-broken "
+rm "$LOOP_DIR/state/learn/proposals/eeeeeeee.json" "$LOOP_DIR/state/tickets/EX-9"
 proposal bbbbbbbb pending 5; proposal cccccccc approved 50
 eq "a proposal that waits too long, never a decided one" "$("$STALLED")" "learn learn-waits 2 proposals wait, the oldest for 5 days"
 printf '## Owner choices\n_(pending)_\n' > "$LOOP_DIR/reflect/2026-W01.md"; days_ago "$LOOP_DIR/reflect/2026-W01.md" 9; rm -r "$LOOP_DIR/state/learn/proposals"

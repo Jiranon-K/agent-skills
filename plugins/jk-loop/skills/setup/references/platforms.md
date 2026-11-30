@@ -4,6 +4,9 @@
 |---|---|---|---|
 | Runner and scripts | yes | yes | yes, inside WSL |
 | Orca | desktop app | desktop app or `serve` | see below |
+| kitty | contract test passed (0.49) | contract test passed under headless sway (0.32) | not tried |
+| Ghostty | contract test passed (1.4) | no: it has no AppleScript there | no |
+| foot | no | contract test passed under headless sway (1.16); a real desktop not tried | not tried |
 | Notifications | Notification Center | `notify-send` when installed | none; read `/jk-loop:summary` |
 | Test accounts (`loop-login`) | Keychain | the owner logs in by hand | the owner logs in by hand |
 | Browser tests (Claude in Chrome) | yes | yes, with a desktop | Chrome must reach the dev server in WSL; `localhost` is forwarded by default |
@@ -17,7 +20,7 @@ brew install git glab gh jq python
 curl -fsSL https://claude.ai/install.sh | bash
 ```
 
-Orca: the app from onorca.dev in `/Applications`. `loop-orca` finds its CLI inside the app.
+Orca (only when the owner chose it): the app from onorca.dev in `/Applications`. `loop-orca` finds its CLI inside the app.
 
 ## Linux
 

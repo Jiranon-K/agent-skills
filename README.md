@@ -44,7 +44,7 @@ To take only the Loop skills, install the plugin from this repo's marketplace. I
 
 `--force` replaces existing generic skills only, and moves the old ones to `~/.claude/backups/`.
 
-After the script, open Claude Code and type `/jk-loop:setup`. It interviews you one question at a time and fills in the rest: programs, plugins, hooks, your tracker, repos, GitLab hosts and Orca. It looks each answer up first, skips what is already done, and proves the result. `/jk-loop:setup check` only reports. On Windows the Loop runs inside WSL2.
+After the script, open Claude Code and type `/jk-loop:setup`. It interviews you one question at a time and fills in the rest: programs, plugins, hooks, your tracker, repos, GitLab hosts and the terminal. It looks each answer up first, skips what is already done, and proves the result. `/jk-loop:setup check` only reports. On Windows the Loop runs inside WSL2.
 
 `loop/bin/loop-doctor` is the same check without Claude: one `ok`, `need` or `opt` line per target.
 
@@ -87,7 +87,7 @@ The Loop takes the tasks assigned to you from card to merge request. You act twi
 7. **Watch.** `loop-watch` asks every gate of the merge and prints `READY`, `WAITING`, or `BLOCKED`. The Worker fixes a failed pipeline or answers a review thread itself, twice at most.
 8. **Your merge gate.** `/jk-loop:merge-approved` merges only a patch with a current pass.
 
-Each session opens as a terminal in [Orca](https://orca.dev). Install the app, then add one folder as its workspace with `orca repo add --path <folder>`. The workspace is `~/Home` unless `LOOP_ORCA_WORKSPACE` names another folder.
+Each session opens as a tab in [Orca](https://orca.dev), or in the terminal `LOOP_TERMINAL` names in `~/loop/config.sh`: `kitty`, `ghostty` (macOS) or `foot` (Linux, one window per session). Outside Orca a session lives only as long as its tab. For Orca, install the app, then add one folder as its workspace with `orca repo add --path <folder>`. The workspace is `~/Home` unless `LOOP_ORCA_WORKSPACE` names another folder.
 
 ### What keeps the gates real
 
@@ -106,7 +106,7 @@ Logs, state, and summaries stay in `~/loop` and are never committed.
 | --- | --- |
 | `loop-run.sh` | One round: clean up, triage, open Designers and Workers |
 | `loop-next` | Starting the next round when a session ends |
-| `loop-orca` | Every call to Orca |
+| `loop-orca` | Opening, watching and closing every session, in Orca or in the terminal `LOOP_TERMINAL` names (`loop/terminal/`) |
 | `loop-state` | Each task's status, worktree path, session id, and verdict |
 | `loop-spec` | Design status, approval, and the decision log |
 | `loop-ask` | One read-only question to a model from another vendor |

@@ -10,13 +10,13 @@ An interview with the owner that takes a machine from a fresh clone of `agent-sk
 `loop-doctor` is the agenda. It prints one line per target, `ok`, `need` or `opt`, and never a value. The interview exists to turn every `need` into `ok` and to offer each `opt` once.
 
 - `/jk-loop:setup check`: step 1 only, then the closing report. Nothing is asked and nothing changes.
-- `/jk-loop:setup <phase>`: only that phase (`machine`, `install`, `accounts`, `config`, `orca`, `context`).
+- `/jk-loop:setup <phase>`: only that phase (`machine`, `install`, `accounts`, `config`, `terminal`, `context`).
 - `/jk-loop:setup`: every phase in that order.
 
 ## The interview
 
 - **One question per message**, with `AskUserQuestion` when the answer is a choice. Say where you are: `[config 4/6]`.
-- **Look it up, then ask.** Find the candidates first (git remotes, `glab`, the tracker's MCP tools, the Orca CLI) and ask the owner to confirm. An open question is the last resort.
+- **Look it up, then ask.** Find the candidates first (git remotes, `glab`, the tracker's MCP tools, `loop-orca terminal`) and ask the owner to confirm. An open question is the last resort.
 - **A target that is `ok` is read back, not asked.** One line per phase: what is there, and "ยังใช้อยู่ไหม". Change it only when the owner says so.
 - **`skip`** leaves a target as it is and records it for the report. **`done`** ends the interview; what is filled so far stays.
 - **One answer lands in one file**, the one `references/interview.md` names. Edit that line and leave the rest of the file byte for byte. Read a file before you change it.
@@ -29,7 +29,8 @@ Writing under `~/loop` and `~/.claude/skills/jk-loop` is what the owner asked fo
 - installing a program or a Claude Code plugin, or anything with `sudo`;
 - `~/.claude/settings.json`, `~/.claude.json`, shell rc files and git config. Copy the file to `~/.claude/backups/` before the edit;
 - files inside the owner's repos and under `~/Home`, `.git/info/exclude` among them;
-- cloning a repo, or adding a project to Orca.
+- cloning a repo, or adding a project to Orca;
+- opening a window of the terminal the owner chose.
 
 Never replace a file the owner already filled in. `install.sh` runs without `--force`.
 
@@ -61,7 +62,7 @@ A phase is done when `loop-doctor <phase>` prints no `need` line, or each one th
 
 1. `~/loop/bin/loop-state repo <key>` for every repo prints its checkout and base branch.
 2. One read of the tracker over MCP: a space of `workspace.md` and its current sprint come back with the ids in the file.
-3. Orca opens a terminal. Make the folder `~/loop/state/setup-probe` with a `run.sh` in it that runs `touch ~/loop/state/setup-probe/done`. Run `~/loop/bin/loop-orca launch "setup probe" ~/loop/state/setup-probe ~/loop/state/setup-probe/run.sh`, check `done` appears within 20 seconds, then `~/loop/bin/loop-orca close ~/loop/state/setup-probe` and remove the folder.
+3. The terminal the owner chose opens a session, and closing the tab stops it. Make the folder `~/loop/state/setup-probe` with a `run.sh` in it that runs `touch ~/loop/state/setup-probe/done; exec sleep 120`. Run `~/loop/bin/loop-orca launch "setup probe" ~/loop/state/setup-probe ~/loop/state/setup-probe/run.sh` and check `done` appears within 20 seconds and the owner sees the tab. With a terminal other than Orca, ask the owner to close the tab by hand, then `~/loop/bin/loop-orca alive ~/loop/state/setup-probe` must fail. Last, `~/loop/bin/loop-orca close ~/loop/state/setup-probe` and remove the folder.
 4. `TRIAGE_ONLY=1 ~/loop/bin/loop-run.sh`, **only after a yes of its own**. It routes cards and may post one question comment on a card of the owner's. Say so in the question. Read the result from `~/loop/logs/<today>.md`; done is a `triage` section without `FAILED`.
 
 A check that fails is fixed at its cause in the phase that owns it, then run again. After two tries, report it as failed with the output.

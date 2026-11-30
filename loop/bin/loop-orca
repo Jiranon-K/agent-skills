@@ -13,6 +13,7 @@ Every terminal opens in the Orca workspace LOOP_ORCA_WORKSPACE (default ~/Home);
   loop-orca up                                    open Orca and wait until it answers
   loop-orca launch <name> <folder> <script>       open a terminal named <name> that runs <script>, recorded for <folder>
   loop-orca alive <folder>                        exit 0 and print the newest update time when an agent runs in a terminal of <folder>
+  loop-orca agent <name>                          print "<state> <minutes since it changed>" of the agent in the newest terminal <name>, or "none"
   loop-orca mark <folder> <note>                  retitle the terminals launched for <folder> as "<name> · <note>"
   loop-orca close <folder>                        close the terminals launched for <folder>; other terminals stay
 USAGE
@@ -68,6 +69,24 @@ if not times:
 print(max(times))' "$1" "$RECORDS" 2>/dev/null
 }
 
+cmd_agent() {
+  [ $# -eq 1 ] || usage
+  "$ORCA" agent list --json 2>/dev/null | python3 -I -c 'import json, os, sys, time
+name, records = sys.argv[1:3]
+answer = json.load(sys.stdin)
+if not answer.get("ok"):
+    sys.exit(1)
+rows = [line.rstrip("\n").split("\t") for line in open(records)] if os.path.exists(records) else []
+panes = {row[1] for row in rows if len(row) == 3 and row[2] == name}
+agents = [a for a in answer.get("result", {}).get("agents", []) if a.get("paneKey") in panes]
+if not agents:
+    print("none")
+    sys.exit(0)
+newest = max(agents, key=lambda a: a.get("updatedAt", 0))
+print(newest.get("state", "unknown"), int((time.time() - newest.get("updatedAt", 0) / 1000) / 60))' "$1" "$RECORDS" 2>/dev/null \
+    || die "Orca could not say how $1 is doing"
+}
+
 recorded_terminals() {
   "$ORCA" terminal list --json 2>/dev/null | python3 -I -c 'import json, sys
 folder, records = sys.argv[1:3]
@@ -115,7 +134,7 @@ cmd_close() {
 
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
-case "$cmd" in up|launch|alive|mark|close) ;; *) usage ;; esac
+case "$cmd" in up|launch|alive|agent|mark|close) ;; *) usage ;; esac
 [ "$ORCA" = off ] && exit 0
 [ -x "$ORCA" ] || die "no Orca CLI at $ORCA"
 "cmd_$cmd" "$@"

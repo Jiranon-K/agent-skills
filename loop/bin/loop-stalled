@@ -1,0 +1,115 @@
+#!/bin/bash
+set -u
+
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+BIN="$LOOP_DIR/bin"
+SEEN="$LOOP_DIR/state/stalled-seen"
+TODAY=$(date +%F)
+STALL_MINUTES="${LOOP_STALL_MINUTES:-30}"
+REVIEW_MINUTES="${LOOP_REVIEW_MINUTES:-120}"
+VERIFY_MINUTES="${LOOP_VERIFY_MINUTES:-240}"
+
+usage() {
+  cat >&2 <<'USAGE'
+loop-stalled lists the Loop tasks that stand still. It starts, closes and approves nothing.
+
+  loop-stalled            every stalled task, one line each: "<task> <kind> <detail>"
+  loop-stalled --check    exit 0 when a line was not reported today, 1 when there is none
+  loop-stalled --report   print the lines not reported today and remember them
+
+Kinds: session-stopped session-waits blocked design-waits mr-waits
+Limits in minutes: LOOP_STALL_MINUTES (30) LOOP_REVIEW_MINUTES (120) LOOP_VERIFY_MINUTES (240)
+Exit 2 when Orca or a Loop script gives no answer.
+USAGE
+  exit 2
+}
+
+die() { echo "loop-stalled: $*" >&2; exit 2; }
+minutes_since_change() { echo $(( ($(date +%s) - $(stat -f %m "$1")) / 60 )); }
+
+session_line() {
+  local task="$1" name="$2" answer state minutes
+  answer=$("$BIN/loop-orca" agent "$name" 2>/dev/null) || die "Orca gave no answer about $name"
+  read -r state minutes <<< "$answer"
+  if [ "$state" = none ]; then echo "$task session-stopped '$name' has no live session"; return; fi
+  [ "$minutes" -ge "$STALL_MINUTES" ] || return 0
+  case "$state" in
+    done) echo "$task session-stopped '$name' stopped at least ${minutes}m ago" ;;
+    waiting|blocked) echo "$task session-waits '$name' has waited ${minutes}m for an answer" ;;
+  esac
+}
+
+old_line() {
+  local task="$1" file="$2" limit="$3" kind="$4" minutes
+  [ -f "$file" ] || return 0
+  minutes=$(minutes_since_change "$file")
+  [ "$minutes" -ge "$limit" ] || return 0
+  echo "$task $kind ${minutes}m"
+}
+
+task_lines() {
+  local task rest
+  while read -r task rest; do
+    case "$rest" in
+      status=working*) session_line "$task" "loop $task" ;;
+      status=blocked*) echo "$task blocked Worker" ;;
+      status=mr-open*|status=ready-to-ship*) old_line "$task" "$LOOP_DIR/state/tickets/$task" "$VERIFY_MINUTES" mr-waits ;;
+    esac
+  done
+}
+
+design_lines() {
+  local task status dir
+  while read -r task status _; do
+    [ -n "$task" ] || continue
+    dir=$("$BIN/loop-spec" path "$task")
+    case "$status" in
+      blocked) echo "$task blocked Designer" ;;
+      proposed) old_line "$task" "$dir/spec.md" "$REVIEW_MINUTES" design-waits ;;
+      designing|none|redo) [ ! -d "$dir/.designing" ] || session_line "$task" "design $task" ;;
+    esac
+  done
+}
+
+stalled() {
+  local tasks designs
+  tasks=$("$BIN/loop-state" list) || die "loop-state gave no list"
+  designs=$("$BIN/loop-spec" list) || die "loop-spec gave no list"
+  task_lines <<< "$tasks"
+  design_lines <<< "$designs"
+}
+
+unseen() {
+  local task kind detail
+  while read -r task kind detail; do
+    [ -n "$task" ] || continue
+    grep -qxF "$TODAY $task $kind" "$SEEN" 2>/dev/null || echo "$task $kind $detail"
+  done
+}
+
+remember() {
+  local task kind
+  {
+    grep "^$TODAY " "$SEEN" 2>/dev/null
+    while read -r task kind _; do echo "$TODAY $task $kind"; done
+  } > "$SEEN.tmp"
+  mv "$SEEN.tmp" "$SEEN" || die "could not write $SEEN"
+}
+
+check() { [ -n "$NEW" ]; }
+
+report() {
+  [ -n "$NEW" ] || return 0
+  echo "$NEW"
+  remember <<< "$NEW"
+}
+
+[ $# -le 1 ] || usage
+case "${1:-}" in ""|--check|--report) ;; *) usage ;; esac
+ALL=$(set -e; stalled) || exit 2
+NEW=$(unseen <<< "$ALL")
+case "${1:-}" in
+  --check) check ;;
+  --report) report ;;
+  *) [ -z "$ALL" ] || echo "$ALL" ;;
+esac

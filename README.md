@@ -111,6 +111,7 @@ Logs, state, and summaries stay in `~/loop` and are never committed.
 | `loop-mr` | Opening and editing the MR |
 | `loop-verdict` | Recording the verifier's verdict and checking that it is current |
 | `loop-watch` | Whether an MR is merge-ready |
+| `loop-stalled` | Which tasks stand still, read-only |
 | `loop-merge` | The gates and the merge behind `/jk-loop:merge-approved` |
 | `loop-upload` | Uploading e2e screenshots to the MR |
 | `loop-preview` | The dev server of a task's branch |

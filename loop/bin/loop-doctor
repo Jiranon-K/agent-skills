@@ -1,0 +1,265 @@
+#!/bin/bash
+set -u
+
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+CLAUDE_DIR="$HOME/.claude"
+CONFIG="$LOOP_DIR/config.sh"
+SELF="$0"
+[ -L "$SELF" ] && SELF=$(readlink "$SELF")
+SOURCE="${LOOP_SOURCE:-$(cd "$(dirname "$SELF")/../.." && pwd)}"
+KERNEL="${LOOP_KERNEL:-$(uname -s) $(uname -r)}"
+EXAMPLES='project-[ab]|project_[ab]|owner:you|example\.com|example-team|/Users/you/|<sprint id>'
+AGENTS="frontend-dev backend-dev minimal-fix docs-writer e2e-tester codebase-guide security-reviewer git-helper test-results-analyzer loop-reviewer loop-verifier"
+HOOKS="wt-setup wt-prune trust-folders"
+PHASES="machine install accounts config orca context"
+NEEDS=0
+
+usage() {
+  cat >&2 <<'USAGE'
+loop-doctor says what this machine still needs before the Loop can run. It changes nothing and prints no value.
+
+  loop-doctor                 every phase
+  loop-doctor <phase>...      machine install accounts config orca context
+
+One line per target: "<status> <phase> <target>: <detail>"
+  ok    in place
+  need  the Loop cannot run without it
+  opt   the Loop runs without it
+Exit 0 when nothing is needed, 1 when something is, 2 on a wrong call.
+USAGE
+  exit 2
+}
+
+say() {
+  [ "$1" = need ] && NEEDS=$((NEEDS + 1))
+  printf '%-4s %s %s: %s\n' "$1" "$PHASE" "$2" "$3"
+}
+has() { command -v "$1" >/dev/null 2>&1; }
+setting() { (unset "$1"; . "$CONFIG" >/dev/null 2>&1; printf '%s' "${!1:-}") 2>/dev/null; }
+
+platform() {
+  case "$KERNEL" in
+    Darwin*) echo mac ;;
+    Linux*[Mm]icrosoft*) echo wsl ;;
+    Linux*) echo linux ;;
+    MINGW*|MSYS*|CYGWIN*) echo windows ;;
+    *) echo unknown ;;
+  esac
+}
+
+runner_path() { echo "$(setting LOOP_PATH):$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"; }
+
+tool() {
+  local status="$1" name="$2" reason="$3" found
+  found=$(PATH="$(runner_path)"; command -v "$name")
+  case "$found" in
+    "") say "$status" "$name" "not on the runner's PATH (LOOP_PATH in config.sh adds a folder); $reason" ;;
+    /mnt/?/*) say "$status" "$name" "$found is the Windows one" ;;
+    *) say ok "$name" "$found" ;;
+  esac
+}
+
+check_machine() {
+  case "$(platform)" in
+    mac|linux|wsl) say ok system "$(platform)" ;;
+    windows) say need system "this is Windows itself; the Loop runs inside WSL2" ;;
+    *) say need system "unknown system '$KERNEL'" ;;
+  esac
+  tool need git "worktrees and pushes"
+  tool need python3 "every Loop script"
+  tool need curl "loop-upload"
+  tool need claude "Designer and Worker sessions"
+  tool need glab "merge requests"
+  tool opt jq "statusline and daily-standup"
+  tool opt gh "wt-prune on GitHub repos"
+  tool opt agy "the Gemini seat of loop-ask"
+  tool opt codex "the GPT seat of loop-ask"
+}
+
+check_scripts() {
+  local script name missing=""
+  for script in "$SOURCE"/loop/bin/*; do
+    name=$(basename "$script")
+    [ -x "$LOOP_DIR/bin/$name" ] || missing="$missing $name"
+  done
+  if [ -z "$missing" ]; then say ok scripts "linked in $LOOP_DIR/bin"; else say need scripts "missing:$missing"; fi
+}
+
+check_skills() {
+  local skill name missing="" root="$CLAUDE_DIR/skills/jk-loop/skills"
+  for skill in "$SOURCE"/plugins/jk-loop/skills/*/; do
+    name=$(basename "$skill")
+    [ -f "$root/$name/SKILL.md" ] || missing="$missing $name"
+  done
+  if [ -z "$missing" ]; then say ok skills "installed in $root"; else say need skills "missing:$missing"; fi
+}
+
+check_agents() {
+  local name missing=""
+  for name in $AGENTS; do [ -f "$CLAUDE_DIR/agents/$name.md" ] || missing="$missing $name"; done
+  if [ -z "$missing" ]; then say ok agents "installed"; else say need agents "missing:$missing"; fi
+}
+
+check_hooks() {
+  local name
+  for name in $HOOKS; do
+    if [ ! -x "$CLAUDE_DIR/hooks/$name" ]; then say need "hook-$name" "no file in $CLAUDE_DIR/hooks"; continue; fi
+    if grep -q "hooks/$name" "$CLAUDE_DIR/settings.json" 2>/dev/null; then say ok "hook-$name" "runs at session start"; continue; fi
+    say opt "hook-$name" "no SessionStart entry in settings.json"
+  done
+}
+
+check_git_ignore() {
+  local file
+  file=$(git config --global --path core.excludesFile) || file="${XDG_CONFIG_HOME:-$HOME/.config}/git/ignore"
+  if grep -q 'settings\.local\.json' "$file" 2>/dev/null; then say ok git-ignore "$file"; return; fi
+  say need git-ignore "$file does not ignore settings.local.json; a worktree's copy would look like a change"
+}
+
+check_plugin() {
+  local status="$1" name="$2" reason="$3"
+  if compgen -G "$CLAUDE_DIR/plugins/cache/*/$name" >/dev/null; then say ok "plugin-$name" "installed"; return; fi
+  say "$status" "plugin-$name" "not installed; $reason"
+}
+
+check_install() {
+  check_scripts
+  check_skills
+  check_agents
+  check_hooks
+  check_git_ignore
+  check_plugin need pstack "the design and work skills read it"
+  check_plugin opt mattpocock-skills "grilling"
+}
+
+own_values() {
+  local status="$1" target="$2" file="$3" left
+  if [ ! -f "$file" ]; then say "$status" "$target" "no $file"; return 1; fi
+  left=$(grep -vE '^#' "$file" | grep -cE "$EXAMPLES")
+  if [ "$left" -gt 0 ]; then say "$status" "$target" "$left line(s) still hold example values"; return 1; fi
+  say ok "$target" "own values"
+}
+
+check_repo() {
+  local key="$1" folder="$2" base="$3"
+  [ -n "$base" ] || { say need "repo-$key" "no base branch on its line"; return; }
+  git -C "$folder" rev-parse --git-dir >/dev/null 2>&1 || { say need "repo-$key" "no git checkout at $folder"; return; }
+  git -C "$folder" rev-parse -q --verify "refs/remotes/origin/$base" >/dev/null || { say need "repo-$key" "no origin/$base"; return; }
+  say ok "repo-$key" "$folder on $base"
+  [ -f "$folder/.worktreelinks" ] || [ -f "$folder/.worktreeinclude" ] || say opt "local-files-$key" "no .worktreelinks or .worktreeinclude; its worktrees get tracked files only"
+}
+
+check_repos() {
+  local key folder base count=0
+  own_values need repos "$LOOP_DIR/repos" || return
+  while read -r key folder base _; do
+    case "$key" in ""|\#*) continue ;; esac
+    count=$((count + 1))
+    check_repo "$key" "$folder" "$base"
+  done < "$LOOP_DIR/repos"
+  [ "$count" -gt 0 ] || say need repos "the file lists no repo"
+}
+
+check_release_repo() {
+  local name
+  name=$(setting RELEASE_REPO)
+  if [ -z "$name" ]; then say ok release-repo "none"; return; fi
+  if awk -v key="$name" '$1 == key { found = 1 } END { exit !found }' "$LOOP_DIR/repos" 2>/dev/null; then say ok release-repo "listed in repos"; return; fi
+  say need release-repo "'$name' is not a repo key in $LOOP_DIR/repos"
+}
+
+check_dev_commands() {
+  local key
+  while read -r key _; do
+    case "$key" in ""|\#*) continue ;; esac
+    [ -n "$(setting "LOOP_DEV_$(printf '%s' "$key" | tr -c 'A-Za-z0-9' '_')")" ] || say opt "dev-$key" "no dev command; loop-preview cannot show it"
+  done < "$LOOP_DIR/repos"
+}
+
+check_skill_values() {
+  local name files=""
+  for name in triage work review e2e; do
+    grep -qE 'project-[ab]|APP-39|PB-217|<APP name>' "$CLAUDE_DIR/skills/jk-loop/skills/$name/SKILL.md" 2>/dev/null && files="$files $name"
+  done
+  if [ -z "$files" ]; then say ok skill-values "own values"; else say need skill-values "example values in:$files"; fi
+}
+
+check_owner_label() {
+  case ",$(setting LOOP_MR_LABELS)," in *,owner:?*) say ok owner-label "set" ;; *) say need owner-label "LOOP_MR_LABELS has no owner: label; loop-merge refuses" ;; esac
+}
+
+check_config() {
+  own_values need config "$CONFIG"
+  check_owner_label
+  own_values need workspace "$LOOP_DIR/workspace.md"
+  check_repos
+  [ -f "$LOOP_DIR/repos" ] && { check_release_repo; check_dev_commands; }
+  own_values opt test-sites "$LOOP_DIR/test-sites"
+  check_skill_values
+}
+
+origin_host() {
+  git -C "$1" remote get-url origin 2>/dev/null | sed -E 's#^[a-z+]+://##; s#^[^@/]*@##; s#[:/].*$##'
+}
+
+gitlab_hosts() {
+  local key folder name value
+  while read -r key folder _; do
+    case "$key" in ""|\#*) continue ;; esac
+    name="LOOP_GLAB_REPO_$(printf '%s' "$key" | tr -c 'A-Za-z0-9' '_')"
+    value=$(setting "$name")
+    if [ -n "$value" ]; then echo "${value%%/*}"; else origin_host "$folder"; fi
+  done < "$LOOP_DIR/repos" | grep . | sort -u
+}
+
+check_tracker() {
+  local name
+  name=$(setting WORKSPACE_MCP)
+  [ -n "$name" ] || { say need tracker "WORKSPACE_MCP is empty in config.sh"; return; }
+  if python3 -I -c 'import json, sys
+sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1])).get("mcpServers", {}) else 1)' "$HOME/.claude.json" "$name" 2>/dev/null; then
+    say ok tracker "MCP server $name at user scope"
+    return
+  fi
+  say need tracker "no MCP server '$name' at user scope"
+}
+
+check_accounts() {
+  local host
+  check_tracker
+  [ -f "$LOOP_DIR/repos" ] || return
+  for host in $(gitlab_hosts); do
+    if glab auth status --hostname "$host" >/dev/null 2>&1; then say ok "glab-$host" "logged in"; else say need "glab-$host" "not logged in; when this is only the SSH host, set LOOP_GLAB_REPO_<repo key>"; fi
+  done
+}
+
+orca_knows() {
+  "$1" repo list --json 2>/dev/null | python3 -I -c 'import json, os, sys
+repos = json.load(sys.stdin).get("result", {}).get("repos", [])
+wanted = os.path.realpath(sys.argv[1])
+sys.exit(0 if any(os.path.realpath(repo.get("path", "")) == wanted for repo in repos) else 1)' "$2" 2>/dev/null
+}
+
+check_orca() {
+  local cli workspace
+  [ -x "$LOOP_DIR/bin/loop-orca" ] || { say need cli "no loop-orca in $LOOP_DIR/bin"; return; }
+  IFS=$'\t' read -r cli workspace < <("$LOOP_DIR/bin/loop-orca" path)
+  has "$cli" || { say need cli "no Orca CLI at $cli"; return; }
+  say ok cli "$cli"
+  "$cli" status --json 2>/dev/null | python3 -I -c 'import json, sys
+sys.exit(0 if json.load(sys.stdin)["result"]["runtime"]["reachable"] else 1)' 2>/dev/null \
+    || { say need app "Orca does not answer; open it"; return; }
+  say ok app "answers"
+  if orca_knows "$cli" "$workspace"; then say ok workspace "$workspace"; else say need workspace "Orca has no project at $workspace"; fi
+}
+
+check_context() {
+  if compgen -G "$CLAUDE_DIR/teams/*.md" >/dev/null; then say ok teams "found"; else say opt teams "no team file; triage cannot name whom to ask"; fi
+  if [ -f "$HOME/Home/docs/repo-map.md" ]; then say ok repo-map "found"; else say need repo-map "no $HOME/Home/docs/repo-map.md"; fi
+}
+
+is_phase() { case " $PHASES " in *" $1 "*) return 0 ;; esac; return 1; }
+
+for PHASE in "$@"; do is_phase "$PHASE" || usage; done
+for PHASE in ${*:-$PHASES}; do "check_$PHASE"; done
+[ "$NEEDS" -eq 0 ]

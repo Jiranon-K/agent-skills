@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="#install"><img src="https://img.shields.io/badge/install-macOS-1f1e1b?style=flat-square" alt="install on macOS"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/install-macOS%20%7C%20Linux%20%7C%20WSL2-1f1e1b?style=flat-square" alt="install on macOS, Linux or WSL2"></a>
   <a href="https://claude.com/claude-code"><img src="https://img.shields.io/badge/Claude%20Code-setup-c15f3c?style=flat-square" alt="Claude Code setup"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6f6b62?style=flat-square" alt="MIT license"></a>
 </p>
@@ -15,10 +15,10 @@ My Claude Code setup in one repo: the skills I use, the global instructions, a c
 | Folder | Count | Holds |
 | :--- | :--- | :--- |
 | [skills/](skills) | 4 | Skills in three buckets: productivity, design, personal |
-| [plugins/jk-loop/](plugins/jk-loop) | 14 | The `jk-loop` plugin: the Loop skills, called as `/jk-loop:<name>` |
+| [plugins/jk-loop/](plugins/jk-loop) | 15 | The `jk-loop` plugin: the Loop skills, called as `/jk-loop:<name>` |
 | [claude/agents/](claude/agents) | 55 | Subagents, one folder per category |
 | [claude/rules/](claude/rules) | 8 | Code style, testing, self-improvement, explanation style, worktree commands, and three pstack rules |
-| [loop/](loop) | 15 | The Loop Engineering runner, its scripts, and their tests |
+| [loop/](loop) | 19 | The Loop Engineering runner, its scripts, and their tests |
 | [scheduled/](scheduled) | 1 | The `daily-standup` task |
 | [plugins.md](plugins.md) | 9 | Plugins to install with `claude plugin`. Their skills are not copied here |
 | [docs/prompting-patterns.md](docs/prompting-patterns.md) | 11 | Prompts to copy. Reference only, never loaded |
@@ -26,9 +26,9 @@ My Claude Code setup in one repo: the skills I use, the global instructions, a c
 ## Install
 
 ```bash
-git clone git@github.com:Jiranon-K/agent-skills.git ~/Projects/agent-skills
-~/Projects/agent-skills/scripts/install.sh --dry-run
-~/Projects/agent-skills/scripts/install.sh
+git clone git@github.com:Jiranon-K/agent-skills.git ~/Home/agent-skills
+~/Home/agent-skills/scripts/install.sh --dry-run
+~/Home/agent-skills/scripts/install.sh
 ```
 
 The script installs each file in one of two ways:
@@ -44,9 +44,13 @@ To take only the Loop skills, install the plugin from this repo's marketplace. I
 
 `--force` replaces existing generic skills only, and moves the old ones to `~/.claude/backups/`.
 
-After the script, install the plugins in [plugins.md](plugins.md) and run `/team-context` once per team.
+After the script, open Claude Code and type `/jk-loop:setup`. It interviews you one question at a time and fills in the rest: programs, plugins, hooks, your tracker, repos, GitLab hosts and Orca. It looks each answer up first, skips what is already done, and proves the result. `/jk-loop:setup check` only reports. On Windows the Loop runs inside WSL2.
+
+`loop/bin/loop-doctor` is the same check without Claude: one `ok`, `need` or `opt` line per target.
 
 ### Replace the example values
+
+`/jk-loop:setup` does this. By hand, these are the placeholders:
 
 | Placeholder | Means |
 | --- | --- |
@@ -116,6 +120,7 @@ Logs, state, and summaries stay in `~/loop` and are never committed.
 | `loop-upload` | Uploading e2e screenshots to the MR |
 | `loop-login` | Test accounts in the macOS Keychain, pasted through the clipboard |
 | `loop-preview` | The dev server of a task's branch |
+| `loop-doctor` | What this machine still needs before the Loop can run, read-only |
 | `loop-env-example` | Adding key names to a tracked `.env.example` |
 | `loop-clean` | Archiving finished tasks and removing their worktrees |
 
@@ -126,7 +131,7 @@ Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
 ## Skills
 
 <details>
-<summary><b>All 17 skills</b></summary>
+<summary><b>All 19 skills</b></summary>
 
 | Bucket | Skill | What it does |
 | --- | --- | --- |
@@ -134,6 +139,7 @@ Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
 | design | `ui-ux-pro-max` | Searches styles, palettes, fonts, and UX rules |
 | personal | `ui-inspire` | Researches UI patterns, then designs an original UI |
 | personal | `dev-challenge-generator` | Writes Frontend Mentor-style portfolio challenges |
+| jk-loop plugin | `jk-loop:setup` | Interviews you to set the Loop up on a new macOS, Linux or WSL2 machine |
 | jk-loop plugin | `jk-loop:start` | Starts a round or one task, and pauses or resumes the chain |
 | jk-loop plugin | `jk-loop:triage`, `jk-loop:design`, `jk-loop:work`, `jk-loop:review` | The Coordinator, the Designer, the Worker, and the Reviewer |
 | jk-loop plugin | `jk-loop:design-review`, `jk-loop:merge-approved`, `jk-loop:e2e` | Your gates: approve the design, merge the MR, run browser e2e by hand |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install this repo into a Mac's Claude Code setup. bash 3.2 compatible.
+# Install this repo into the Claude Code setup of a Mac, Linux or WSL machine. bash 3.2 compatible.
 #
 # Generic skills are symlinked, so `git pull` updates them. Everything that
 # holds your own setup (claude/, loop/, scheduled/, plugins/jk-loop/) is a template:
@@ -110,6 +110,7 @@ link loop/bin/loop-ask "$HOME/loop/bin/loop-ask"
 link loop/bin/loop-clean "$HOME/loop/bin/loop-clean"
 link loop/bin/loop-env-example "$HOME/loop/bin/loop-env-example"
 link loop/bin/loop-orca "$HOME/loop/bin/loop-orca"
+link loop/bin/loop-doctor "$HOME/loop/bin/loop-doctor"
 
 # SessionStart hook and loop-run.sh call it; it reads each repo's own .worktreelinks.
 link scripts/wt-setup "$HOME/.claude/hooks/wt-setup"

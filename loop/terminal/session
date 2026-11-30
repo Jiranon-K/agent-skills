@@ -59,7 +59,6 @@ write_runner() {
   cp "$script" "$dir/script" || return 1
   cat > "$dir/run" <<RUN
 #!/bin/bash
-for name in \$(compgen -e | grep -E '^(CLAUDECODE|CLAUDE_CODE_|ORCA_|LOOP_|TMUX)'); do unset "\$name"; done
 LC_ALL=C ps -o stat=,lstart= -p \$\$ | awk '{ sub(/^[^ ]+ +/, ""); sub(/ +\$/, ""); print }' > '$dir/started'
 echo \$\$ > '$dir/pid.new'
 mv '$dir/pid.new' '$dir/pid'

@@ -48,7 +48,6 @@ mutant "no answer reads as none" loop/terminal/status.py '            return 1
             return 0
         sessions = []'
 mutant "the caller's environment leaks" loop/terminal/session '  env -i "${keep[@]}" "$@"' '  "$@"'
-mutant "the runner keeps the leak" loop/terminal/session 'CLAUDECODE|CLAUDE_CODE_|ORCA_|LOOP_|TMUX' 'NOTHING'
 mutant "a mark goes to every tab" loop/terminal/session 'for id in $(records_in "$1"); do
     runs' 'for id in $(records); do
     runs'

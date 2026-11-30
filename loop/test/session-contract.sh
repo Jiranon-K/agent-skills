@@ -15,7 +15,7 @@ no()   { local label="$1"; shift; "$@" >/dev/null 2>&1 && fail "$label" || ok; }
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/lc.XXXXXX")
 export LOOP_DIR="$TMP/l" CLAUDE_CONFIG_DIR="$TMP/bin/config" LOOP_TERMINAL="$BACKEND" LOOP_TERMINAL_WAIT=20
-export PATH="$TMP/bin:$PATH" CLAUDECODE=1 CLAUDE_CODE_PROBE=1 ORCA_PROBE=1
+export PATH="$TMP/bin:$PATH" CLAUDECODE=1 CLAUDE_CODE_PROBE=1 ORCA_PROBE=1 STRAY_PROBE=1
 [ "$BACKEND" = orca ] || export LOOP_ORCA="$TMP/no-orca"
 mkdir -p "$LOOP_DIR/state" "$TMP/bin" "$CLAUDE_CONFIG_DIR"
 cp "$CONTRACT/claude" "$TMP/bin/claude"

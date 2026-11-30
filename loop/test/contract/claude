@@ -58,7 +58,7 @@ def session(argv):
            "sessionId": value("--session-id", "--resume"), "name": value("-n")}
     os.makedirs(CONFIG + "/started", exist_ok=True)
     caller = ("CLAUDECODE", "CLAUDE_CODE_PROBE", "ORCA_PROBE") if "ORCA_PANE_KEY" in os.environ else ("CLAUDECODE", "CLAUDE_CODE_", "ORCA_")
-    leaked = sorted(key for key in os.environ if key.startswith(caller + ("LOOP_",)))
+    leaked = sorted(key for key in os.environ if key.startswith(caller + ("LOOP_", "STRAY_")))
     json.dump(dict(row, how=argv[0], leaked=leaked, orca="ORCA_PANE_KEY" in os.environ), open("%s/started/%d" % (CONFIG, os.getpid()), "w"))
     if os.path.exists(CONFIG + "/unregistered"):
         while True:

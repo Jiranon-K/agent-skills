@@ -104,7 +104,7 @@ Then one line `WAITING: <n>`: how many tasks qualified for a pick or a design th
 Then a Thai markdown report. Every task cell is a link to its task URL from `workspace.md`, written `[APP-39](<url>)`, so the summary can link it without tools.
 
 ```
-release: web-app ถัดไป <date> (cut-off จันทร์ 14:00) · merge-back: <เคลียร์แล้ว | รอ merge back N commits>
+release: web-app ถัดไป <date> (cut-off อังคาร 17:00) · merge-back: <เคลียร์แล้ว | รอ merge back N commits>
 
 ### สรุป
 - sprint: <APP name> · <PB name> | ใน sprint: N (เลือกได้ n)

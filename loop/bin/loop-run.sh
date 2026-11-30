@@ -322,7 +322,7 @@ if [ -n "$RELEASE_REPO" ]; then
 fi
 in_days() { date -v+"$1"d +%F 2>/dev/null || date -d "+$1 days" +%F; }
 NEXT_WED=$(in_days "$(( (3 - $(date +%u) + 7) % 7 ))")
-RELEASE_CTX="- $RELEASE_REPO ($RELEASE_SPACE_NOTE): release every Wednesday. Next release: $NEXT_WED. Cut-off for that release: the Monday before, 14:00.
+RELEASE_CTX="- $RELEASE_REPO ($RELEASE_SPACE_NOTE): release every Wednesday. Next release: $NEXT_WED. Cut-off for that release: the Tuesday before, 17:00.
 - $RELEASE_REPO merge-back pending (master commits not in staging): $MERGE_BACK_PENDING (0 = clear; >0 = do not merge anything into staging)
 $OTHER_RELEASE_NOTE"
 [ -n "$RELEASE_REPO" ] || RELEASE_CTX="${OTHER_RELEASE_NOTE:-- no release cadence}"

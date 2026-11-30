@@ -1,3 +1,4 @@
+import datetime
 import glob
 import json
 import os
@@ -95,7 +96,8 @@ def pushback_events(loop_dir):
 
 
 def collect(projects, loop_dir, since, until="9999"):
-    paths = [path for path in glob.glob(projects + "/*/*.jsonl")]
+    oldest = datetime.datetime.fromisoformat(since).replace(tzinfo=datetime.timezone.utc).timestamp()
+    paths = [path for path in glob.glob(projects + "/*/*.jsonl") if os.path.getmtime(path) >= oldest]
     events = [event for path in paths for event in transcript_events(path)] + pushback_events(loop_dir)
     events = [event for event in events if since <= event["at"] < until and event["owner"].strip()]
     events.sort(key=lambda event: (event["at"], event["file"], event["line"]))

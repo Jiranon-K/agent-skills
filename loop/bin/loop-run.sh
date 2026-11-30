@@ -125,6 +125,11 @@ WORKSPACE_DENY=(
   "mcp__${WORKSPACE_MCP}__decide_request"
 )
 
+LEARNED_DENY=()
+for LEARNED in "$LOOP_DIR/learned" "$LOOP_DIR/state/learn" "$HOME/.claude/rules"; do
+  LEARNED_DENY+=("Edit(/$LEARNED/**)" "Write(/$LEARNED/**)")
+done
+
 WORKER_DENY=(
   "${DENY_COMMON[@]}" "${WORKSPACE_DENY[@]}"
   "Bash(git push:*)" "Bash(git -C:*)" "Bash(glab mr create:*)" "Bash(glab mr update:*)" "Bash(glab api -X:*)" "Bash(glab api --method:*)"
@@ -132,6 +137,8 @@ WORKER_DENY=(
   "Bash(~/loop/bin/loop-spec part:*)" "Bash($HOME/loop/bin/loop-spec part:*)"
   "Bash(~/loop/bin/loop-learn approve:*)" "Bash($HOME/loop/bin/loop-learn approve:*)"
   "Bash(~/loop/bin/loop-learn revert:*)" "Bash($HOME/loop/bin/loop-learn revert:*)"
+  "${LEARNED_DENY[@]}"
+  "${LEARNED_DENY[@]}"
 )
 DESIGNER_DENY=(
   "${DENY_COMMON[@]}" "${WORKSPACE_DENY[@]}" "NotebookEdit"
@@ -140,6 +147,7 @@ DESIGNER_DENY=(
   "Bash(~/loop/bin/loop-spec part:*)" "Bash($HOME/loop/bin/loop-spec part:*)"
   "Bash(~/loop/bin/loop-learn approve:*)" "Bash($HOME/loop/bin/loop-learn approve:*)"
   "Bash(~/loop/bin/loop-learn revert:*)" "Bash($HOME/loop/bin/loop-learn revert:*)"
+  "${LEARNED_DENY[@]}"
   "Bash(~/loop/bin/loop-spec feedback:*)" "Bash($HOME/loop/bin/loop-spec feedback:*)"
   "mcp__${WORKSPACE_MCP}__transition_task" "mcp__${WORKSPACE_MCP}__start_work"
   "mcp__${WORKSPACE_MCP}__finish_work" "mcp__${WORKSPACE_MCP}__update_work_state"

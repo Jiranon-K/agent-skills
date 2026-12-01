@@ -85,6 +85,43 @@ eq "--check is silent after a report" "$(code "$STALLED" --check)" "1"
 sed -i.bak 's/^[0-9-]*/2026-01-01/' "$LOOP_DIR/state/stalled-seen"
 eq "it reminds again on another day" "$(code "$STALLED" --check)" "0"
 
+at() { LOOP_NOW="$1" LOOP_REVIEW_WINDOWS="11:30 16:30" "$STALLED" "${@:2}"; }
+asked() { at "$1" --check >/dev/null 2>&1; echo $?; }
+names() { at "$1" --report | cut -d' ' -f1,2 | tr '\n' ' '; }
+fresh_queue() { reset; design EX-30; printf 'status: proposed\n' > "$LOOP_DIR/designs/EX-30/spec.md"; ticket EX-31 mr-open; ticket EX-32 working; agent "loop EX-32" working 1; }
+fresh_queue
+eq "before a window the queue is silent" "$(asked 11:29)" "1"
+eq "at a window the queue speaks" "$(asked 11:30)" "0"
+eq "a window lists everything that waits, however fresh" "$(names 11:45)" "EX-31 mr-waits EX-30 design-waits "
+eq "one window speaks once" "$(asked 11:50)" "1"
+eq "a window lists again what an earlier one listed" "$(names 16:31)" "EX-31 mr-waits EX-30 design-waits "
+fresh_queue
+eq "a window nobody opened closes after an hour" "$(asked 12:31)" "1"
+fresh_queue; ticket EX-33 blocked
+eq "a block waits while other work goes on" "$(asked 10:00)" "1"
+eq "and is in the window's list" "$(names 11:30)" "EX-31 mr-waits EX-33 blocked EX-30 design-waits "
+no_agent
+eq "nothing at work and a task that stopped is told at once, without what a window told" "$(names 14:00)" "EX-32 session-stopped "
+eq "and only once a day" "$(asked 14:30)" "1"
+reset; design EX-34; printf 'status: proposed\n' > "$LOOP_DIR/designs/EX-34/spec.md"; touch -t 202601010000 "$LOOP_DIR/designs/EX-34/spec.md"
+eq "a design that waits is never urgent" "$(asked 14:00)" "1"
+reset; ticket EX-35 blocked
+eq "the last task blocked is urgent" "$(asked 14:00)" "0"
+reset; ticket EX-36 blocked; design EX-37; mkdir "$LOOP_DIR/designs/EX-37/.designing"; agent "design EX-37" working 1
+eq "a Designer at work is work" "$(asked 14:00)" "1"
+fresh_queue; touch -t 202601010000 "$LOOP_DIR/state/tickets/EX-31"
+eq "with no windows set nothing changes" "$(code "$STALLED" --check)" "0"
+eq "the plain list ignores windows" "$(at 10:00 | cut -d' ' -f1,2)" "EX-31 mr-waits"
+reset; ticket EX-38 working; agent "loop EX-38" waiting 10
+eq "a window lists a session that has just begun to wait" "$(names 11:30)" "EX-38 session-waits "
+reset; ticket EX-39 mr-open
+eq "windows may be parted by a comma" "$(LOOP_NOW=16:30 LOOP_REVIEW_WINDOWS="11:30,16:30" code "$STALLED" --check)" "0"
+eq "a window that is no time is an error, not silence" "$(LOOP_NOW=11:30 LOOP_REVIEW_WINDOWS="11.30" code "$STALLED" --check)" "2"
+fresh_queue; touch -t 202601010000 "$LOOP_DIR/state/tickets/EX-31"
+echo 'LOOP_REVIEW_WINDOWS="08:00"' > "$LOOP_DIR/config.sh"
+eq "the windows come from the config" "$(LOOP_NOW=10:00 code "$STALLED" --check)" "1"
+rm "$LOOP_DIR/config.sh"
+
 days_ago() { python3 -I -c 'import os, sys, time
 when = time.time() - 86400 * float(sys.argv[2])
 open(sys.argv[1], "a").close(); os.utime(sys.argv[1], (when, when))' "$1" "$2"; }

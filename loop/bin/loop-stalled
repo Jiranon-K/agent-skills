@@ -3,6 +3,11 @@ set -u
 
 LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
 BIN="$LOOP_DIR/bin"
+[ -n "${LOOP_REVIEW_WINDOWS+set}" ] || { [ -f "$LOOP_DIR/config.sh" ] && . "$LOOP_DIR/config.sh"; }
+WINDOWS=$(tr ',' ' ' <<< "${LOOP_REVIEW_WINDOWS:-}")
+WINDOW_MINUTES="${LOOP_WINDOW_MINUTES:-60}"
+SEEN_WINDOW="$LOOP_DIR/state/queue-window"
+NOW="${LOOP_NOW:-$(date +%H:%M)}"
 SEEN="$LOOP_DIR/state/stalled-seen"
 TODAY=$(date +%F)
 STALL_MINUTES="${LOOP_STALL_MINUTES:-30}"
@@ -19,6 +24,9 @@ loop-stalled lists the Loop tasks that stand still. It starts, closes and approv
 
 Kinds: session-stopped session-waits blocked design-waits mr-waits
 The task "learn" is the weekly learning itself: learn-overdue learn-failed learn-waits learn-broken report-waits
+LOOP_REVIEW_WINDOWS ("11:30 16:30") in config.sh: --check and --report speak once in each window, which lasts
+LOOP_WINDOW_MINUTES (60), and list everything that waits. Outside a window they speak only when nothing is at
+work and a session stopped, waits for an answer or is blocked.
 Limits in minutes: LOOP_STALL_MINUTES (30) LOOP_REVIEW_MINUTES (120) LOOP_VERIFY_MINUTES (240)
 Exit 2 when the terminal or a Loop script gives no answer.
 USAGE
@@ -116,6 +124,35 @@ unseen() {
   done
 }
 
+minute_of() { echo $(( 10#${1%%:*} * 60 + 10#${1##*:} )); }
+
+open_window() {
+  local window passed
+  for window in $WINDOWS; do
+    passed=$(( $(minute_of "$NOW") - $(minute_of "$window") ))
+    [ "$passed" -ge 0 ] && [ "$passed" -lt "$WINDOW_MINUTES" ] || continue
+    grep -qxF "$TODAY $window" "$SEEN_WINDOW" 2>/dev/null || { echo "$window"; return 0; }
+  done
+  return 1
+}
+
+stopped_lines() { grep -E '^[^ ]+ (session-stopped|session-waits|blocked) ' <<< "$ALL"; }
+
+anything_at_work() {
+  local task rest
+  while read -r task rest; do
+    [ -n "$task" ] || continue
+    grep -qE "^$task (session-stopped|session-waits) " <<< "$ALL" || return 0
+  done <<< "$("$BIN/loop-state" list working; "$BIN/loop-spec" list designing)"
+  return 1
+}
+
+new_lines() {
+  [ -n "$WINDOWS" ] || { unseen <<< "$ALL"; return; }
+  [ -z "$WINDOW" ] || { echo "$ALL"; return; }
+  anything_at_work || unseen <<< "$(stopped_lines)"
+}
+
 remember() {
   local task kind
   {
@@ -131,12 +168,18 @@ report() {
   [ -n "$NEW" ] || return 0
   echo "$NEW"
   remember <<< "$NEW"
+  [ -z "$WINDOW" ] || echo "$TODAY $WINDOW" >> "$SEEN_WINDOW"
 }
 
 [ $# -le 1 ] || usage
 case "${1:-}" in ""|--check|--report) ;; *) usage ;; esac
+for window in $WINDOWS; do
+  [[ "$window" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || die "LOOP_REVIEW_WINDOWS: '$window' is not HH:MM"
+done
+WINDOW=""
+case "${1:-}" in --check|--report) WINDOW=$(open_window) && STALL_MINUTES=0 REVIEW_MINUTES=0 VERIFY_MINUTES=0 ;; esac
 ALL=$(set -e; stalled) || exit 2
-NEW=$(unseen <<< "$ALL")
+NEW=$(new_lines)
 case "${1:-}" in
   --check) check ;;
   --report) report ;;

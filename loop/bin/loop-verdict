@@ -3,6 +3,9 @@ set -u
 
 LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
 STATE="$LOOP_DIR/bin/loop-state"
+SELF="$0"
+[ -L "$SELF" ] && SELF=$(readlink "$SELF")
+PROOF="$(cd "$(dirname "$SELF")/../verdict" && pwd)/proof.py"
 [ -f "$LOOP_DIR/config.sh" ] && . "$LOOP_DIR/config.sh"
 
 usage() {
@@ -11,14 +14,16 @@ loop-verdict owns the verifier's verdict on a Loop task's patch.
 
   loop-verdict <task> <PASS|PASS+NOTES|FAIL> <notes file>   record the verdict, and post it when the task has an MR
   loop-verdict <task> post <notes file>                     post the recorded verdict on the MR once the pushed patch matches it
-  loop-verdict <task> check                                 print "current <verdict>", "stale <verdict>" or "none"
+  loop-verdict <task> check                                 print "current <verdict>", "unproven <verdict>", "stale <verdict>" or "none"
+  loop-verdict owner <task> PASS <notes file>               the owner verified by hand, in a session that is not the Worker's
 
 A verdict covers one patch: the diff of a branch against its fork point from origin/<base>.
 It is recorded on the committed HEAD of the task's worktree, pushed or not, so a fix needs no push
 to be judged. Without a worktree it is recorded on origin/<branch>. check always reads origin/<branch>:
 a push of the judged commits keeps the verdict, as does a rebase that keeps the patch; any change to
 the patch, whitespace included, makes it stale.
-Only an agent that did not write the code records one.
+A PASS is proven by the transcript of the loop-verifier agent that recorded it, latest first, or by the
+owner's own session. Without that it is unproven and the merge is refused.
 USAGE
   exit 2
 }
@@ -108,9 +113,14 @@ post() {
   fetch_pushed
   patch=$(patch_of "$MAIN" "refs/remotes/origin/$BRANCH")
   [ "$patch" = "$("$STATE" get "$TASK" verdict_patch)" ] || die "the pushed patch of $TASK is not the one the verdict covers"
+  is_proven "$verdict" "$patch" || die "no loop-verifier transcript shows $verdict on the patch of $TASK"
   head=$(git -C "$MAIN" rev-parse --short "refs/remotes/origin/$BRANCH")
   post_note "$(note_text "$verdict" "$head" "$patch" "$notes")" || die "$TASK has no MR in loop-state"
   echo "posted $verdict $patch"
+}
+
+is_proven() {
+  [ "$1" = FAIL ] || python3 -I -B "$PROOF" "$TASK" "$1" "$2" "$("$STATE" get "$TASK" session)"
 }
 
 check() {
@@ -119,9 +129,15 @@ check() {
   [ -n "$verdict" ] || { echo none; return 0; }
   fetch_pushed
   patch=$(patch_of "$MAIN" "refs/remotes/origin/$BRANCH")
-  if [ "$patch" = "$("$STATE" get "$TASK" verdict_patch)" ]; then echo "current $verdict"; else echo "stale $verdict"; fi
+  [ "$patch" = "$("$STATE" get "$TASK" verdict_patch)" ] || { echo "stale $verdict"; return 0; }
+  is_proven "$verdict" "$patch" || { echo "unproven $verdict"; return 0; }
+  echo "current $verdict"
 }
 
+if [ "${1:-}" = owner ]; then
+  shift
+  [ $# -eq 3 ] && [ "$2" = PASS ] || usage
+fi
 [ $# -ge 2 ] && [ $# -le 3 ] || usage
 TASK="$1"
 case "$TASK" in ""|*/*|.*|-*) die "bad task key '$TASK'" ;; esac

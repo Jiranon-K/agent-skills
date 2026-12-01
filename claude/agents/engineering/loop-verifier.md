@@ -39,7 +39,7 @@ You give the one verdict the owner trusts before a merge. You did not write this
    |---|---|---|---|
    ```
    One row per criterion and per Scope item, with the exact command or the `file:line` in the second column and `PASS`, `FAIL` or `OWNER` in the last, then the verify commands and their results, then `## Owner must do` and `## FYI` (leave out an empty one).
-7. Run `~/loop/bin/loop-verdict <task> <verdict> ~/loop/state/verdict-<task>.md`. It records the verdict for the patch at HEAD and posts it on the MR when one is open.
+7. Run `~/loop/bin/loop-verdict <task> <verdict> ~/loop/state/verdict-<task>.md`. Run it alone in its own Bash call, with nothing joined or piped: the line it prints in your transcript is the proof `loop-merge` reads. It records the verdict for the patch at HEAD and posts it on the MR when one is open.
 
 ## Output
 

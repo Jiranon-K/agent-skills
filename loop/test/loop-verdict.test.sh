@@ -17,7 +17,11 @@ has()  { case "$2" in *"$3"*) ok ;; *) fail "$1: '$3' not in '$2'" ;; esac; }
 
 mkdir -p "$LOOP_DIR/bin" "$TMP/bin"
 ln -s "$REPO/loop/bin/loop-state" "$LOOP_DIR/bin/loop-state"
-VERDICT="$REPO/loop/bin/loop-verdict"
+export HOME="$TMP/home"
+REAL="$REPO/loop/bin/loop-verdict"
+as() { "$REPO/loop/test/witness.sh" "$REAL" "$@"; }
+verified() { case "${2:-}" in PASS|PASS+NOTES|FAIL) as loop-verifier "$@" ;; *) "$REAL" "$@" ;; esac; }
+VERDICT=verified
 STATE="$LOOP_DIR/bin/loop-state"
 ORIGIN="$TMP/origin.git"
 MAIN="$TMP/web-app"
@@ -113,6 +117,50 @@ git -C "$MAIN" push -q origin staging
 OUT=$("$VERDICT" EX-1 PASS+NOTES "$TMP/notes" 2>/dev/null)
 eq "without a worktree the pushed branch is judged" "${OUT%% *}" "PASS+NOTES"
 eq "and it is current" "$("$VERDICT" EX-1 check)" "current PASS+NOTES"
+
+judge_again() {
+  rm -rf "$HOME/.claude"
+  git -C "$MAIN" switch -q feat/ex-1
+  echo "$1" >> "$MAIN/b.txt"
+  git -C "$MAIN" commit -q -am "$1"
+  git -C "$MAIN" push -q origin feat/ex-1
+  git -C "$MAIN" switch -q staging
+}
+check() { "$REAL" EX-1 check; }
+judge_again six
+"$STATE" set EX-1 mr-open session=worker
+"$REAL" EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+eq "a verdict no verifier recorded is unproven" "$(check)" "unproven PASS"
+as general-purpose EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+eq "a verdict of another agent is unproven" "$(check)" "unproven PASS"
+as worker EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+eq "a verdict of the Worker's own session is unproven" "$(check)" "unproven PASS"
+as loop-verifier EX-1 FAIL "$TMP/notes" >/dev/null 2>&1
+eq "the verifier's FAIL is current" "$(check)" "current FAIL"
+"$STATE" set EX-1 mr-open verdict=PASS
+PATCH=$("$STATE" get EX-1 verdict_patch)
+WITNESS_COMMAND="grep 'loop-verdict EX-1 PASS ' notes" "$REPO/loop/test/witness.sh" echo loop-verifier "PASS $PATCH" >/dev/null
+eq "a verifier that only read the line did not record it" "$(check)" "unproven PASS"
+printf '%s\n' '[1]' '{"type": "user", "message": "text"}' 'not json' >> "$(ls "$HOME"/.claude/projects/p/s/subagents/*.jsonl | head -n 1)"
+eq "an odd transcript line breaks nothing" "$(check)" "unproven PASS"
+WITNESS_COMMAND="LOOP_DIR=/x ~/loop/bin/loop-verdict 'EX-1' PASS notes" "$REPO/loop/test/witness.sh" echo loop-verifier "PASS $PATCH" >/dev/null
+eq "a quoted key and a leading assignment still record" "$(check)" "current PASS"
+as loop-verifier EX-1 FAIL "$TMP/notes" >/dev/null 2>&1
+"$STATE" set EX-1 mr-open verdict=PASS
+eq "a FAIL changed in loop-state is unproven" "$(check)" "unproven PASS"
+as loop-verifier EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+eq "a later verifier's PASS is current" "$(check)" "current PASS"
+as loop-verifier EX-1 FAIL "$TMP/notes" >/dev/null 2>&1
+"$STATE" set EX-1 mr-open verdict=PASS
+eq "only the latest verifier counts" "$(check)" "unproven PASS"
+"$REAL" EX-1 post "$TMP/notes" >/dev/null 2>&1 && fail "an unproven verdict is not posted" || ok
+as worker owner EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+eq "the owner's word from the Worker's session is unproven" "$(check)" "unproven PASS"
+as owner owner EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+eq "the owner's word from another session overrides a verifier" "$(check)" "current PASS"
+"$REAL" owner EX-1 FAIL "$TMP/notes" >/dev/null 2>&1 && fail "the owner records only PASS" || ok
+judge_again seven
+eq "the owner's word covers one patch" "$(check)" "stale PASS"
 
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

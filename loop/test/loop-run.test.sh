@@ -127,6 +127,7 @@ eq "worker session starts under a new session id" "$(session_field "loop EX-2" h
 eq "the Worker's session id is kept in its state" "$(state get EX-2 session)" "$(session_field "loop EX-2" session)"
 
 case "$(session_field "loop EX-2" deny)" in *"Edit($LOOP/learned/**)"*"loop-learn approve"*"loop-learn revert"*|*"loop-learn approve"*"loop-learn revert"*"Edit(/$LOOP/learned/**)"*) ok ;; *) fail "worker may not approve a lesson" ;; esac
+case "$(session_field "loop EX-2" deny)" in *"loop-verdict owner"*) ok ;; *) fail "worker may not speak for the owner" ;; esac
 case "$(session_field "design EX-1" deny)" in *"loop-learn approve"*) ok ;; *) fail "designer may not approve a lesson" ;; esac
 eq "designer claims the design" "$(spec status EX-1)" "designing"
 eq "designer session runs jk-loop:design" "$(session_field "design EX-1" command)" "/jk-loop:design EX-1 web-app low"

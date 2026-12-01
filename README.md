@@ -91,7 +91,7 @@ Each session opens as a tab in [Orca](https://orca.dev), or in the terminal `LOO
 
 ### What keeps the gates real
 
-- **A verdict covers one patch.** `loop-verdict` keys it by the `git patch-id` of the branch against its fork point. A new commit makes the verdict stale. A rebase that keeps the patch does not.
+- **A verdict covers one patch.** `loop-verdict` keys it by the `git patch-id` of the branch against its fork point. A new commit makes the verdict stale. A PASS counts only when the transcript of the `loop-verifier` that recorded it shows it, or the owner recorded it in a session that is not the Worker's. A rebase that keeps the patch does not.
 - **One script per risky action.** A Worker pushes only with `loop-push`, opens an MR only with `loop-mr`, and merges only inside `/jk-loop:merge-approved` with `loop-merge`.
 - **A refused MR body.** `loop-mr` sends nothing unless the description has Why, What changed, Scope, Blast Radius, and Verification, with a diagram and a before and after.
 - **Deny lists.** Sessions ask for no permission. `WORKER_DENY` and `DESIGNER_DENY` in `loop/bin/loop-run.sh` block force-push, merge, reset, `.env*`, and spec approval.

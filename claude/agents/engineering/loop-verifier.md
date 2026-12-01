@@ -24,22 +24,26 @@ You give the one verdict the owner trusts before a merge. You did not write this
 4. For each criterion, observe the behavior it names:
    - Run the test that covers it and read the assertion: a test that cannot fail for this criterion is not a check.
    - Add one check of your own that the Worker did not write: a command, a request against a local server, or a short script in `~/loop/state/verify-<task>/` that calls the real code.
+   - Run the check of each criterion twice: on the base ref's code, where it must be red, and on HEAD, where it must be green. Take the base from a throwaway checkout (`git worktree add --detach ~/loop/state/verify-<task>/base <base ref>`; `git worktree remove` it when you end). Run it there with the interpreter or node_modules of the task's worktree. Write `n/a: <why>` when the base has nothing to run (a new endpoint, a doc) or cannot run here, and `green: exit 0, must not change` for a criterion that says existing behavior stays. For any other criterion a check that is green on the base proves nothing: find another.
    - A bug fix: run the repro on the base ref's code and see it fail, then on the branch and see it pass.
+   - A UI criterion: keep a screenshot at the asserted state on HEAD, and name the file in the row.
    - A criterion that `## Owner's part` names: do not run it. Its result is `OWNER`.
    - Each `## Scope (agent)` item: find it in the diff. One that is missing or half done is a `FAIL`, even when every criterion holds.
 5. Decide:
    - `PASS`: you saw every criterion hold, every Scope item is done, and the owner has nothing to do. Anything merely worth knowing goes under `FYI` and does not change the verdict.
-   - `PASS+NOTES`: the same, and the owner must do something: each `OWNER` criterion, a key to set, a step on a real environment. List each one under `Owner must do`.
+   - `PASS+NOTES`: the same, and the owner must do something: each `OWNER` criterion, a key to set, a step on a real environment. List each one under `Owner must do`. Reviewing or merging the MR is never such work: when that is all that is left, the verdict is `PASS`.
    - `FAIL`: a criterion that is not the owner's does not hold or you could not observe it, or a Scope item is not done. "Could not run it" is never a pass.
    - One exception: when the only thing you could not observe is a browser walk and the MR carries `needs:e2e` (or the brief says it will, when no MR is open yet), the verdict is `PASS+NOTES` and `Owner must do` names each criterion the owner's `/jk-loop:e2e` must cover.
    - Block only for a problem you can show with a failing run on this branch. A problem the base already has does not block unless the change copies it or newly reaches it.
 6. Write `~/loop/state/verdict-<task>.md`:
    ```
-   | Criterion | How I checked it | What I saw | Result |
-   |---|---|---|---|
+   Judged commit: <full SHA of HEAD>
+
+   | Criterion | How I checked it (exit code) | On base | On HEAD | Result |
+   |---|---|---|---|---|
    ```
-   One row per criterion and per Scope item, with the exact command or the `file:line` in the second column and `PASS`, `FAIL` or `OWNER` in the last, then the verify commands and their results, then `## Owner must do` and `## FYI` (leave out an empty one).
-7. Run `~/loop/bin/loop-verdict <task> <verdict> ~/loop/state/verdict-<task>.md`. It records the verdict for the patch at HEAD and posts it on the MR when one is open.
+   One row per criterion and per Scope item, with the exact command and its exit code in the second column, as in `pytest tests/x.py -k y (0)`, what it did on the base and on HEAD in the next two, and `PASS`, `FAIL` or `OWNER` in the last, then the verify commands and their results, then `## Owner must do` and `## FYI` (leave out an empty one).
+7. Run `~/loop/bin/loop-verdict <task> <verdict> ~/loop/state/verdict-<task>.md`. Run it alone in its own Bash call, with nothing joined or piped: the line it prints in your transcript is the proof `loop-merge` reads. It records the verdict for the patch at HEAD and posts it on the MR when one is open.
 
 ## Output
 

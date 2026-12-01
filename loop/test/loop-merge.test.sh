@@ -18,6 +18,7 @@ has()  { case "$2" in *"$3"*) ok ;; *) fail "$1: '$3' not in '$2'" ;; esac; }
 mkdir -p "$LOOP_DIR/bin" "$TMP/bin"
 ln -s "$REPO/loop/bin/loop-state" "$LOOP_DIR/bin/loop-state"
 ln -s "$REPO/loop/bin/loop-verdict" "$LOOP_DIR/bin/loop-verdict"
+export HOME="$TMP/home"
 MERGE="$REPO/loop/bin/loop-merge"
 ORIGIN="$TMP/origin.git"
 MAIN="$TMP/web-app"
@@ -85,9 +86,16 @@ print(json.dumps({"iid": 7, "project_id": 1, "state": "opened", "draft": True, "
   rm -f "$CALLS"
 }
 run() { "$MERGE" "$@" 2>/dev/null; }
+judged() {
+  local head
+  head=$(git -C "$MAIN" rev-parse "refs/remotes/origin/$("$LOOP_DIR/bin/loop-state" get "$1" branch)" 2>/dev/null || echo "$HEAD_SHA")
+  printf '%s\n' "Judged commit: $head" '| Criterion | How I checked it (exit code) | On base | On HEAD | Result |' '|---|---|---|---|---|' \
+    '| it adds b | test.sh (0) | red: exit 1 | green: exit 0 |'" $([ "$2" = FAIL ] && echo FAIL || echo PASS) |" > "$TMP/notes"
+  [ "$2" != PASS+NOTES ] || printf '## Owner must do\n- Walk it on dev.\n' >> "$TMP/notes"
+}
 verdict() {
-  echo "checked by hand" > "$TMP/notes"
-  "$LOOP_DIR/bin/loop-verdict" "$1" "$2" "$TMP/notes" >/dev/null 2>&1
+  judged "$1" "$2"
+  "$REPO/loop/test/witness.sh" "$LOOP_DIR/bin/loop-verdict" loop-verifier "$1" "$2" "$TMP/notes" >/dev/null 2>&1
 }
 refused() {
   local out
@@ -122,6 +130,10 @@ verdict EX-1 FAIL
 has "a verdict is posted on the MR" "$(cat "$CALLS")" "mr note create 7 -R gitlab.com/team/web-app --resolvable=false -m **Loop verdict: FAIL**"
 mr_json "owner:you,needs:human-verify"
 refused "an MR whose verdict is FAIL" "the verdict of EX-1 is current FAIL"
+judged EX-1 PASS
+"$LOOP_DIR/bin/loop-verdict" EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+rm -f "$CALLS"
+refused "an MR whose PASS no verifier recorded" "the verdict of EX-1 is unproven PASS"
 verdict EX-1 PASS
 eq "a verdict on the pushed patch is current" "$("$LOOP_DIR/bin/loop-verdict" EX-1 check)" "current PASS"
 "$LOOP_DIR/bin/loop-verdict" EX-1 MAYBE "$TMP/notes" >/dev/null 2>&1 && fail "an unknown verdict is refused" || ok

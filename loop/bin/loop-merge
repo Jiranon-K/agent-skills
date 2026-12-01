@@ -100,7 +100,7 @@ check_verdict() {
   verdict=$("$LOOP_DIR/bin/loop-verdict" "$TASK" check 2>/dev/null) || refuse "could not read the verdict of $TASK"
   case "$verdict" in
     "current PASS"|"current PASS+NOTES") ;;
-    *) refuse "the verdict of $TASK is $verdict: a PASS on the current patch is needed (a loop-verifier run, or loop-verdict $TASK PASS <notes file>)" ;;
+    *) refuse "the verdict of $TASK is $verdict: a PASS on the current patch is needed (a loop-verifier run, or loop-verdict owner $TASK PASS <notes file> in the owner's own session)" ;;
   esac
 }
 

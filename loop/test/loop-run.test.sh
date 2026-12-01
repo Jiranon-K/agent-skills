@@ -157,6 +157,7 @@ eq "a design over several repos opens in the first repo" "$(session_field "desig
 eq "a design over several repos keeps every repo key" "$(session_field "design OT-1" command)" "/jk-loop:design OT-1 web-app,api high"
 eq "the other repo is a working folder" "$(session_field "design OT-1" dirs)" "$LOOP $TMP/api"
 case "$(session_field "design OT-1" deny)" in *"Edit(/$TMP/api/**)"*) ok ;; *) fail "designer may not edit the other repo" ;; esac
+for slice_session in "design OT-1" "loop EX-2"; do case "$(session_field "$slice_session" deny)" in *"loop-spec slice"*) ok ;; *) fail "$slice_session may not hand out a slice" ;; esac; done
 case "$(session_field "design OT-1" deny)" in *"loop-spec part"*) ok ;; *) fail "designer may not hand out a part" ;; esac
 
 eq "a session that cannot open blocks its design" "$(spec status UT-1)" "blocked"

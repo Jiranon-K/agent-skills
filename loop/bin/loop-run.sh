@@ -29,6 +29,7 @@ LOG="$LOOP_DIR/logs/$TODAY.md"
 LAST="$LOOP_DIR/state/last-triage.md"
 SPECS="$LOOP_DIR/specs"
 LOCK="$LOOP_DIR/state/run.lock"
+AGAIN="$LOOP_DIR/state/run.again"
 mkdir -p "$LOOP_DIR/logs" "$LOOP_DIR/state"
 
 QUIET="$LOOP_DIR/state/quiet-triage"
@@ -45,10 +46,13 @@ log() { printf '%s\n' "$@" >> "$LOG"; }
 if [ -d "$LOCK" ] && [ -n "$(find "$LOCK" -maxdepth 0 -mmin +60)" ]; then
   rmdir "$LOCK"
 fi
+full_run() { [ -z "${ONLY_TASK:-}" ] && [ "${TRIAGE_ONLY:-0}" != 1 ]; }
+[ "${LOOP_CHAINED:-0}" = 1 ] && full_run && touch "$AGAIN"
 if ! mkdir "$LOCK" 2>/dev/null; then
   log "## $NOW skipped — previous run still active"
   exit 0
 fi
+full_run && rm -f "$AGAIN"
 
 # This run's part of the log starts here; summarize() reads it back.
 RUN_START=1
@@ -101,6 +105,7 @@ $section" --model haiku --effort medium --permission-mode default --max-turns 2 
 on_exit() {
   [ "$DID" = "1" ] && summarize
   rmdir "$LOCK"
+  [ -e "$AGAIN" ] && "$LOOP_DIR/bin/loop-next" >/dev/null
 }
 trap on_exit EXIT
 

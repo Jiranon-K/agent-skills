@@ -18,7 +18,7 @@ FAKE_HOME="$TMP/home"
 BIN="$FAKE_HOME/.local/bin"
 LOOP="$FAKE_HOME/loop"
 mkdir -p "$BIN" "$LOOP/bin" "$LOOP/specs" "$FAKE_HOME/.claude/plugins/cache/market/pstack/1.0.0/skills"
-for script in loop-run.sh loop-state loop-spec loop-clean loop-orca; do ln -s "$REPO/loop/bin/$script" "$LOOP/bin/$script"; done
+for script in loop-run.sh loop-next loop-state loop-spec loop-clean loop-orca; do ln -s "$REPO/loop/bin/$script" "$LOOP/bin/$script"; done
 cp "$REPO/loop/config.example.sh" "$LOOP/config.sh"
 
 git init -q --bare "$TMP/origin.git"
@@ -69,6 +69,12 @@ esac'
 fake claude 'case "$*" in
   *"/jk-loop:triage"*)
     printf "%s\n" "$*" > "$HOME/triage-prompt.txt"
+    if [ -e "$HOME/triage-slow" ] || [ -e "$HOME/count-triages" ]; then
+      printf "%s\n" "$*" | grep -E "^(Only task|Worker slots):" | tr "\n" " " >> "$HOME/triages"; echo >> "$HOME/triages"
+    fi
+    if [ -e "$HOME/triage-slow" ]; then
+      touch "$HOME/triaging"; while [ -e "$HOME/triage-slow" ]; do sleep 0.1; done
+    fi
     if [ -f "$HOME/triage-out" ]; then cat "$HOME/triage-out"; exit 0; fi
     printf "NOTIFY: picked\nPICK: EX-2 web-app medium\nDESIGN: EX-1 web-app low\nDESIGN: EX-5 web-app low\nDESIGN: OT-1 web-app,api high\nDESIGN: UT-1 api low\nCLOSED: EX-9\n### report\n" ;;
   "--session-id "*|"--resume "*)
@@ -228,6 +234,42 @@ eq "a chained run triages after the sprint file changes" "$(triaged chained)" "y
 printf 'NOTIFY: none\nPICK: none\nDESIGN: UT-9 nowhere low\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
 run_loop
 eq "a chained run triages after a design that could not start" "$(triaged chained)" "yes"
+
+next() { HOME="$FAKE_HOME" LOOP_ORCA="$BIN/orca" LOOP_DIR="$LOOP" bash "$LOOP/bin/loop-next" >/dev/null; }
+wait_for() { local n=0; until eval "$1"; do sleep 0.1; n=$((n + 1)); [ "$n" -lt 150 ] || return 1; done; }
+quiet_round 1
+skips() { grep -c "previous run still active" "$LOG"; }
+started_during_a_run() {
+  rm -f "$FAKE_HOME/triages" "$FAKE_HOME/triaging"; touch "$FAKE_HOME/triage-slow"
+  local run before; before=$(skips)
+  run_loop & run=$!
+  wait_for '[ -e "$FAKE_HOME/triaging" ]'
+  "$@"
+  wait_for '[ "$(skips)" -gt '"$before"' ]'
+  rm -f "$FAKE_HOME/triage-slow"
+  touch "$FAKE_HOME/count-triages"
+  wait "$run"
+  wait_for '[ ! -d "$LOOP/state/run.lock" ] && [ ! -e "$LOOP/state/run.again" ]'
+  sleep 1
+  wait_for '[ ! -d "$LOOP/state/run.lock" ]'
+  rm -f "$FAKE_HOME/count-triages"
+}
+export LOOP_MAX_WORKERS=99
+ONLY_TASK=EX-1 TRIAGE_ONLY=1 started_during_a_run next
+has "a run asked for during a run follows it" "$FAKE_HOME/triages" "Only task: (all)"
+eq "it follows once" "$(grep -c "Only task: (all)" "$FAKE_HOME/triages")" "1"
+lacks "it starts Workers again after a triage-only run" <(grep "Only task: (all)" "$FAKE_HOME/triages") "Worker slots: 0"
+started_during_a_run run_loop
+eq "a run the owner starts during a run does not follow it" "$(wc -l < "$FAKE_HOME/triages" | tr -d ' ')" "1"
+touch "$LOOP/state/run.again"
+rm -f "$FAKE_HOME/triages"; touch "$FAKE_HOME/count-triages"
+ONLY_TASK=EX-1 run_loop
+wait_for '[ "$(grep -c "Only task: (all)" "$FAKE_HOME/triages")" = 1 ]' && ok || fail "a run for one task keeps the request for a full run"
+wait_for '[ ! -d "$LOOP/state/run.lock" ]'; rm -f "$FAKE_HOME/count-triages"
+touch "$LOOP/state/run.again"
+quiet_round 1
+[ -e "$LOOP/state/run.again" ] && fail "a run takes over a request left by a killed run" || ok
+unset LOOP_MAX_WORKERS
 
 printf '%s\n' 'RELEASE_REPO=""' 'OTHER_RELEASE_NOTE=""' >> "$LOOP/config.sh"
 rm -f "$FAKE_HOME/triage-prompt.txt"

@@ -1,6 +1,9 @@
 #!/bin/bash
 set -u
 
+SELF="$0"
+[ -L "$SELF" ] && SELF=$(readlink "$SELF")
+SCRUB="$(cd "$(dirname "$SELF")" && pwd)/loop-scrub"
 LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
 STATE="$LOOP_DIR/bin/loop-state"
 CONFIG="$LOOP_DIR/config.sh"
@@ -8,9 +11,12 @@ CONFIG="$LOOP_DIR/config.sh"
 
 usage() {
   cat >&2 <<'USAGE'
-loop-upload sends images to the GitLab project of a Loop task and prints one markdown image line per file.
+loop-upload sends test evidence (images, video, trace.zip) to the GitLab project of a Loop task and prints one
+markdown line per file. It runs loop-scrub on each file first and sends nothing when a secret is left.
 
-  loop-upload <task> <image>...
+  loop-upload [--dry-run] <task> <file>...
+
+--dry-run does everything except the upload: it scrubs, reads the project and checks the token.
 
 It reads the repo from loop-state, so it runs from any folder. Paste the printed lines into the MR
 description or an MR note. "glab api -F file=@..." cannot send a file as multipart (HTTP 400), so
@@ -36,10 +42,22 @@ resolve_project() {
   [ -n "$HOST" ] && [ "$PROJECT" != "$target" ] || die "cannot read host and project from '$target'"
 }
 
+check_file() {
+  [ -f "$1" ] || die "$1 is not a file"
+  case "$1" in *[\;,\"]*) die "$1: rename it, the name may not hold ; , or \"" ;; esac
+  case "$1" in
+    *.png|*.jpg|*.jpeg|*.webp|*.gif|*.webm|*.mp4) ;;
+    *.zip) [ "$(basename "$1")" = trace.zip ] || die "$1: the only zip that goes up is trace.zip" ;;
+    *) die "$1 is not an image, a video or trace.zip" ;;
+  esac
+}
+
 upload() {
   local file="$1" response
-  [ -f "$file" ] || die "$file is not a file"
-  case "$file" in *[\;,\"]*) die "$file: rename it, the name may not hold ; , or \"" ;; esac
+  if [ -n "$DRY" ]; then
+    echo "would upload $file ($(wc -c < "$file" | tr -d ' ') bytes) to $HOST/$PROJECT"
+    return
+  fi
   response=$(printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" \
     | curl -sS -K - --form "file=@$file" "https://$HOST/api/v4/projects/${PROJECT//\//%2F}/uploads") \
     || die "could not reach $HOST for $file"
@@ -52,6 +70,8 @@ except (ValueError, KeyError, TypeError):
 print(markdown)' || die "$HOST refused $file: $response"
 }
 
+DRY=""
+[ "${1:-}" = --dry-run ] && { DRY=1; shift; }
 [ $# -ge 2 ] || usage
 TASK="$1"
 shift
@@ -61,6 +81,9 @@ resolve_project
 TOKEN=$(glab config get token --host "$HOST" 2>/dev/null)
 [ -n "$TOKEN" ] || die "glab has no token for $HOST"
 
+for FILE in "$@"; do check_file "$FILE"; done
+SCRUBBED=$("$SCRUB" "$@") || die "nothing was sent: $SCRUBBED"
+[ -n "$DRY" ] && echo "$SCRUBBED"
 for FILE in "$@"; do
   upload "$FILE"
 done

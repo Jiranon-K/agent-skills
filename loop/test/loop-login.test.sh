@@ -85,6 +85,65 @@ eq "a refused copy leaves the clipboard" "$(cat "$CLIPBOARD")" ""
 "$LOGIN" copy app-stg password >/dev/null 2>&1; eq "a site without an account fails" "$?" 1
 "$LOGIN" copy app-dev secret >/dev/null 2>&1; eq "an unknown field is usage" "$?" 2
 
+mkdir -p "$TMP/pw/node_modules/playwright"
+echo "{}" > "$TMP/pw/package.json"
+cat > "$TMP/pw/node_modules/playwright/index.js" <<"PLAYWRIGHT"
+const fs = require("fs");
+const url = { value: "" };
+const field = (name) => ({
+  first: () => field(name),
+  isVisible: async () => url.value.endsWith("/login"),
+  waitFor: async (options) => { if (options && options.state === "hidden" && process.env.REFUSE) throw new Error("timeout"); },
+  fill: async (value) => fs.appendFileSync(process.env.TYPED, value + "\n"),
+  press: async () => {},
+  click: async () => { throw new Error("no prompt"); },
+});
+const page = {
+  goto: async (target) => { url.value = target; },
+  url: () => url.value,
+  waitForLoadState: async () => {},
+  locator: (selector) => field(selector),
+  getByText: () => field("later"),
+  evaluate: async () => ({ auth: "session-storage-token" }),
+};
+const context = {
+  newPage: async () => page,
+  addInitScript: async () => {},
+  storageState: async () => ({ cookies: [{ name: "t", value: "cookie-token" }], origins: [] }),
+  close: async () => {},
+};
+exports.chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };
+PLAYWRIGHT
+export TYPED="$TMP/typed"
+AUTH="$LOOP_DIR/state/auth"
+"$LOGIN" session app-dev >/dev/null 2>&1; eq "session without its config fails" "$?" 1
+cat > "$LOOP_DIR/config.sh" <<CONFIG
+LOOP_PLAYWRIGHT="$TMP/pw"
+LOOP_LOGIN_app_dev="/login /home $TMP/copied.json"
+LOOP_LOGIN_app_shared="/login /home"
+LOOP_LOGIN_app_stg="/login /home"
+CONFIG
+OUT=$(REFUSE=1 "$LOGIN" session app-dev 2>&1); eq "a refused login exits 1" "$?" 1
+eq "a refused login says so" "$OUT" "loop-login: the site did not accept the account"
+eq "a refused login saves nothing" "$(ls "$AUTH")" ""
+OUT=$("$LOGIN" session app-dev 2>&1); eq "session exits 0" "$?" 0
+eq "session says it logged in" "$OUT" "app-dev: logged in, session saved"
+eq "session typed the stored password" "$(tail -1 "$TYPED")" '@p a"ss$1'
+lacks "session hides the password" "$OUT" "p a"
+mode() { python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$1"; }
+eq "the session folder is private" "$(mode "$AUTH")" 0o700
+for file in app-dev.json app-dev.init.js app-dev.cli.json; do eq "$file is private" "$(mode "$AUTH/$file")" 0o600; done
+eq "the copy is private" "$(mode "$TMP/copied.json")" 0o600
+eq "sessionStorage is saved" "$(grep -c session-storage-token "$AUTH/app-dev.init.js")" 1
+eq "no file holds the password" "$(grep -rlF '@p a' "$AUTH" | wc -l | tr -d ' ')" 0
+: > "$TYPED"
+eq "a working session is reused" "$("$LOGIN" session app-dev 2>&1)" "app-dev: session reused, no login"
+eq "a reused session types nothing" "$(cat "$TYPED")" ""
+"$LOGIN" session app-shared >/dev/null 2>&1; eq "a shared site logs in with the other account" "$(tail -1 "$TYPED")" "newer"
+"$LOGIN" session app-stg >/dev/null 2>&1; eq "a site without an account is refused" "$?" 1
+for site in app-prod app-mislabelled app-borrows-prod nosuch; do "$LOGIN" session "$site" >/dev/null 2>&1; eq "refuses a session on $site" "$?" 1; done
+eq "no lock is left" "$(ls -d "$AUTH"/*.lock 2>/dev/null)" ""
+
 OUT=$("$LOGIN" list); eq "list exits 0" "$?" 0
 lacks "list hides the password" "$OUT" "p a"
 eq "list shows a stored account" "$(grep -c "^app-dev .*account stored" <<< "$OUT")" 1

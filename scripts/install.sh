@@ -102,6 +102,8 @@ link loop/bin/loop-watch "$HOME/loop/bin/loop-watch"
 link loop/bin/loop-stalled "$HOME/loop/bin/loop-stalled"
 link loop/bin/loop-upload "$HOME/loop/bin/loop-upload"
 link loop/bin/loop-login "$HOME/loop/bin/loop-login"
+link loop/bin/loop-browser "$HOME/loop/bin/loop-browser"
+link loop/bin/loop-scrub "$HOME/loop/bin/loop-scrub"
 link loop/bin/loop-preview "$HOME/loop/bin/loop-preview"
 # loop-next: a Worker starts the next run when its task ends.
 link loop/bin/loop-next "$HOME/loop/bin/loop-next"

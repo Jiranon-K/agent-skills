@@ -72,6 +72,17 @@ OUT=$(run EX-1 "$TMP/shots/one.png") && fail "a refused upload fails" || ok
 case "$OUT" in *"401 Unauthorized"*) ok ;; *) fail "a refused upload shows GitLab's answer: $OUT" ;; esac
 rm -f "$REPLY"
 
+rm -f "$CALLS"
+touch "$TMP/shots/notes.txt" "$TMP/shots/other.zip"
+OUT=$(run --dry-run EX-1 "$TMP/shots/one.png") && ok || fail "a dry run passes"
+case "$OUT" in *"would upload $TMP/shots/one.png"*"git.example.com/team/web-app"*) ok ;; *) fail "a dry run names the target: $OUT" ;; esac
+run EX-1 "$TMP/shots/notes.txt" >/dev/null && fail "a text file is refused" || ok
+run EX-1 "$TMP/shots/other.zip" >/dev/null && fail "a zip that is not trace.zip is refused" || ok
+mkdir -p "$LOOP_DIR/state/auth"
+echo '{"cookies":[{"name":"t","value":"cookie-value-123456"}],"origins":[]}' > "$LOOP_DIR/state/auth/app.json"
+printf '\0\0cookie-value-123456' > "$TMP/shots/leak.png"
+run EX-1 "$TMP/shots/leak.png" >/dev/null && fail "a file that holds a secret is refused" || ok
+[ -e "$CALLS" ] && fail "a refused file or a dry run reaches curl" || ok
 : > "$TOKEN_FILE"
 rm -f "$CALLS"
 run EX-1 "$TMP/shots/one.png" >/dev/null && fail "a missing token is refused" || ok

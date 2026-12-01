@@ -1,6 +1,11 @@
 #!/bin/bash
 set -u
 
+CONFIG="${LOOP_DIR:-$HOME/loop}/config.sh"
+[ -f "$CONFIG" ] && . "$CONFIG"
+SELF="$0"
+[ -L "$SELF" ] && SELF=$(readlink "$SELF")
+BROWSER_DIR="$(cd "$(dirname "$SELF")/../browser" && pwd)"
 SITES="${LOOP_DIR:-$HOME/loop}/test-sites"
 CLEAR_SECONDS="${LOOP_LOGIN_CLEAR_SECONDS:-30}"
 TEST_LABEL='^(.*-)?(dev|staging|stg|test|qa|sandbox|preview)(-.*)?$'
@@ -37,11 +42,16 @@ loop-login keeps test accounts in the macOS Keychain and puts one value on the c
 
   loop-login list                             each site: name, host, access, and whether an account is stored
   loop-login add <site>                       ask the owner for the account in two macOS windows and store it
+  loop-login session <site>                   log in with a headless browser, or reuse the saved session
   loop-login copy <site> username|password    copy one value; the clipboard clears itself after 30 seconds
 
 Sites are the lines of $LOOP_DIR/test-sites: <site> <host[:port]> <access> [<account of> [<test target>]].
 <site> may also be the host. <account of> names the site whose account this one shares, or - for its own.
 <test target> is free text: the one record a test may change.
+"session" reads the account inside its own process and saves cookies, localStorage and sessionStorage in
+$LOOP_DIR/state/auth (0700, files 0600). It needs LOOP_PLAYWRIGHT (a checkout with Playwright installed) and
+LOOP_LOGIN_<site>="<login path> <home path> [<file to copy the storage state to>]" in config.sh, with every
+character of the site that is not a letter or digit written as "_".
 access: full (write freely), test-data (write only what the test made), owner-login (production: the owner logs in,
 nothing is stored or copied). A host without a test label (dev, staging, stg, test, qa, sandbox, preview) is refused.
 USAGE
@@ -77,6 +87,7 @@ resolve_site() {
   [ -n "$line" ] || die "no site '$1' in $SITES"
   read -r SITE HOST ACCESS shared <<< "$line"
   require_stored_login
+  ASKED_SITE="$SITE" ASKED_HOST="$HOST"
   [ "${shared:--}" = - ] && return
   line=$(site_line "$shared")
   [ -n "$line" ] || die "$SITE uses the account of '$shared', which is not in $SITES"
@@ -122,6 +133,17 @@ add_account() {
   echo "เก็บบัญชีของ $SITE แล้ว ให้ AI agent ใช้ได้เลย"
 }
 
+open_session() {
+  local var paths
+  var="LOOP_LOGIN_$(printf '%s' "$ASKED_SITE" | tr -c 'A-Za-z0-9' '_')"
+  paths="${!var:-}"
+  [ -n "$paths" ] || die "no $var in $CONFIG"
+  [ -n "${LOOP_PLAYWRIGHT:-}" ] || die "no LOOP_PLAYWRIGHT in $CONFIG"
+  has_account "$HOST" || die "no account stored for $ASKED_SITE; run: loop-login add $ASKED_SITE"
+  LOGIN_SITE="$ASKED_SITE" LOGIN_HOST="$ASKED_HOST" LOGIN_ACCOUNT_HOST="$HOST" LOGIN_PATHS="$paths" \
+    LOGIN_AUTH_DIR="${LOOP_DIR:-$HOME/loop}/state/auth" LOGIN_PLAYWRIGHT="$LOOP_PLAYWRIGHT" node "$BROWSER_DIR/session.mjs"
+}
+
 copy_field() {
   local value count
   value=$(security find-generic-password -s "loop-login:$HOST" -a "$FIELD" -w 2>/dev/null) \
@@ -137,12 +159,13 @@ copy_field() {
 COMMAND="$1" FIELD="${3:-}"
 
 case "$COMMAND $FIELD" in
-  "add "|"copy username"|"copy password") ;;
+  "add "|"session "|"copy username"|"copy password") ;;
   *) usage ;;
 esac
 command -v osascript >/dev/null 2>&1 || die "there is no macOS Keychain on this machine: the owner logs in to $2 by hand"
 resolve_site "$2"
 case "$COMMAND" in
   add) add_account ;;
+  session) open_session ;;
   copy) copy_field ;;
 esac

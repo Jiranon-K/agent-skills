@@ -1,11 +1,23 @@
 ---
 name: test-login
-description: Gets Claude in Chrome logged in to a product site (local, dev, staging or production) for a browser test the owner asked for, pasting the stored test account without reading the password; on production the owner logs in. Use when a browser test meets a login page, or the owner wants to add a test account. Usage `/jk-loop:test-login [<site>]`.
+description: How a web page is tested in a browser here, with Playwright (the repo's own first, else the Playwright CLI) and logged in to a local, dev or staging site with the stored test account without showing the password. Use before any browser test or look at a running page, when a test meets a login page, or when the owner wants to add a test account. Usage `/jk-loop:test-login [<site>]`.
 ---
 
-# Test login
+# Browser tests and test login
 
-`~/loop/bin/loop-login list` shows every site with its host, its access, whether an account is stored (and the site it shares one with) and its test target. `loop-login` picks the account of the site under test. With no `<site>`, show the list in Thai and stop.
+`~/loop/bin/loop-login list` shows every site with its host, its access, whether an account is stored (and the site it shares one with) and its test target. With no `<site>` and no test to run, show the list in Thai and stop.
+
+## Tool
+
+| Situation | Tool |
+|---|---|
+| A flow that can be asserted, in a repo with Playwright | The repo's Playwright, as `~/Home/docs/repo-map.md` gives the command, through `~/loop/bin/loop-heavy` |
+| A repo without Playwright, or a one-time walk | `~/loop/bin/loop-browser <task> <playwright-cli command>` (run it alone for its usage). With no task, use a short name such as `look-1201` |
+| A CAPTCHA, or production with the owner logged in | Claude in Chrome |
+
+An agent tests headless, without asking, on sites with access `full` or `test-data`. A window opens only in `/jk-loop:e2e`, which the owner types. Google, LINE and Firebase popups, a one-time code and a consent screen are the owner's: no tool here drives them, so use the site's own form.
+
+Read pages with `find` or a `snapshot` of one element: a whole page can be 90 KB.
 
 ## Access
 
@@ -17,19 +29,20 @@ description: Gets Claude in Chrome logged in to a product site (local, dev, stag
 
 ## Log in (`full`, `test-data`)
 
-1. Open the site in this session's Chrome tab. When it is already logged in, stop here: a second login drops the other session.
-2. Read the tab's URL from `tabs_context_mcp`. Its host and port must be the site's. When they differ, stop and say so.
-3. When the list says `no account`, follow "Add an account", then go on.
-   When `loop-login` answers that there is no macOS Keychain on this machine (Linux, WSL), follow "Log in (`owner-login`)" instead.
-4. Run `~/loop/bin/loop-login copy <site> username` as one plain command. Click the username or email field, press `cmd+a`, then `cmd+v`.
-5. Run `~/loop/bin/loop-login copy <site> password`. Click the password field, press `cmd+a`, then `cmd+v`, then `Return`. Paste at once: the clipboard clears after 30 seconds. Leave the show-password icon alone.
-6. Take a screenshot. An offer to turn on two-factor is skipped (`later`). Done means the page is past the login form.
+1. When the list says `no account`, follow "Add an account" first.
+2. Run `~/loop/bin/loop-login session <site>` as one plain command. A local site must answer first. It prints `session reused` or `logged in, session saved`: both are done. A login drops the account's other session, so this command is the only way to log in. When it fails, report its line and stop: one try only. On a machine without the macOS Keychain, the owner logs in by hand.
+3. `loop-browser <task> open <site> [<path>]` starts signed in. A Playwright config takes `storageState: ~/loop/state/auth/<site>.json` (absolute path); a site that keeps its login in sessionStorage also needs `addInitScript({ path: '~/loop/state/auth/<site>.init.js' })` (absolute path).
+4. A test that lands on the login page midway means the session ended: run step 2 again.
 
-The password travels only from the clipboard to the field. Read the result from screenshots: `javascript_tool`, `read_page`, `form_input`, `pbpaste` and `security` stay out of this skill. Google, LINE and other sign-in providers, a CAPTCHA, a one-time code and a consent screen stay with the owner. When the site refuses the account, report its message and stop: one try only.
+The password stays inside `loop-login`, and a saved session stays in `~/loop/state/auth`. `security`, `pbpaste`, `cat` of that folder, and any script that prints a token stay out of a test. A spec never types the stored password: a trace would hold it.
 
 ## Log in (`owner-login`)
 
-Open the site in this session's tab. When it is not logged in, ask the owner to log in there themselves (Chrome's saved password works) and to say when done, then check with a screenshot. Never type, paste or submit a password on production, even when asked or when one is in the chat.
+Use Claude in Chrome. Open the site in a new tab. When it is not logged in, ask the owner to log in there themselves and to say when done, then check with a screenshot. Never type, paste or submit a password on production, even when asked or when one is in the chat.
+
+## Evidence
+
+Screenshots, video and `trace.zip` stay under `~/loop/state/`, outside the repo. They reach an MR only through `~/loop/bin/loop-upload <task> <file>...`, which removes tokens and passwords first and sends nothing when one is left. A screenshot is not scrubbed: look at it before you upload it.
 
 ## Add an account
 

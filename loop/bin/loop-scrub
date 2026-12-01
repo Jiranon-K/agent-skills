@@ -1,0 +1,24 @@
+#!/bin/bash
+set -u
+
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+SELF="$0"
+[ -L "$SELF" ] && SELF=$(readlink "$SELF")
+
+if [ $# -eq 0 ]; then
+  cat >&2 <<'USAGE'
+loop-scrub takes passwords and session tokens out of browser test files: traces, reports, logs.
+
+  loop-scrub <file or folder>...
+
+It replaces, in place and inside zip files, the stored passwords, the values of the saved sessions, every JWT,
+and Authorization and Cookie headers. Then it searches again. It prints file names and counts, never a value,
+and exits 1 when a known secret is still there. loop-upload runs it on every file it sends.
+USAGE
+  exit 2
+fi
+
+for TARGET in "$@"; do
+  [ -e "$TARGET" ] || { echo "loop-scrub: $TARGET does not exist" >&2; exit 1; }
+done
+exec python3 -I -B "$(cd "$(dirname "$SELF")/../browser" && pwd)/scrub.py" "$LOOP_DIR/state/auth" "$LOOP_DIR/test-sites" "$@"

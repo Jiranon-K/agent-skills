@@ -20,7 +20,7 @@ ln -s "$REPO/loop/bin/loop-state" "$LOOP_DIR/bin/loop-state"
 export HOME="$TMP/home"
 REAL="$REPO/loop/bin/loop-verdict"
 as() { "$REPO/loop/test/witness.sh" "$REAL" "$@"; }
-verified() { case "${2:-}" in PASS|PASS+NOTES|FAIL) as loop-verifier "$@" ;; *) "$REAL" "$@" ;; esac; }
+verified() { case "${2:-}" in PASS|PASS+NOTES|FAIL) OWNER_WORK=$([ "$2" = PASS+NOTES ] && echo "- Walk it on dev.") RESULT=$([ "$2" = FAIL ] && echo FAIL) write_notes; as loop-verifier "$@" ;; *) "$REAL" "$@" ;; esac; }
 VERDICT=verified
 STATE="$LOOP_DIR/bin/loop-state"
 ORIGIN="$TMP/origin.git"
@@ -50,7 +50,14 @@ git -C "$WORKTREE" add b.txt
 git -C "$WORKTREE" commit -q -m "wip one"
 
 echo "web-app $MAIN staging repo:web-app" > "$LOOP_DIR/repos"
-echo "checked" > "$TMP/notes"
+write_notes() {
+  local head
+  head=$(git -C "$WORKTREE" rev-parse HEAD 2>/dev/null) || head=$(git -C "$MAIN" rev-parse feat/ex-1)
+  printf '%s\n' "Judged commit: $head" '' \
+    '| Criterion | How I checked it (exit code) | On base | On HEAD | Result |' '|---|---|---|---|---|' "${ROW-| it adds | test.sh (0) | red: exit 1 | green: exit 0 | ${RESULT:-PASS} |}" '' > "$TMP/notes"
+  [ -z "${OWNER_WORK:-}" ] || printf '## Owner must do\n\n%s\n' "$OWNER_WORK" >> "$TMP/notes"
+}
+write_notes
 "$STATE" set EX-1 working repo=web-app branch=feat/ex-1
 
 calls() { [ -f "$CALLS" ] && cat "$CALLS"; }
@@ -128,6 +135,7 @@ judge_again() {
 }
 check() { "$REAL" EX-1 check; }
 judge_again six
+write_notes
 "$STATE" set EX-1 mr-open session=worker
 "$REAL" EX-1 PASS "$TMP/notes" >/dev/null 2>&1
 eq "a verdict no verifier recorded is unproven" "$(check)" "unproven PASS"
@@ -135,7 +143,7 @@ as general-purpose EX-1 PASS "$TMP/notes" >/dev/null 2>&1
 eq "a verdict of another agent is unproven" "$(check)" "unproven PASS"
 as worker EX-1 PASS "$TMP/notes" >/dev/null 2>&1
 eq "a verdict of the Worker's own session is unproven" "$(check)" "unproven PASS"
-as loop-verifier EX-1 FAIL "$TMP/notes" >/dev/null 2>&1
+RESULT=FAIL write_notes; as loop-verifier EX-1 FAIL "$TMP/notes" >/dev/null 2>&1
 eq "the verifier's FAIL is current" "$(check)" "current FAIL"
 "$STATE" set EX-1 mr-open verdict=PASS
 PATCH=$("$STATE" get EX-1 verdict_patch)
@@ -145,12 +153,12 @@ printf '%s\n' '[1]' '{"type": "user", "message": "text"}' 'not json' >> "$(ls "$
 eq "an odd transcript line breaks nothing" "$(check)" "unproven PASS"
 WITNESS_COMMAND="LOOP_DIR=/x ~/loop/bin/loop-verdict 'EX-1' PASS notes" "$REPO/loop/test/witness.sh" echo loop-verifier "PASS $PATCH" >/dev/null
 eq "a quoted key and a leading assignment still record" "$(check)" "current PASS"
-as loop-verifier EX-1 FAIL "$TMP/notes" >/dev/null 2>&1
+RESULT=FAIL write_notes; as loop-verifier EX-1 FAIL "$TMP/notes" >/dev/null 2>&1
 "$STATE" set EX-1 mr-open verdict=PASS
 eq "a FAIL changed in loop-state is unproven" "$(check)" "unproven PASS"
-as loop-verifier EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+write_notes; as loop-verifier EX-1 PASS "$TMP/notes" >/dev/null 2>&1
 eq "a later verifier's PASS is current" "$(check)" "current PASS"
-as loop-verifier EX-1 FAIL "$TMP/notes" >/dev/null 2>&1
+RESULT=FAIL write_notes; as loop-verifier EX-1 FAIL "$TMP/notes" >/dev/null 2>&1
 "$STATE" set EX-1 mr-open verdict=PASS
 eq "only the latest verifier counts" "$(check)" "unproven PASS"
 "$REAL" EX-1 post "$TMP/notes" >/dev/null 2>&1 && fail "an unproven verdict is not posted" || ok
@@ -161,6 +169,59 @@ eq "the owner's word from another session overrides a verifier" "$(check)" "curr
 "$REAL" owner EX-1 FAIL "$TMP/notes" >/dev/null 2>&1 && fail "the owner records only PASS" || ok
 judge_again seven
 eq "the owner's word covers one patch" "$(check)" "stale PASS"
+
+refuses() {
+  "$REAL" EX-1 "$2" "$TMP/notes" >/dev/null 2>"$TMP/err" && fail "$1" || has "$1" "$(cat "$TMP/err")" "$3"
+}
+OWNER_WORK="- Merge the MR." write_notes
+refuses "a merge alone is not work for the owner" PASS+NOTES "use PASS"
+OWNER_WORK="- Review and merge the MR." write_notes
+refuses "a review and merge alone is not work for the owner" PASS+NOTES "use PASS"
+write_notes
+refuses "PASS+NOTES names the owner's work" PASS+NOTES "use PASS"
+OWNER_WORK="- Walk it on dev." write_notes
+refuses "PASS leaves the owner nothing" PASS "use PASS+NOTES"
+OWNER_WORK=$'- Merge the MR.\n- Set the key.' write_notes
+"$REAL" EX-1 PASS+NOTES "$TMP/notes" >/dev/null 2>&1 && ok || fail "a merge beside real work is PASS+NOTES"
+OWNER_WORK="- Merge the MR after the gateway is deployed." write_notes
+"$REAL" EX-1 PASS+NOTES "$TMP/notes" >/dev/null 2>&1 && ok || fail "a merge with a condition is work for the owner"
+OWNER_WORK="- Merge the MR." write_notes
+"$REAL" EX-1 PASS "$TMP/notes" >/dev/null 2>&1 && ok || fail "a merge alone goes with PASS"
+ROW="| it adds | test.sh | red | green | PASS |" write_notes
+refuses "a PASS row carries an exit code" PASS "exit code"
+ROW="| it adds | test.sh (0) | | green: exit 0 | PASS |" write_notes
+refuses "a PASS row says what the base did" PASS "On base"
+ROW="| it adds | test.sh (0) | n/a: new endpoint | green: exit 0 | PASS |" write_notes
+"$REAL" EX-1 PASS "$TMP/notes" >/dev/null 2>&1 && ok || fail "a base with nothing to run says why"
+ROW="" write_notes
+refuses "a verdict needs a row" PASS "no row"
+for row in "| x | t (0) | n/a: new | green | FAIL |" "| x | t (0) | n/a: new | green | pass |" "| x | t (0) | n/a: new | green | **PASS** |"; do
+  ROW="$row" write_notes
+  refuses "PASS refuses the row $row" PASS "result"
+done
+ROW="| x | t (0) | n/a: new | green | OWNER |" write_notes
+refuses "an owner row needs PASS+NOTES" PASS "result"
+ROW="| x | t (1) | n/a: new | green | PASS |" write_notes
+refuses "a PASS row ends in exit code 0" PASS "exit code"
+ROW="| x | t (1) | n/a: new | red: exit 1 | FAIL |" write_notes
+"$REAL" EX-1 FAIL "$TMP/notes" >/dev/null 2>&1 && ok || fail "FAIL takes a FAIL row"
+write_notes
+refuses "FAIL names a failed row" FAIL "needs a row"
+for work in "- Review the MR and merge it." "- Merge" "- Approve and merge the MR." "- [ ] Merge the MR" "- Merge the MR into staging." "- None." "1. Merge the MR."; do
+  OWNER_WORK="$work" write_notes
+  refuses "'$work' is no work for the owner" PASS+NOTES "use PASS"
+done
+OWNER_WORK="1. Set the key." write_notes
+refuses "a numbered list is the owner's work too" PASS "use PASS+NOTES"
+write_notes
+"$REAL" EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+write_notes; as loop-verifier EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+"$REAL" EX-1 post "$TMP/notes" >/dev/null 2>&1 && ok || fail "the judged notes are posted"
+echo "all good" >> "$TMP/notes"
+refused_post=$("$REAL" EX-1 post "$TMP/notes" 2>&1) && fail "rewritten notes are not posted" || has "rewritten notes are refused" "$refused_post" "not the notes"
+write_notes
+sed -i.bak "s/^Judged commit: .*/Judged commit: 0000000000000000000000000000000000000000/" "$TMP/notes"
+refuses "notes for another commit" PASS "Judged commit"
 
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

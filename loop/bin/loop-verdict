@@ -5,7 +5,7 @@ LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
 STATE="$LOOP_DIR/bin/loop-state"
 SELF="$0"
 [ -L "$SELF" ] && SELF=$(readlink "$SELF")
-PROOF="$(cd "$(dirname "$SELF")/../verdict" && pwd)/proof.py"
+CHECKS="$(cd "$(dirname "$SELF")/../verdict" && pwd)"
 [ -f "$LOOP_DIR/config.sh" ] && . "$LOOP_DIR/config.sh"
 
 usage() {
@@ -18,6 +18,8 @@ loop-verdict owns the verifier's verdict on a Loop task's patch.
   loop-verdict owner <task> PASS <notes file>               the owner verified by hand, in a session that is not the Worker's
 
 A verdict covers one patch: the diff of a branch against its fork point from origin/<base>.
+The notes name the judged commit and hold one row per criterion, with an exit code and what the base
+did. PASS+NOTES needs work for the owner other than the merge, and PASS leaves none.
 It is recorded on the committed HEAD of the task's worktree, pushed or not, so a fix needs no push
 to be judged. Without a worktree it is recorded on origin/<branch>. check always reads origin/<branch>:
 a push of the judged commits keeps the verdict, as does a rebase that keeps the patch; any change to
@@ -90,6 +92,12 @@ note_text() {
   cat "$4"
 }
 
+check_notes() {
+  local why
+  [ "$BY_OWNER" = no ] || return 0
+  why=$(python3 -I -B "$CHECKS/notes.py" "$1" "$(git -C "$JUDGED_DIR" rev-parse "$JUDGED_REF")" "$2") || die "$2: ${why:-could not be checked}"
+}
+
 record() {
   local verdict="$1" notes="$2" patch head status
   [ -s "$notes" ] || die "$notes is missing or empty: a verdict needs the checks it rests on"
@@ -97,11 +105,12 @@ record() {
   pick_judged
   patch=$(patch_of "$JUDGED_DIR" "$JUDGED_REF")
   [ -n "$patch" ] || die "$TASK has no diff against $BASE"
+  check_notes "$verdict" "$notes"
   head=$(git -C "$JUDGED_DIR" rev-parse --short "$JUDGED_REF")
   status=$("$STATE" get "$TASK" status)
   post_note "$(note_text "$verdict" "$head" "$patch" "$notes")" \
     || echo "loop-verdict: $TASK has no MR yet: run 'loop-verdict $TASK post $notes' once it is open" >&2
-  "$STATE" set "$TASK" "$status" "verdict=$verdict" "verdict_patch=$patch" || die "could not write the verdict to loop-state"
+  "$STATE" set "$TASK" "$status" "verdict=$verdict" "verdict_patch=$patch" "verdict_notes=$(git hash-object "$notes")" || die "could not write the verdict to loop-state"
   echo "$verdict $patch"
 }
 
@@ -114,13 +123,14 @@ post() {
   patch=$(patch_of "$MAIN" "refs/remotes/origin/$BRANCH")
   [ "$patch" = "$("$STATE" get "$TASK" verdict_patch)" ] || die "the pushed patch of $TASK is not the one the verdict covers"
   is_proven "$verdict" "$patch" || die "no loop-verifier transcript shows $verdict on the patch of $TASK"
+  [ "$(git hash-object "$notes")" = "$("$STATE" get "$TASK" verdict_notes)" ] || die "$notes is not the notes the verdict was recorded with"
   head=$(git -C "$MAIN" rev-parse --short "refs/remotes/origin/$BRANCH")
   post_note "$(note_text "$verdict" "$head" "$patch" "$notes")" || die "$TASK has no MR in loop-state"
   echo "posted $verdict $patch"
 }
 
 is_proven() {
-  [ "$1" = FAIL ] || python3 -I -B "$PROOF" "$TASK" "$1" "$2" "$("$STATE" get "$TASK" session)"
+  [ "$1" = FAIL ] || python3 -I -B "$CHECKS/proof.py" "$TASK" "$1" "$2" "$("$STATE" get "$TASK" session)"
 }
 
 check() {
@@ -134,8 +144,10 @@ check() {
   echo "current $verdict"
 }
 
+BY_OWNER=no
 if [ "${1:-}" = owner ]; then
   shift
+  BY_OWNER=yes
   [ $# -eq 3 ] && [ "$2" = PASS ] || usage
 fi
 [ $# -ge 2 ] && [ $# -le 3 ] || usage

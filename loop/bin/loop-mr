@@ -6,6 +6,7 @@ STATE="$LOOP_DIR/bin/loop-state"
 CONFIG="$LOOP_DIR/config.sh"
 [ -f "$CONFIG" ] && . "$CONFIG"
 LABELS="${LOOP_MR_LABELS:-needs:human-verify}"
+WARN_LINES="${LOOP_MR_WARN_LINES:-400}"
 
 usage() {
   cat >&2 <<'USAGE'
@@ -23,6 +24,8 @@ line 1 is "# <MR title>", the rest is the description in this shape:
   ## Tradeoffs      optional: a table of where the options differed, what was chosen and why
   ## Blast Radius   **Door:** one-way or two-way, and who or what it touches
   ## Verification   **Before:** and **After:** with real output or screenshots
+
+An MR of more than LOOP_MR_WARN_LINES changed lines (400) is named on stderr and still opens.
 
 "e2e" adds the label needs:e2e. A body that misses a part is refused and nothing is sent.
 "e2e-done" only removes needs:e2e from the task's open MR. It reads the branch from
@@ -54,6 +57,12 @@ check_body() {
     || die "Verification needs a '**Before:**' line"
   sed -n "${verification},\$p" "$BODY" | grep -q '\*\*After:\*\*' \
     || die "Verification needs an '**After:**' line"
+}
+
+warn_size() {
+  local lines
+  lines=$(git diff --numstat "refs/remotes/origin/$BASE...HEAD" 2>/dev/null | awk '{ sum += $1 + $2 } END { print sum + 0 }')
+  [ "$lines" -le "$WARN_LINES" ] || echo "loop-mr: $lines lines changed, more than $WARN_LINES: say under Scope why it is not two slices" >&2
 }
 
 mr_field() {
@@ -139,6 +148,7 @@ case "$BRANCH" in
   ""|"$BASE"|main|master|staging|develop|production) die "refusing to open an MR from '${BRANCH:-detached HEAD}'" ;;
 esac
 
+warn_size
 if IID=$(mr_field iid); then
   glab mr update "$IID" ${HOST[@]+"${HOST[@]}"} --ready --title "$TITLE" --description "$(cat "$BODY")" --label "$LABELS" >/dev/null \
     || die "could not update MR !$IID"

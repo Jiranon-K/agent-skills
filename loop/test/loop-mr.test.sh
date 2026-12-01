@@ -92,6 +92,20 @@ has "the MR is created ready with the title from line 1" "$CALLS" '"title": "fea
 has "the labels come from the config" "$CALLS" '"labels": "owner:you,needs:human-verify"'
 grep -q '# feat' "$CALLS" && fail "the title line stays out of the description" || ok
 
+lines() { seq 1 "$1" > "$TMP/web-app/big.txt"; git -C "$TMP/web-app" add big.txt; git -C "$TMP/web-app" commit -q -m big; }
+git -C "$TMP/web-app" update-ref refs/remotes/origin/staging staging
+lines 400
+run EX-1 > "$TMP/out"
+grep -q 'lines changed' "$TMP/out" && fail "400 changed lines are fine" || ok
+lines 401
+run EX-1 > "$TMP/out"
+has "a larger MR is named" "$TMP/out" "loop-mr: 401 lines changed, more than 400"
+has "a larger MR still opens" "$TMP/out" "https://git.example.com/team/web-app/-/merge_requests/7"
+echo 'LOOP_MR_WARN_LINES=1000' >> "$LOOP_DIR/config.sh"
+run EX-1 > "$TMP/out"
+grep -q 'lines changed' "$TMP/out" && fail "the limit comes from the config" || ok
+lines 1
+
 run EX-1 e2e >/dev/null
 has "a second run updates the same MR and keeps it ready" "$CALLS" "mr update 7 -R git.example.com/team/web-app --ready"
 has "e2e adds its label" "$CALLS" "--label owner:you,needs:human-verify,needs:e2e"

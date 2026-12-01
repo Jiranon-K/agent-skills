@@ -97,5 +97,49 @@ errs "a split design is not designed again" start EX-6 web-app,api high
 "$SPEC" part EX-6 web-app EX-8 >/dev/null
 eq "the second part is handed out from a split design" "$("$SPEC" status EX-8)" "approved"
 
+"$SPEC" start EX-40 web-app medium
+write_package EX-40
+mkdir -p "$LOOP_DIR/designs/EX-40/slices"
+echo "no contract" > "$LOOP_DIR/designs/EX-40/slices/1-types.md"
+errs "done refuses a slice that is no spec" done EX-40
+for slice in 1-types 2-page; do cp "$LOOP_DIR/designs/EX-40/spec.md" "$LOOP_DIR/designs/EX-40/slices/$slice.md"; done
+"$SPEC" done EX-40
+errs "a sliced design is not approved as one" approve EX-40
+errs "a slice needs a slice of the design" slice EX-40 3-none EX-41
+errs "a slice needs its own task" slice EX-40 1-types EX-40
+errs "a slice name is a file name" slice EX-40 ../spec EX-41
+"$SPEC" slice EX-40 1-types EX-41 >/dev/null
+eq "a handed-out slice is a ready spec" "$("$SPEC" status EX-41)" "approved"
+eq "the slice carries its own task key" "$(grep -c '^task: EX-41$' "$LOOP_DIR/specs/EX-41.md")" "1"
+eq "the design is split" "$("$SPEC" status EX-40)" "split"
+"$SPEC" slice EX-40 2-page EX-42 >/dev/null
+eq "the second slice is handed out from a split design" "$("$SPEC" status EX-42)" "approved"
+errs "a slice is handed out once" slice EX-40 1-types EX-44
+"$SPEC" start EX-45 web-app low
+write_package EX-45
+mkdir -p "$LOOP_DIR/designs/EX-45/slices"
+cp "$LOOP_DIR/designs/EX-45/spec.md" "$LOOP_DIR/designs/EX-45/slices/1-a.md"
+"$SPEC" done EX-45
+errs "a slice never overwrites a ready spec" slice EX-45 1-a EX-41
+sleep 1
+echo "one MR is enough" | "$SPEC" feedback EX-45
+"$SPEC" start EX-45 web-app low
+sleep 1
+write_package EX-45
+"$SPEC" done EX-45
+"$SPEC" approve EX-45 >/dev/null 2>&1 && ok || fail "a redesign without slices is approved as one"
+sed -i.bak '/^task:/d' "$LOOP_DIR/designs/EX-45/slices.old/1-a.md"
+"$SPEC" start EX-46 web-app low
+write_package EX-46
+mkdir -p "$LOOP_DIR/designs/EX-46/slices"
+cp "$LOOP_DIR/designs/EX-45/slices.old/1-a.md" "$LOOP_DIR/designs/EX-46/slices/1-a.md"
+errs "a slice names its task" done EX-46
+"$SPEC" start EX-43 web-app,api low
+write_package EX-43
+mkdir -p "$LOOP_DIR/designs/EX-43/parts" "$LOOP_DIR/designs/EX-43/slices"
+for repo in web-app api; do cp "$LOOP_DIR/designs/EX-43/spec.md" "$LOOP_DIR/designs/EX-43/parts/$repo.md"; done
+cp "$LOOP_DIR/designs/EX-43/spec.md" "$LOOP_DIR/designs/EX-43/slices/1.md"
+errs "a design has parts or slices, not both" done EX-43
+
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

@@ -21,6 +21,8 @@ loop-spec owns the design packages in $LOOP_DIR/designs and the approval of spec
   loop-spec approve <task>                  owner only: copy spec.md to specs/<task>.md as ready
   loop-spec part <task> <repo> <new task>   owner only: hand one repo's part of a design that covers
                                             several repos to its own task, as that task's ready spec
+  loop-spec slice <task> <slice> <new task> owner only: hand slices/<slice>.md of a design to its own task,
+                                            as that task's ready spec
   loop-spec log <task> <phase> <decision> <why> <evidence> <result>
                                             append one row to decisions.tsv
 USAGE
@@ -33,6 +35,7 @@ need_task() { case "${1:-}" in ""|*/*|.*) die "bad task key '${1:-}'" ;; esac; }
 dir_of() { echo "$DESIGNS/$1"; }
 repos_of() { sed -n 's/^repo=//p' "$DESIGNS/$1/meta" 2>/dev/null | tr ',' ' '; }
 covers_several_repos() { [ "$(repos_of "$1" | wc -w)" -gt 1 ]; }
+is_sliced() { ls "$DESIGNS/$1/slices"/*.md >/dev/null 2>&1; }
 is_proposed_spec() {
   [ -s "$1" ] || die "$1 is missing or empty"
   grep -qx 'status: proposed' "$1" || die "$1 needs the line 'status: proposed'"
@@ -101,6 +104,12 @@ cmd_list() {
   done
 }
 
+set_old_slices_aside() {
+  is_sliced "$1" || return 0
+  rm -rf "$DESIGNS/$1/slices.old"
+  mv "$DESIGNS/$1/slices" "$DESIGNS/$1/slices.old"
+}
+
 cmd_start() {
   [ $# -eq 3 ] || usage
   need_task "$1"
@@ -110,6 +119,7 @@ cmd_start() {
   marker=$(marker_of "$1")
   mkdir -p "$(dir_of "$1")"
   [ -d "$marker" ] && rmdir "$marker"
+  set_old_slices_aside "$1"
   mkdir "$marker" || die "could not claim $1"
   printf 'repo=%s\nrisk=%s\n' "$2" "$3" > "$(dir_of "$1")/meta"
 }
@@ -117,12 +127,16 @@ cmd_start() {
 cmd_done() {
   [ $# -eq 1 ] || usage
   need_task "$1"
-  local dir repo
+  local dir repo slice
   dir=$(dir_of "$1")
   [ -s "$dir/design.md" ] || die "$dir/design.md is missing or empty"
   is_proposed_spec "$dir/spec.md"
   if covers_several_repos "$1"; then
     for repo in $(repos_of "$1"); do is_proposed_spec "$dir/parts/$repo.md"; done
+  fi
+  if is_sliced "$1"; then
+    covers_several_repos "$1" && die "$1 covers several repos: use parts, not slices"
+    for slice in "$dir/slices"/*.md; do is_proposed_spec "$slice"; grep -q '^task: ' "$slice" || die "$slice needs a 'task:' line"; done
   fi
   rm -f "$dir/split"
   touch "$dir/spec.md"
@@ -158,7 +172,25 @@ cmd_approve() {
   status=$(status_of "$1")
   [ "$status" = proposed ] || die "$1 is $status; only a proposed design can be approved"
   covers_several_repos "$1" && die "$1 covers several repos ($(repos_of "$1")); hand each part to its own task with: loop-spec part $1 <repo> <new task>"
+  is_sliced "$1" && die "$1 has slices; hand each one to its own task with: loop-spec slice $1 <slice> <new task>"
   write_ready "$(dir_of "$1")/spec.md" "$1"
+}
+
+cmd_slice() {
+  [ $# -eq 3 ] || usage
+  need_task "$1"
+  need_task "$2"
+  need_task "$3"
+  local slice
+  is_one_of "$(status_of "$1")" "proposed split" || die "$1 is $(status_of "$1"); a slice is handed out only from a proposed or split design"
+  [ "$1" != "$3" ] || die "the slice needs its own task key, not $1"
+  covers_several_repos "$1" && die "$1 covers several repos: use part"
+  grep -q "^$2 " "$(dir_of "$1")/split" 2>/dev/null && die "slice $2 of $1 is already handed out"
+  [ ! -e "$SPECS/$3.md" ] || die "$3 already has a ready spec"
+  slice="$(dir_of "$1")/slices/$2.md"
+  is_proposed_spec "$slice"
+  write_ready "$slice" "$3"
+  printf '%s %s\n' "$2" "$3" >> "$(dir_of "$1")/split"
 }
 
 cmd_part() {
@@ -194,6 +226,6 @@ cmd_log() {
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
 case "$cmd" in
-  status|list|path|start|done|block|feedback|approve|part|log) "cmd_$cmd" "$@" ;;
+  status|list|path|start|done|block|feedback|approve|part|slice|log) "cmd_$cmd" "$@" ;;
   *) usage ;;
 esac

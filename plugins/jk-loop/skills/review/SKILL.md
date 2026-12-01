@@ -18,6 +18,7 @@ Argument: `<base-ref>` (e.g. `origin/staging`), plus the task's acceptance crite
    - **Tests**: does each criterion have a test that would fail without the change? test names follow repo style?
    - **Repo rules**: every rule the diff touches (e.g. web-app OnPush, `*transloco`, no `any`; project-b import rules, `domain/` purity).
    - **Simplify**: duplication of existing helpers, dead code, needless abstraction, comments that restate code.
+   - **Code rules** (the repo's own win, and only on files this diff touches): the code of one feature sits together; an abstraction has at least three real uses; a value at the edge of the system is typed from a schema the repo has, with no `any` and no cast that hides a possible `undefined`.
    - **Scope**: files or changes unrelated to the task.
    - **Security/privacy**: secrets, `.env*`, PII in logs or analytics, auth checks, production config, migrations that would run against real data.
 4. Do not run test suites or builds (the Worker already did; the human verifies). Never read `.env*` or `.npmrc`.

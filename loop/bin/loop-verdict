@@ -17,7 +17,7 @@ A verdict covers one patch: the diff of a branch against its fork point from ori
 It is recorded on the committed HEAD of the task's worktree, pushed or not, so a fix needs no push
 to be judged. Without a worktree it is recorded on origin/<branch>. check always reads origin/<branch>:
 a push of the judged commits keeps the verdict, as does a rebase that keeps the patch; any change to
-the patch makes it stale.
+the patch, whitespace included, makes it stale.
 Only an agent that did not write the code records one.
 USAGE
   exit 2
@@ -44,7 +44,7 @@ fetch_branch() {
 patch_of() {
   local dir="$1" ref="$2" fork
   fork=$(git -C "$dir" merge-base "refs/remotes/origin/$BASE" "$ref") || die "$ref shares no history with $BASE"
-  git -C "$dir" diff "$fork" "$ref" | git patch-id --stable | cut -d' ' -f1
+  git -C "$dir" diff "$fork" "$ref" | git patch-id --verbatim | cut -d' ' -f1
 }
 
 fetch_pushed() {

@@ -85,6 +85,27 @@ eq "an unpushed follow-up leaves the pushed patch stale" "$("$VERDICT" EX-1 chec
 push
 eq "pushing the follow-up makes it current" "$("$VERDICT" EX-1 check)" "current PASS"
 
+printf 'def pay(ok):\n    if ok:\n        log()\n        charge()\n' > "$WORKTREE/pay.py"
+git -C "$WORKTREE" add pay.py
+git -C "$WORKTREE" commit -q -m "pay"
+"$VERDICT" EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+push
+eq "the judged commit is current" "$("$VERDICT" EX-1 check)" "current PASS"
+printf 'def pay(ok):\n    if ok:\n        log()\n    charge()\n' > "$WORKTREE/pay.py"
+git -C "$WORKTREE" commit -q -am "dedent"
+push
+eq "a change of indentation alone makes the verdict stale" "$("$VERDICT" EX-1 check)" "stale PASS"
+"$VERDICT" EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+git -C "$WORKTREE" switch -q -c base-moved staging
+echo base >> "$WORKTREE/a.txt"
+git -C "$WORKTREE" commit -q -am "base moved"
+git -C "$WORKTREE" push -q origin base-moved:staging
+git -C "$WORKTREE" switch -q feat/ex-1
+git -C "$WORKTREE" rebase -q base-moved
+git -C "$WORKTREE" push -q --force origin feat/ex-1
+eq "a rebase that keeps the patch keeps the verdict" "$("$VERDICT" EX-1 check)" "current PASS"
+git -C "$MAIN" pull -q --ff-only origin staging
+
 git -C "$MAIN" worktree remove --force "$WORKTREE"
 echo five >> "$MAIN/a.txt"
 git -C "$MAIN" commit -q -am "base moves"

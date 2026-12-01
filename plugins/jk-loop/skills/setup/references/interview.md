@@ -44,7 +44,8 @@ Say what each one does before the yes. `wt-setup` brings local-only files into a
 |---|---|---|
 | `tracker` | Ask which MCP server is the tracker (`claude mcp list`) and write its name as `WORKSPACE_MCP` in `config.sh`. When it is missing: `claude mcp add --scope user --transport http <name> <url>`, then `/mcp` to log in | Prove it with one read call. User scope, so Worker sessions in other folders have it. The runner's triage reads `mcp__<name>__*`, so the name must equal `WORKSPACE_MCP` |
 | `glab-<host>` | `glab auth login --hostname <host>` | Once per host. When the account is shared, say that the owner label is what tells the MRs apart |
-| Claude in Chrome | The extension in Chrome, signed in to the same Claude account | Only `/jk-loop:e2e`, `/jk-loop:sprint-test` and `/jk-loop:test-login` need it. Offer once |
+| Playwright | `LOOP_PLAYWRIGHT` in `config.sh`: a checkout with Playwright and its Chromium installed (`npx playwright install chromium` there, after a yes), and one `LOOP_LOGIN_<site>` line per test site | Browser tests need it. `LOOP_BROWSER` is optional: the browser of the `/jk-loop:e2e` window |
+| Claude in Chrome | The extension in Chrome, signed in to the same Claude account | Optional: only a CAPTCHA and production with the owner logged in. Offer once |
 | test accounts | `~/loop/bin/loop-login add <site>` on macOS | Linux and WSL have no Keychain: the owner logs in by hand during a browser test |
 
 ## config
@@ -76,7 +77,7 @@ When the tracker does not answer, the `workspace` targets wait for the restart a
 | `triage` | `web-app` in the merge-back rule and the `release:` line; `APP`, `PB` in the link example and the report counts | the release repo (drop the rule and the line when there is none) and the space keys |
 | `work` | `APP-39`, `PB-217`, `web-app`, `project-b` in the arguments, branch names and push command | a key and a repo of the owner's, with that repo's branch convention and push command |
 | `review` | `web-app OnPush …; project-b import rules …` | one or two rules of the owner's own repos |
-| `e2e` | `web-app` test data rule, `project-b-web` | the test data rule from `test-sites` |
+| `e2e` | `project-b-web: port 3000` | a repo of the owner's and its local port |
 
 When there is only one product, delete the half of the sentence that speaks of the second.
 

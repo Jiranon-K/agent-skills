@@ -117,7 +117,9 @@ Logs, state, and summaries stay in `~/loop` and are never committed.
 | `loop-watch` | Whether an MR is merge-ready |
 | `loop-stalled` | Which tasks stand still, read-only |
 | `loop-merge` | The gates and the merge behind `/jk-loop:merge-approved` |
-| `loop-upload` | Uploading e2e screenshots to the MR |
+| `loop-upload` | Uploading e2e screenshots, video and the trace to the MR, after `loop-scrub` |
+| `loop-scrub` | Taking passwords and session tokens out of traces and logs |
+| `loop-browser` | One Playwright CLI browser per task, signed in, on test hosts only |
 | `loop-login` | Test accounts in the macOS Keychain, pasted through the clipboard |
 | `loop-preview` | The dev server of a task's branch |
 | `loop-learn` | Rules proposed from your own corrections, each with evidence, a diff and a replay; nothing is written before you approve it |
@@ -145,8 +147,8 @@ Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
 | jk-loop plugin | `jk-loop:triage`, `jk-loop:design`, `jk-loop:work`, `jk-loop:review` | The Coordinator, the Designer, the Worker, and the Reviewer |
 | jk-loop plugin | `jk-loop:design-review`, `jk-loop:merge-approved`, `jk-loop:e2e` | Your gates: approve the design, merge the MR, run browser e2e by hand |
 | jk-loop plugin | `jk-loop:summary`, `jk-loop:board`, `jk-loop:explain` | Read-only views: what ran, every task by stage, one task explained from its record |
-| jk-loop plugin | `jk-loop:sprint-test` | Tests the sprint's cards in Chrome with a checklist and a result per card |
-| jk-loop plugin | `jk-loop:test-login` | Logs Claude in Chrome into a local, dev or staging site with a stored test account, without reading the password |
+| jk-loop plugin | `jk-loop:sprint-test` | Tests the sprint's cards with headless Playwright, with a checklist and a result per card |
+| jk-loop plugin | `jk-loop:test-login` | How a page is tested in a browser: Playwright, logged in to a local, dev or staging site with a stored test account, without showing the password |
 | jk-loop plugin | `jk-loop:reflect` | Proposes edits to the loop skills from the week's sessions |
 
 </details>

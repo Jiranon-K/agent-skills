@@ -37,7 +37,7 @@ Read first: `~/loop/workspace.md` (tracker facts), the repo's section in `~/Home
 
 ## Agents
 
-You orchestrate (Opus) and write no production code yourself, with one exception: a change where the brief would be longer than the diff. That holds only when all of these are true: the production diff is one file and at most 20 lines, the sketch already gives the signature, the risk is not high. Then write it yourself, test first, log `implemented inline` with `loop-spec log`, and stop and hand it to an agent when it grows past the limit. Review, adversaries and the verdict stay as they are. Every subagent is a named agent: pick `subagent_type` from this table, pass its `model` and `effort` on the `Agent` call even when the agent's own file says otherwise, and never start an `Agent` call without a `subagent_type`.
+You orchestrate (Sonnet) and write no production code yourself, with one exception: a change where the brief would be longer than the diff. That holds only when all of these are true: the production diff is one file and at most 20 lines, the sketch already gives the signature, the risk is not high. Then write it yourself, test first, log `implemented inline` with `loop-spec log`, and stop and hand it to an agent when it grows past the limit. Review, adversaries and the verdict stay as they are. Every subagent is a named agent: pick `subagent_type` from this table, pass its `model` and `effort` on the `Agent` call even when the agent's own file says otherwise, and never start an `Agent` call without a `subagent_type`.
 
 | Work | `subagent_type` | `model` | `effort` |
 |---|---|---|---|
@@ -49,7 +49,7 @@ You orchestrate (Opus) and write no production code yourself, with one exception
 | The e2e test per acceptance criterion of a UI change (step 5) | `e2e-tester` | `sonnet` | `medium` |
 | Verify runs (steps 5 and 7) | `test-results-analyzer` | `sonnet` | `medium` |
 | Push, MR and watch (step 8) | `git-helper` | `sonnet` | `medium` |
-| Finding files, summarizing a log | `Explore` | `haiku` | `medium` |
+| Finding files, summarizing a log | `Explore` | `sonnet` | `medium` |
 | Review (step 6) | `loop-reviewer`, plus `security-reviewer` for `risk:high` | `sonnet` | `high` |
 | Adversaries (step 6) | `Explore` | the `interrogate reviewers` line | as on that line |
 | Verdict (step 8) | `loop-verifier` | `sonnet` | `high` |

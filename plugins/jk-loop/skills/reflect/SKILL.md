@@ -21,7 +21,7 @@ Run `~/loop/bin/loop-learn run`. It reads what the owner typed in every session 
 4. Worker and Designer sessions of the window: tool calls that were denied for permission, and what the session did next.
 5. Merged Loop MRs in the window (`loop-state list merged`): what the owner changed after the MR opened, from `glab mr view <n> --comments` and the commits after the Worker's last one.
 
-Give steps 3 to 5 to subagents, one per task, and keep only their findings: one line with the task key and a pointer (file, log line or transcript path).
+Give steps 3 to 5 to subagents (`model: "sonnet"`, `effort: "medium"`), one per task, and keep only their findings: one line with the task key and a pointer (file, log line or transcript path).
 
 ## Judge
 

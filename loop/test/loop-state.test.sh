@@ -112,5 +112,23 @@ if pgrep -x git >/dev/null; then ok; else
 fi
 errs "unlock unknown ticket" unlock EX-99
 
+git -C "$TMP/main" push -q origin HEAD:refs/heads/epic/ex-30-thing
+git -C "$TMP/main" push -q origin HEAD:refs/heads/feat/ex-32-plain
+eq "base is the repo's base with no epics file" "$("$LS" base main-repo EX-30)" "main"
+printf '%s\n' "# key branch" "EX-30 epic/ex-30-thing" "EX-31 epic/ex-31-gone" "EX-32 feat/ex-32-plain" > "$LOOP_DIR/epics"
+eq "a key mapped to an Epic branch on origin gives that branch" "$("$LS" base main-repo EX-30)" "epic/ex-30-thing"
+eq "no key gives the repo's base" "$("$LS" base main-repo)" "main"
+eq "an unmapped key gives the repo's base" "$("$LS" base main-repo EX-99)" "main"
+eq "a mapped Epic branch missing on origin gives the repo's base" "$("$LS" base main-repo EX-31)" "main"
+eq "a branch that is not under epic/ gives the repo's base" "$("$LS" base main-repo EX-32)" "main"
+eq "the first key that has a branch on origin wins" "$("$LS" base main-repo EX-99,EX-31,EX-30)" "epic/ex-30-thing"
+errs "base of an unknown repo" base nope EX-30
+"$LS" set EX-40 working repo=main-repo
+eq "target falls back to the repo's base" "$("$LS" target EX-40)" "main"
+"$LS" set EX-40 working base=epic/ex-30-thing
+eq "target is the base the ticket started on" "$("$LS" target EX-40)" "epic/ex-30-thing"
+eq "set keeps the base key" "$("$LS" get EX-40 base)" "epic/ex-30-thing"
+errs "target of an unknown ticket" target EX-98
+
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

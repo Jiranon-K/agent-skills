@@ -115,6 +115,17 @@ has "e2e-done removes only the e2e label" "$CALLS" "mr update 7 -R git.example.c
 eq "e2e-done keeps the other labels" "$(python3 -I -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))["labels"]))' "$MR_JSON")" "owner:you,needs:human-verify"
 run EX-1 nonsense >/dev/null && fail "an unknown mode is refused" || ok
 
+"$LOOP_DIR/bin/loop-state" set EX-1 working base=epic/ex-1-thing
+rm -f "$MR_JSON" "$CALLS"
+run EX-1 >/dev/null
+has "a task started on an Epic branch opens its MR into it" "$CALLS" '"source_branch": "loop/ex-1", "target_branch": "epic/ex-1-thing"'
+git -C "$TMP/web-app" switch -q -c epic/ex-1-thing
+rm -f "$CALLS"
+refused "an Epic branch is never an MR source"
+git -C "$TMP/web-app" switch -q loop/ex-1
+"$LOOP_DIR/bin/loop-state" set EX-1 working base=staging
+rm -f "$MR_JSON" "$CALLS"
+
 printf 'LOOP_MR_LABELS="owner:you,needs:human-verify"\n' > "$LOOP_DIR/config.sh"
 eq "a repo without a glab host prints GitLab's own link" "$(run EX-1)" "http://10.0.0.1:3000/team/web-app/-/merge_requests/7"
 

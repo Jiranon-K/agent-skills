@@ -1,0 +1,85 @@
+#!/bin/bash
+set -u
+
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+STATE="$LOOP_DIR/bin/loop-state"
+CONFIG="$LOOP_DIR/config.sh"
+[ -f "$CONFIG" ] && . "$CONFIG"
+LABELS="${LOOP_MR_LABELS:-needs:human-verify}"
+
+usage() {
+  cat >&2 <<'USAGE'
+loop-sync-epic opens the MR that brings the repo's base branch into an Epic branch. Run it before each card of the Epic.
+
+  loop-sync-epic <repo> <epic key>
+  loop-sync-epic --dry-run <repo> <epic key>
+
+It finds the Epic branch in $LOOP_DIR/epics, merges origin/<base> into a new branch
+chore/sync-<base>-<epic key>-<yyyymmddhhmm> cut from the Epic branch, pushes that new branch and opens an MR into the Epic branch.
+Merge that MR with a merge commit, never a squash. It never pushes the Epic branch, and nothing here merges.
+--dry-run says what it would do and changes nothing. The last line is the MR URL, "up to date", or "refused: <reason>".
+USAGE
+  exit 2
+}
+
+die() { echo "refused: $*"; exit 1; }
+
+cleanup() {
+  [ -d "${WORK:-}" ] && { git -C "$MAIN" worktree remove --force "$WORK" >/dev/null 2>&1 || echo "loop-sync-epic: could not remove $WORK" >&2; }
+  [ -n "${MAIN:-}" ] && git -C "$MAIN" worktree prune
+  [ -d "${TMP:-}" ] && rm -rf "$TMP"
+}
+
+create_mr() {
+  local host_var="LOOP_GLAB_REPO_$(echo "$REPO" | tr -c 'A-Za-z0-9\n' '_')" host project payload iid
+  if [ -z "${!host_var:-}" ]; then
+    (cd "$MAIN" && glab mr create --yes --source-branch "$SYNC_BRANCH" --target-branch "$EPIC_BRANCH" \
+      --title "$TITLE" --description "$DESCRIPTION" --label "$LABELS" | tail -n 1)
+    return
+  fi
+  host="${!host_var%%/*}"
+  project="${!host_var#*/}"
+  payload="$TMP/payload.json"
+  python3 -I -c '
+import json, sys
+branch, base, title, body, labels = sys.argv[1:]
+print(json.dumps({"source_branch": branch, "target_branch": base, "title": title, "description": body, "labels": labels}))' \
+    "$SYNC_BRANCH" "$EPIC_BRANCH" "$TITLE" "$DESCRIPTION" "$LABELS" > "$payload"
+  iid=$(glab api "projects/${project//\//%2F}/merge_requests" --hostname "$host" --method POST \
+    --header "Content-Type: application/json" --input "$payload" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["iid"])')
+  [ -n "$iid" ] || return 1
+  echo "https://${!host_var}/-/merge_requests/$iid"
+}
+
+dry=0
+[ "${1:-}" = "--dry-run" ] && { dry=1; shift; }
+[ $# -eq 2 ] || usage
+REPO="$1"
+EPIC_KEY="$2"
+
+read -r MAIN REPO_BASE < <("$STATE" repo "$REPO") || die "unknown repo '$REPO'"
+EPIC_BRANCH=$("$STATE" base "$REPO" "$EPIC_KEY") || die "no base for $REPO"
+[ "$EPIC_BRANCH" != "$REPO_BASE" ] || die "$EPIC_KEY has no Epic branch on origin of $REPO (see $LOOP_DIR/epics)"
+git -C "$MAIN" fetch -q origin "+refs/heads/$EPIC_BRANCH:refs/remotes/origin/$EPIC_BRANCH" "+refs/heads/$REPO_BASE:refs/remotes/origin/$REPO_BASE" \
+  || die "could not fetch $EPIC_BRANCH and $REPO_BASE"
+BEHIND=$(git -C "$MAIN" rev-list --count "refs/remotes/origin/$EPIC_BRANCH..refs/remotes/origin/$REPO_BASE") || die "could not count the commits"
+[ "$BEHIND" != 0 ] || { echo "up to date: $EPIC_BRANCH already has $REPO_BASE"; exit 0; }
+
+SYNC_BRANCH="chore/sync-$REPO_BASE-$(echo "$EPIC_KEY" | tr '[:upper:]' '[:lower:]' | tr -d '-')-$(date +%Y%m%d%H%M)"
+TITLE="chore: sync $REPO_BASE into $EPIC_BRANCH"
+DESCRIPTION="## Why
+
+$EPIC_BRANCH is $BEHIND commit(s) behind $REPO_BASE. Merge this with a merge commit, never a squash, before the next card of $EPIC_KEY starts."
+[ "$dry" -eq 0 ] || { echo "would open $SYNC_BRANCH into $EPIC_BRANCH with $BEHIND commit(s) of $REPO_BASE"; exit 0; }
+
+TMP=$(mktemp -d) || die "could not make a temporary folder"
+trap cleanup EXIT
+WORK="$TMP/sync"
+git -C "$MAIN" worktree add -q --detach "$WORK" "refs/remotes/origin/$EPIC_BRANCH" >&2 || die "could not add a temporary worktree"
+if ! git -C "$WORK" merge -q --no-ff --no-verify -m "Merge branch '$REPO_BASE' into '$EPIC_BRANCH'" "refs/remotes/origin/$REPO_BASE" >&2; then
+  CONFLICTS=$(git -C "$WORK" diff --name-only --diff-filter=U | paste -sd ' ' -)
+  git -C "$WORK" merge --abort >&2
+  die "conflicts in: ${CONFLICTS:-unknown files}; merge $REPO_BASE into $EPIC_BRANCH by hand"
+fi
+git -C "$WORK" push -q origin "HEAD:refs/heads/$SYNC_BRANCH" >&2 || die "the push of $SYNC_BRANCH was rejected"
+create_mr || die "pushed $SYNC_BRANCH but could not open the MR"

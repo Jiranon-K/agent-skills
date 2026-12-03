@@ -7,6 +7,7 @@ STATE="$LOOP_DIR/bin/loop-state"
 LOCAL_MERGE_HOST="${LOOP_LOCAL_MERGE_HOST:-gitlab.com}"
 CO_AUTHOR="${LOOP_CO_AUTHOR:-Claude Opus 5.5 <noreply@anthropic.com>}"
 WAIT_SECONDS="${LOOP_MERGE_WAIT:-60}"
+EPIC_REPOS=" ${LOOP_EPIC_REPOS:-} "
 OWNER_LABEL=$(printf '%s\n' "${LOOP_MR_LABELS:-}" | tr ',' '\n' | grep -m1 '^owner:')
 
 usage() {
@@ -39,10 +40,11 @@ read_state() {
   BRANCH=$("$STATE" get "$TASK" branch)
   MR_URL=$("$STATE" get "$TASK" mr)
   [ -n "$REPO" ] && [ -n "$BRANCH" ] && [ -n "$MR_URL" ] || refuse "$TASK lacks repo, branch or mr in loop-state"
-  read -r MAIN BASE < <("$STATE" repo "$REPO") || refuse "unknown repo '$REPO'"
+  read -r MAIN _ < <("$STATE" repo "$REPO") || refuse "unknown repo '$REPO'"
+  BASE=$("$STATE" target "$TASK") || refuse "no base branch for $TASK"
   [ -d "$MAIN" ] && [ -n "$BASE" ] || refuse "no main checkout for $REPO"
   case "$BRANCH" in
-    "$BASE"|main|master|staging|develop|production|release/*|hotfix/*) refuse "refusing to merge from '$BRANCH'" ;;
+    "$BASE"|main|master|staging|develop|production|release/*|hotfix/*|epic/*) refuse "refusing to merge from '$BRANCH'" ;;
   esac
 }
 
@@ -104,8 +106,17 @@ check_verdict() {
   esac
 }
 
+check_target() {
+  case "$EPIC_REPOS" in *" $REPO "*) ;; *) return 0 ;; esac
+  case "$BASE" in
+    epic/*) ;;
+    *) refuse "$REPO collects its cards on an Epic branch: the Loop never merges into $BASE (a person merges MR !$IID on the web)" ;;
+  esac
+}
+
 check_gates() {
   local labels unresolved
+  check_target
   [ "$(mr_field state)" = opened ] || refuse "MR !$IID is $(mr_field state), not open"
   [ "$(mr_field source_branch)" = "$BRANCH" ] || refuse "MR !$IID is from $(mr_field source_branch), loop-state says $BRANCH"
   [ "$(mr_field target_branch)" = "$BASE" ] || refuse "MR !$IID targets $(mr_field target_branch), not $BASE"

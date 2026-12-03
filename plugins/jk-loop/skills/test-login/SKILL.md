@@ -29,6 +29,8 @@ Read pages with `find` or a `snapshot` of one element: a whole page can be 90 KB
 
 ## Log in (`full`, `test-data`)
 
+A repo that has its own Playwright auth setup (a `setup` project that logs in from a local env file and saves the storage state, as https://playwright.dev/docs/auth describes) logs in through it: `repo-map.md` names the command. Run the setup project alone with `--trace=off`, then the specs with `--no-deps`. A config of your own in `~/loop/state/e2e-<task>/` lists the repo's setup file as a `setup` project with `trace`, `video` and `screenshot` off, and makes the test project depend on it. The setup reads the env file itself: never open, print or copy it. The steps below are for a repo without one, for `loop-browser` and for `sprint-test`.
+
 1. When the list says `no account`, follow "Add an account" first.
 2. Run `~/loop/bin/loop-login session <site>` as one plain command. A local site must answer first. It prints `session reused` or `logged in, session saved`: both are done. A login drops the account's other session, so this command is the only way to log in. When it fails, report its line and stop: one try only. On a machine without the macOS Keychain, the owner logs in by hand.
 3. `loop-browser <task> open <site> [<path>]` starts signed in. A Playwright config takes `storageState: ~/loop/state/auth/<site>.json` (absolute path); a site that keeps its login in sessionStorage also needs `addInitScript({ path: '~/loop/state/auth/<site>.init.js' })` (absolute path).

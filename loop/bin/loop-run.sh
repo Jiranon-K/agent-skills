@@ -111,6 +111,7 @@ trap on_exit EXIT
 
 # Prints the value after "<KEY>: " on the first matching line of $1.
 field() { printf '%s\n' "$1" | grep -m1 "^$2:" | sed "s/^$2: *//"; }
+pick_value() { printf '%s\n' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p" | head -n 1; }
 
 DENY_COMMON=(
   "Read(**/.env*)" "Edit(**/.env*)" "Write(**/.env*)" "Read(**/.npmrc)"
@@ -144,6 +145,7 @@ WORKER_DENY=(
   "Bash(~/loop/bin/loop-verdict owner:*)" "Bash($HOME/loop/bin/loop-verdict owner:*)"
   "Bash(~/loop/bin/loop-learn approve:*)" "Bash($HOME/loop/bin/loop-learn approve:*)"
   "Bash(~/loop/bin/loop-learn revert:*)" "Bash($HOME/loop/bin/loop-learn revert:*)"
+  "Bash(~/loop/bin/loop-sync-epic:*)" "Bash($HOME/loop/bin/loop-sync-epic:*)"
   "${LEARNED_DENY[@]}"
   "${LEARNED_DENY[@]}"
 )
@@ -262,8 +264,8 @@ start_designer() {
 }
 
 start_worker() {
-  local task="$1" repo="$2" risk="${3:-?}" repo_dir base wt branch where session
-  if ! read -r repo_dir base < <("$STATE" repo "$repo" 2>/dev/null) || [ -z "$base" ]; then
+  local task="$1" repo="$2" risk="${3:-?}" epic_keys="${4:-}" repo_dir repo_base base behind wt branch where session
+  if ! read -r repo_dir repo_base < <("$STATE" repo "$repo" 2>/dev/null) || [ -z "$repo_base" ]; then
     log "## $NOW worker skipped — unknown repo '$repo' for $task (add it to $LOOP_DIR/repos)"
     return
   fi
@@ -276,6 +278,18 @@ start_worker() {
     return
   fi
 
+  base=$("$STATE" base "$repo" "$epic_keys")
+  if ! git -C "$repo_dir" fetch -q origin "$base" "$repo_base" 2>/dev/null; then
+    log "## $NOW worker FAILED — $task: could not fetch $base of $repo"
+    DID=1
+    return
+  fi
+  behind=$(git -C "$repo_dir" rev-list --count "origin/$base..origin/$repo_base" 2>/dev/null || echo "?")
+  if [ "$base" != "$repo_base" ] && [ "$behind" != 0 ]; then
+    log "## $NOW worker skipped — $task: $base is $behind commit(s) behind $repo_base; open the sync MR with loop-sync-epic $repo ${epic_keys%%,*} and merge it first"
+    return
+  fi
+
   wt=$("$STATE" path "$repo" "$task")
   if [ -e "$wt" ]; then
     log "## $NOW worker skipped — $task: $wt already exists (remove it, or finish the task by hand)"
@@ -283,8 +297,7 @@ start_worker() {
   fi
   branch="loop/$(echo "$task" | tr '[:upper:]' '[:lower:]')"
   mkdir -p "$(dirname "$wt")"
-  if ! { git -C "$repo_dir" fetch origin "$base" >/dev/null 2>&1 \
-         && git -C "$repo_dir" worktree add --no-track -b "$branch" "$wt" "origin/$base" >/dev/null 2>&1; }; then
+  if ! { git -C "$repo_dir" worktree add --no-track -b "$branch" "$wt" "origin/$base" >/dev/null 2>&1; }; then
     log "## $NOW worker FAILED — $task: could not create worktree $wt on $branch from origin/$base"
     notify "Worker สร้าง worktree ไม่ได้ ($task)"
     DID=1
@@ -292,7 +305,7 @@ start_worker() {
   fi
   "$HOME/.claude/hooks/wt-setup" "$wt" >/dev/null 2>&1 || log "## $NOW worker: wt-setup failed for $wt (local files not linked)"
   session=$(new_session_id)
-  "$STATE" set "$task" working repo="$repo" branch="$branch" session="$session"
+  "$STATE" set "$task" working repo="$repo" branch="$branch" base="$base" session="$session"
   DID=1
   SESSION_DENY=("${WORKER_DENY[@]}")
   if where=$(open_session "loop $task" "$wt" "$session" "/jk-loop:work $task $repo $risk"); then
@@ -330,9 +343,18 @@ DESIGNING=$(printf '%s\n' "$DESIGNING_KEYS" | grep -c .)
 [ "${TRIAGE_ONLY:-0}" = "1" ] && MAX_DESIGNERS=0
 space_of() { echo "${1%%-*}"; }
 designing_in() { printf '%s\n' "$DESIGNING_KEYS" | grep -c "^$1-"; }
+max_designers_in() {
+  local name="LOOP_MAX_DESIGNERS_$1"
+  [ "$MAX_DESIGNERS" = 0 ] && { echo 0; return; }
+  echo "${!name:-$MAX_DESIGNERS}"
+}
+designer_overrides() {
+  local name
+  for name in $(compgen -v LOOP_MAX_DESIGNERS_); do printf ', %s: %s' "${name#LOOP_MAX_DESIGNERS_}" "$(max_designers_in "${name#LOOP_MAX_DESIGNERS_}")"; done
+}
 FULL_SPACES=""
 for DESIGN_SPACE in $(printf '%s\n' "$DESIGNING_KEYS" | grep . | sed 's/-.*//' | sort -u); do
-  [ "$(designing_in "$DESIGN_SPACE")" -ge "$MAX_DESIGNERS" ] && FULL_SPACES="$FULL_SPACES $DESIGN_SPACE"
+  [ "$(designing_in "$DESIGN_SPACE")" -ge "$(max_designers_in "$DESIGN_SPACE")" ] && FULL_SPACES="$FULL_SPACES $DESIGN_SPACE"
 done
 FULL_SPACES="${FULL_SPACES# }"
 DESIGNS=$("$SPEC" list | sed 's/^/- /')
@@ -399,7 +421,7 @@ ${HANDLED:-(none)}
 Ready specs (only these may be picked):
 ${READY_SPECS:-(none)}
 
-Designer slots: $MAX_DESIGNERS per space
+Designer slots: $MAX_DESIGNERS per space$(designer_overrides)
 Spaces with no free Designer slot: ${FULL_SPACES:-(none)}
 
 Designs (do not send to design again unless the status is redo):
@@ -439,7 +461,7 @@ fi
 REPORT=$(printf '%s\n' "$OUT" | tail -n +$((NLINE + 1)) | grep -v -e '^PICK:' -e '^DESIGN:' -e '^CLOSED:' -e '^WAITING:')
 printf '%s\n' "$REPORT" > "$LAST"
 log "## $NOW triage" "" "PICK: ${PICKS:-none}" "WORKERS: $WORKING working · $SLOTS free of $MAX_WORKERS" \
-  "DESIGN: ${DESIGN_PICKS:-none}" "DESIGNERS: $DESIGNING designing · $MAX_DESIGNERS per space · full: ${FULL_SPACES:-none}" \
+  "DESIGN: ${DESIGN_PICKS:-none}" "DESIGNERS: $DESIGNING designing · $MAX_DESIGNERS per space$(designer_overrides) · full: ${FULL_SPACES:-none}" \
   "RELEASE: ${RELEASE_REPO:+$RELEASE_REPO next $NEXT_WED · merge-back pending commits: $MERGE_BACK_PENDING}" "$REPORT" ""
 [ "$MSG" != "none" ] && { DID=1; notify "$MSG"; }
 if [ -n "${CLOSED// /}" ]; then
@@ -455,23 +477,23 @@ remember_quiet
 
 STARTED=0
 STARTED_REPOS=" "
-while read -r TASK REPO RISK AFTER; do
+while read -r TASK REPO RISK EXTRAS; do
   [ -z "$TASK" ] && continue
-  if BLOCKER=$(blocker_unfinished "${AFTER#after=}"); then
+  if BLOCKER=$(blocker_unfinished "$(pick_value "$EXTRAS" after)"); then
     log "## $NOW worker skipped — $TASK: its blocker $BLOCKER is not merged"
     continue
   fi
   spec_ready "$TASK" || { log "## $NOW worker skipped — $TASK: no ready spec in $SPECS"; continue; }
   [ "$STARTED" -ge "$SLOTS" ] && { log "## $NOW worker skipped — $TASK: no free Worker slot"; continue; }
   case "$STARTED_REPOS" in *" $REPO "*) log "## $NOW worker skipped — $TASK: this run already started a Worker in $REPO"; continue ;; esac
-  start_worker "$TASK" "$REPO" "$RISK"
+  start_worker "$TASK" "$REPO" "$RISK" "$(pick_value "$EXTRAS" epic)"
   STARTED=$((STARTED + 1))
   STARTED_REPOS="$STARTED_REPOS$REPO "
 done <<< "$PICKS"
 
 while read -r TASK REPO RISK; do
   [ -z "$TASK" ] && continue
-  [ "$(designing_in "$(space_of "$TASK")")" -ge "$MAX_DESIGNERS" ] && { rm -f "$QUIET"; log "## $NOW designer skipped — $TASK: no free Designer slot in $(space_of "$TASK")"; continue; }
+  [ "$(designing_in "$(space_of "$TASK")")" -ge "$(max_designers_in "$(space_of "$TASK")")" ] && { rm -f "$QUIET"; log "## $NOW designer skipped — $TASK: no free Designer slot in $(space_of "$TASK")"; continue; }
   start_designer "$TASK" "$REPO" "$RISK"
   case "$("$SPEC" status "$TASK")" in designing|proposed|approved|split) ;; *) rm -f "$QUIET" ;; esac
   DESIGNING_KEYS=$("$SPEC" list designing | cut -d' ' -f1)

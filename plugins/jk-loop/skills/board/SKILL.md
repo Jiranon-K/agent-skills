@@ -15,7 +15,7 @@ One picture of the Loop now: every task it has touched, in the stage it is in, a
 
 Run these in one message:
 
-- `~/loop/bin/loop-state list` → `<task> status=… repo=… [branch=…] [mr=…] [ui=…]`
+- `~/loop/bin/loop-state list` → `<task> status=… repo=… [branch=…] [base=…] [mr=…] [ui=…]`
 - `~/loop/bin/loop-spec list` → `<task> <design status> repo=… risk=…`
 - The table under `### ต้อง grill ก่อน Agent เริ่มได้` in `~/loop/state/last-triage.md` (its task cells are links already; keep them). "ไม่มี" means none.
 - `~/loop/bin/loop-orca sessions` → `result.agents`, the live sessions; a session's `title` starts with `<role> <task>` (`loop` = Worker, `design` = Designer), followed by ` · <note>` once its status changed, and `state` is `working`, `waiting`, `blocked` or `done`. Match a session by that start of its title: in Orca every session shares one `worktreeId`, and in another terminal there is none.
@@ -63,7 +63,7 @@ Add one mismatch line per case, saying what each source says and the command to 
 
 ## 4. Reply in the chat
 
-The board is the reply. Stages with tasks only, as columns read left to right in stage order, so the flow from not-yet-in-the-Loop to merged runs across the screen. At most 3 columns per row; a fourth non-empty stage starts a new row of columns below. Each column is 34 cells wide; pad by display width (Thai vowel and tone marks take no cell). One task is one block of lines in its column with no blank line between tasks: the key and repo on the first line, then MR and note, next and session as lines indented by two spaces, skipping lines with no value. Shorten a long topic or title to fit, never widen the column.
+The board is the reply. Stages with tasks only, as columns read left to right in stage order, so the flow from not-yet-in-the-Loop to merged runs across the screen. At most 3 columns per row; a fourth non-empty stage starts a new row of columns below. Each column is 34 cells wide; pad by display width (Thai vowel and tone marks take no cell). One task is one block of lines in its column with no blank line between tasks: the key and repo on the first line, then base (`base <branch>`), MR and note, next and session as lines indented by two spaces, skipping lines with no value. The base line shows the branch the task was cut from and merges into: the repo's base or an `epic/` branch; a task with no `base=` shows none. Shorten a long topic or title to fit, never widen the column.
 
 A `★` stage marks its header. When any ★ stage has tasks, the first line of the reply, above the board, is `★ รอคุณ <n> task`.
 

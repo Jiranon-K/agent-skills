@@ -213,5 +213,40 @@ OUT=$(run EX-4)
 eq "a self-hosted merge names the merge commit" "$(printf '%s\n' "$OUT" | tail -n 1)" "merged abc123 $SELF_URL"
 has "a self-hosted merge sends the head sha" "$(cat "$CALLS")" "--sha $HEAD_SHA"
 
+git -C "$MAIN" fetch -q origin
+git -C "$MAIN" switch -q -c epic/ex-1-thing origin/staging
+git -C "$MAIN" push -q origin epic/ex-1-thing
+git -C "$MAIN" switch -q -c feat/ex-5 epic/ex-1-thing
+echo five > "$MAIN/e.txt"
+git -C "$MAIN" add e.txt
+git -C "$MAIN" commit -q -m "add e"
+git -C "$MAIN" push -q origin feat/ex-5
+git -C "$MAIN" switch -q staging
+HEAD_SHA=$(git -C "$MAIN" rev-parse feat/ex-5)
+rm -f "$MR_JSON.merged"
+"$LOOP_DIR/bin/loop-state" set EX-5 mr-open repo=web-app branch=feat/ex-5 base=epic/ex-1-thing mr="$SELF_URL"
+verdict EX-5 PASS
+mr_json "owner:you,needs:human-verify"
+python3 -I -c 'import json,sys; m=json.load(open(sys.argv[1])); m["source_branch"]="feat/ex-5"; m["target_branch"]="epic/ex-1-thing"; json.dump(m, open(sys.argv[1],"w"))' "$MR_JSON"
+eq "a dry run into an Epic branch checks the gates" "$(run --dry-run EX-5)" "would merge $SELF_URL into epic/ex-1-thing (pipeline success)"
+export LOOP_EPIC_REPOS="web-app"
+eq "a dry run into an Epic branch passes for an Epic repo" "$(run --dry-run EX-5)" "would merge $SELF_URL into epic/ex-1-thing (pipeline success)"
+
+"$LOOP_DIR/bin/loop-state" set EX-6 mr-open repo=web-app branch=feat/ex-5 mr="$SELF_URL"
+verdict EX-6 PASS
+mr_json "owner:you,needs:human-verify"
+python3 -I -c 'import json,sys; m=json.load(open(sys.argv[1])); m["source_branch"]="feat/ex-5"; json.dump(m, open(sys.argv[1],"w"))' "$MR_JSON"
+OUT=$(run EX-6)
+eq "an Epic repo refuses a base branch" "$(printf '%s\n' "$OUT" | tail -n 1)" "refused: web-app collects its cards on an Epic branch: the Loop never merges into staging (a person merges MR !7 on the web)"
+[ -e "$CALLS" ] && fail "a refused base branch changes nothing" || ok
+
+mr_json "owner:you,needs:human-verify"
+python3 -I -c 'import json,sys; m=json.load(open(sys.argv[1])); m["source_branch"]="feat/ex-5"; m["target_branch"]="epic/ex-1-thing"; json.dump(m, open(sys.argv[1],"w"))' "$MR_JSON"
+OUT=$(run EX-5)
+eq "an Epic merge names the merge commit" "$(printf '%s\n' "$OUT" | tail -n 1)" "merged abc123 $SELF_URL"
+has "an Epic merge is a squash through glab" "$(cat "$CALLS")" "mr merge 7 -R git.example.com/team/web-app --squash --remove-source-branch"
+eq "an Epic merge pushes nothing to the Epic branch" "$(git -C "$ORIGIN" rev-parse epic/ex-1-thing)" "$(git -C "$ORIGIN" rev-parse staging)"
+unset LOOP_EPIC_REPOS
+
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

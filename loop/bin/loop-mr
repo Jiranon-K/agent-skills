@@ -87,7 +87,7 @@ mr_url() {
 
 resolve_repo() {
   REPO=$("$STATE" get "$TASK" repo) || die "$TASK has no loop-state (repo unknown)"
-  read -r _ BASE < <("$STATE" repo "$REPO") || die "unknown repo '$REPO'"
+  BASE=$("$STATE" target "$TASK") || die "unknown repo '$REPO'"
   HOST=()
   HOST_VAR="LOOP_GLAB_REPO_$(echo "$REPO" | tr -c 'A-Za-z0-9\n' '_')"
   [ -n "${!HOST_VAR:-}" ] && HOST=(-R "${!HOST_VAR}")
@@ -145,7 +145,7 @@ check_body
 resolve_repo
 BRANCH=$(git branch --show-current)
 case "$BRANCH" in
-  ""|"$BASE"|main|master|staging|develop|production) die "refusing to open an MR from '${BRANCH:-detached HEAD}'" ;;
+  ""|"$BASE"|main|master|staging|develop|production|epic/*) die "refusing to open an MR from '${BRANCH:-detached HEAD}'" ;;
 esac
 
 warn_size

@@ -8,7 +8,7 @@ set -u
 [ $# -eq 0 ] || { echo "usage: loop-push (no arguments: pushes the current branch to origin)" >&2; exit 2; }
 branch=$(git branch --show-current)
 case "$branch" in
-  ""|main|master|staging|develop|production|release/*|hotfix/*)
+  ""|main|master|staging|develop|production|release/*|hotfix/*|epic/*)
     echo "loop-push: refusing to push '${branch:-detached HEAD}'" >&2
     exit 1 ;;
 esac

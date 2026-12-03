@@ -3,6 +3,8 @@
 # loop-run.sh and the loop skills call this instead of reading ~/loop/state/tickets/ themselves.
 #
 #   loop-state repo <repo>                           "<main checkout> <base branch>" from $LOOP_DIR/repos
+#   loop-state base <repo> [<key>[,<key>...]]        the branch a task cuts from and merges into: the Epic branch that $LOOP_DIR/epics maps one of the keys to and origin has, else the repo's base branch
+#   loop-state target <ticket>                       the base a ticket was started on (its base key), else its repo's base branch
 #   loop-state path <repo> <ticket>                  worktree path for a ticket: <main checkout>/.claude/worktrees/<ticket> (or its old wt= slot)
 #   loop-state get <ticket> [key]                    whole state (key=value lines) or one value; exit 1 if unknown
 #   loop-state set <ticket> <status> [key=value...]  write state; keys not given are kept
@@ -10,15 +12,16 @@
 #   loop-state reset <ticket>                        remove state, and the worktree if it is clean and pushed
 #   loop-state unlock <ticket>                       remove the worktree's stale git index.lock: empty, older than 5 minutes, no git running
 #
-# Statuses: working blocked ready-to-ship mr-open merged. Keys: repo branch mr ui (yes|no) wt (old slot path) session (Worker session id) verdict, verdict_patch and verdict_notes (written by loop-verdict).
+# Statuses: working blocked ready-to-ship mr-open merged. Keys: repo branch base mr ui (yes|no) wt (old slot path) session (Worker session id) verdict, verdict_patch and verdict_notes (written by loop-verdict).
 set -u
 
 LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
 WT_ROOT="${WT_ROOT:-$HOME/Projects/worktree}"   # pre-2026-11 worktrees; path still finds them here
 REPOS="$LOOP_DIR/repos"                          # local only: "<repo> <main checkout> <base branch>" per line
+EPICS="$LOOP_DIR/epics"
 TICKETS="$LOOP_DIR/state/tickets"
 STATUSES="working blocked ready-to-ship mr-open merged"
-KEYS="repo branch mr ui wt session verdict verdict_patch verdict_notes"
+KEYS="repo branch base mr ui wt session verdict verdict_patch verdict_notes"
 ORCA_BIN="${LOOP_ORCA_BIN:-$(dirname "$0")/loop-orca}"
 
 die() { echo "loop-state: $*" >&2; exit 1; }
@@ -31,6 +34,31 @@ cmd_repo() {
   line=$([ -f "$REPOS" ] && awk -v r="$1" '$1 == r { print $2, $3; exit }' "$REPOS")
   [ -n "$line" ] || die "unknown repo '$1' (add it to $REPOS)"
   echo "$line"
+}
+
+cmd_base() {
+  [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: base <repo> [<key>[,<key>...]]"
+  local dir key branch keys="${2:-}"
+  dir=$(cmd_repo "$1") || exit 1
+  for key in ${keys//,/ }; do
+    branch=$([ -f "$EPICS" ] && awk -v key="${key}" '$1 == key && $2 ~ /^epic\// { print $2; exit }' "$EPICS")
+    [ -n "$branch" ] || continue
+    git -C "${dir% *}" ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 || continue
+    echo "$branch"
+    return
+  done
+  echo "${dir#* }"
+}
+
+cmd_target() {
+  [ $# -eq 1 ] || die "usage: target <ticket>"
+  local base repo dir
+  base=$(value "$1" base)
+  if [ -n "$base" ]; then echo "$base"; return; fi
+  repo=$(value "$1" repo)
+  [ -n "$repo" ] || die "no state for $1"
+  dir=$(cmd_repo "$repo") || exit 1
+  echo "${dir#* }"
 }
 
 cmd_path() {
@@ -134,6 +162,6 @@ cmd_unlock() {
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
 case "$cmd" in
-  repo|path|get|set|list|reset|unlock) "cmd_$cmd" "$@" ;;
-  *) sed -n 5,12p "$0" >&2; exit 2 ;;
+  repo|base|target|path|get|set|list|reset|unlock) "cmd_$cmd" "$@" ;;
+  *) sed -n 5,14p "$0" >&2; exit 2 ;;
 esac

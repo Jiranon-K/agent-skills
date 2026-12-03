@@ -54,11 +54,20 @@ named_paths() { printf '%s\n' "$1" | grep -oE '/[^] )`"'\'':,]+' | sort -u; }
 
 changed_paths() { [ -z "$BASE_REF" ] || git diff --name-only "$BASE_REF...HEAD" 2>/dev/null; }
 
+point_into_bundle() {
+  local text="$1" path
+  while IFS= read -r path; do
+    [ -e "$path" ] || continue
+    text=$(printf '%s' "$text" | ASK_PATH="$path" perl -pe 's/(?<![\w.\/-])\Q$ENV{ASK_PATH}\E(?![\w.-])/.$ENV{ASK_PATH}/g')
+  done < <(named_paths "$1")
+  printf '%s\n' "$text"
+}
+
 build_bundle() {
   local bundle file
   mkdir -p "$ASK_STATE" || return 1
   bundle=$(mktemp -d "$ASK_STATE/ask.XXXXXX") || return 1
-  printf '%s\n' "$1" > "$bundle/prompt.md"
+  point_into_bundle "$1" > "$bundle/prompt.md"
   while IFS= read -r file; do
     copy_into_bundle "$bundle" "$file"
   done < <(named_paths "$1"; changed_paths)
@@ -69,7 +78,7 @@ ask_gemini() {
   local bundle status
   command -v agy >/dev/null 2>&1 || die "agy is not installed"
   bundle=$(build_bundle "$1") || die "could not build a bundle under $ASK_STATE"
-  answer=$(cd "$bundle" && agy -p "Use only your file-read tools and run no shell command. Read prompt.md and answer it. Write the whole answer in your reply itself: create no plan, no artifact and no file. Every file it names is under this directory: an absolute path /a/b is at ./a/b, and a changed file of the diff is at its repo path." --model "$GEMINI_MODEL" --mode plan --print-timeout "$GEMINI_TIMEOUT" < /dev/null 2>&1)
+  answer=$(cd "$bundle" && agy -p "Use only your file-read tools and run no shell command. Read prompt.md and answer it. Write the whole answer in your reply itself: create no plan, no artifact and no file. Every file it names is under this directory, and a changed file of the diff is at its repo path. Read nothing outside this directory: a read there is refused and ends your answer with nothing." --model "$GEMINI_MODEL" --mode plan --print-timeout "$GEMINI_TIMEOUT" < /dev/null 2>&1)
   status=$?
   rm -rf "$bundle"
   case "$answer" in *"no output produced"*) status=1 ;; esac

@@ -117,6 +117,7 @@ Logs, state, and summaries stay in `~/loop` and are never committed.
 | `loop-watch` | Whether an MR is merge-ready |
 | `loop-stalled` | Which tasks stand still, read-only |
 | `loop-merge` | The gates and the merge behind `/jk-loop:merge-approved` |
+| `loop-sync-epic` | The MR that brings develop into an Epic branch before the next card |
 | `loop-upload` | Uploading e2e screenshots, video and the trace to the MR, after `loop-scrub` |
 | `loop-scrub` | Taking passwords and session tokens out of traces and logs |
 | `loop-browser` | One Playwright CLI browser per task, signed in, on test hosts only |

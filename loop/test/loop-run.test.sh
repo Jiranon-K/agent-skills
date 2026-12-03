@@ -207,6 +207,37 @@ has "a second pick of the same repo waits for the next run" "$LOG" "worker skipp
 eq "a pick of another repo starts in the same run" "$(state get UT-30 status)" "working"
 lacks "the report keeps no WAITING line" "$LOOP/state/last-triage.md" "WAITING:"
 
+git init -q --bare "$TMP/vb-origin.git"
+git init -q "$TMP/vb"
+git -C "$TMP/vb" commit -q --allow-empty -m init
+git -C "$TMP/vb" branch -M develop
+git -C "$TMP/vb" remote add origin "$TMP/vb-origin.git"
+git -C "$TMP/vb" push -q origin develop
+git -C "$TMP/vb" push -q origin develop:refs/heads/epic/ex-40-thing
+echo "vb $TMP/vb develop repo:vb" >> "$LOOP/repos"
+echo "EX-40 epic/ex-40-thing" > "$LOOP/epics"
+for task in EX-41 EX-42 EX-43; do printf -- '---\ntask: %s\nstatus: ready\n---\n' "$task" > "$LOOP/specs/$task.md"; done
+printf 'NOTIFY: none\nPICK: EX-41 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+LOOP_MAX_WORKERS=9 run_loop
+eq "a task under a mapped Epic starts on its Epic branch" "$(state get EX-41 base)" "epic/ex-40-thing"
+eq "its worktree is cut from the Epic branch" "$(git -C "$TMP/vb/.claude/worktrees/EX-41" rev-parse HEAD)" "$(git -C "$TMP/vb-origin.git" rev-parse epic/ex-40-thing)"
+
+git -C "$TMP/vb" switch -q -c develop-next develop
+git -C "$TMP/vb" commit -q --allow-empty -m "develop moves"
+git -C "$TMP/vb" push -q origin develop-next:refs/heads/develop
+git -C "$TMP/vb" switch -q develop
+printf 'NOTIFY: none\nPICK: EX-43 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+LOOP_MAX_WORKERS=9 run_loop
+has "an Epic branch behind its base waits for the sync MR" "$LOG" "worker skipped — EX-43: epic/ex-40-thing is 1 commit(s) behind develop; open the sync MR with loop-sync-epic vb EX-40 and merge it first"
+errs_state "a card that waits for the sync starts no Worker" EX-43
+rm -f "$LOOP/specs/EX-43.md"
+
+printf 'NOTIFY: none\nPICK: EX-42 vb low\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+LOOP_MAX_WORKERS=9 run_loop
+eq "a task with no Epic starts on the repo's base" "$(state get EX-42 base)" "develop"
+eq "its worktree is cut from the repo's base" "$(git -C "$TMP/vb/.claude/worktrees/EX-42" rev-parse HEAD)" "$(git -C "$TMP/vb-origin.git" rev-parse develop)"
+case "$(session_field "loop EX-41" deny)" in *"loop-sync-epic"*) ok ;; *) fail "worker may not open the sync MR" ;; esac
+
 chained() { LOOP_CHAINED=1 run_loop; }
 triaged() { rm -f "$FAKE_HOME/triage-prompt.txt"; "$@"; [ -f "$FAKE_HOME/triage-prompt.txt" ] && echo yes || echo no; }
 quiet_round() { printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\nWAITING: %s\n' "$1" > "$FAKE_HOME/triage-out"; run_loop; }

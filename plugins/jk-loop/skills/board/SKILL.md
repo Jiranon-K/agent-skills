@@ -16,7 +16,7 @@ One picture of the Loop now: every task it has touched, in the stage it is in, a
 Run these in one message:
 
 - `~/loop/bin/loop-state list` → `<task> status=… repo=… [branch=…] [base=…] [mr=…] [ui=…]`
-- `~/loop/bin/loop-spec list` → `<task> <design status> repo=… risk=…`
+- `~/loop/bin/loop-spec list` → `<task> <design status> repo=… risk=…`. It does not name a task that got its spec as a slice or part of another task's design, so after the sprint keys are known, run `~/loop/bin/loop-spec status <task>` for each sprint key it does not name and keep the answer (`approved` from a handed-out slice or part, `none` otherwise).
 - The table under `### ต้อง grill ก่อน Agent เริ่มได้` in `~/loop/state/last-triage.md` (its task cells are links already; keep them). "ไม่มี" means none.
 - `~/loop/bin/loop-orca sessions` → `result.agents`, the live sessions; a session's `title` starts with `<role> <task>` (`loop` = Worker, `design` = Designer), followed by ` · <note>` once its status changed, and `state` is `working`, `waiting`, `blocked` or `done`. Match a session by that start of its title: in Orca every session shares one `worktreeId`, and in another terminal there is none.
 - The task URL base, the "Current sprint" table and the list "Out-of-sprint tasks the owner asked for" in `~/loop/workspace.md`. Link a card as `<base>/tasks/<KEY>`.
@@ -41,7 +41,7 @@ Drop every task whose key is not a sprint key before placing it. One source deci
 | 8 | เปิด MR แล้ว รอ verify | ★ | `loop-state` `mr-open` or `ready-to-ship`; see below |
 | 9 | merge แล้ว รอ archive | | `loop-state` `merged` |
 
-Where a task is in both `loop-spec` and `loop-state`, `loop-state` decides (stages 6 to 9 win over 2 to 5). `split` designs are not shown. A stage 0 task's `note` says why the Loop has not taken it, from its route and status: `route human`, `ยังไม่ triage` (no route), `อยู่ Triage`, `route agent แต่อยู่ <status>` when its status is not the space's "Pick from" status in `workspace.md`, or `route agent รอ Designer slot`. It has no `next`.
+Where a task is in both `loop-spec` and `loop-state`, `loop-state` decides (stages 6 to 9 win over 2 to 5). `split` designs are not shown. A stage 0 task's `note` says why the Loop has not taken it, from its route and status: `route human`, `ยังไม่ triage` (no route), `อยู่ Triage`, `route agent แต่อยู่ <status>` when its status is not the space's "Pick from" status in `workspace.md`, `รอ part จาก <key>` when it carries the label `part-of:<key>`, or `route agent รอ Designer slot`. It has no `next`.
 
 Stage 8 sub-state, in the card's `note`, from the MR:
 - `ready-to-ship` → `repo นี้ห้าม agent push: owner push เอง` and next is `git -C <main checkout> push -u origin <branch>` (checkout from `loop-state repo <repo>`), then `~/loop/bin/loop-mr <task>`.

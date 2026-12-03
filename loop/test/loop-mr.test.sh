@@ -94,12 +94,12 @@ grep -q '# feat' "$CALLS" && fail "the title line stays out of the description" 
 
 lines() { seq 1 "$1" > "$TMP/web-app/big.txt"; git -C "$TMP/web-app" add big.txt; git -C "$TMP/web-app" commit -q -m big; }
 git -C "$TMP/web-app" update-ref refs/remotes/origin/staging staging
-lines 400
+lines 800
 run EX-1 > "$TMP/out"
-grep -q 'lines changed' "$TMP/out" && fail "400 changed lines are fine" || ok
-lines 401
+grep -q 'lines changed' "$TMP/out" && fail "800 changed lines are fine" || ok
+lines 801
 run EX-1 > "$TMP/out"
-has "a larger MR is named" "$TMP/out" "loop-mr: 401 lines changed, more than 400"
+has "a larger MR is named" "$TMP/out" "loop-mr: 801 lines changed, more than 800"
 has "a larger MR still opens" "$TMP/out" "https://git.example.com/team/web-app/-/merge_requests/7"
 echo 'LOOP_MR_WARN_LINES=1000' >> "$LOOP_DIR/config.sh"
 run EX-1 > "$TMP/out"

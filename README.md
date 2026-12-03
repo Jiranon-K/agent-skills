@@ -127,7 +127,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | :--- | :--- | :--- |
 | [skills/](skills) | 4 | Skills in three buckets: productivity, design, personal |
 | [plugins/jk-loop/](plugins/jk-loop) | 15 | The `jk-loop` plugin: the Loop skills, called as `/jk-loop:<name>` |
-| [claude/agents/](claude/agents) | 55 | Subagents, one folder per category |
+| [claude/agents/](claude/agents) | 14 | Subagents, one folder per category |
 | [claude/rules/](claude/rules) | 8 | Code style, testing, self-improvement, explanation style, worktree commands, and three pstack rules |
 | [loop/](loop) | 23 | The Loop runner, its scripts, and their tests |
 | [scheduled/](scheduled) | 1 | The `daily-standup` task |
@@ -188,19 +188,16 @@ Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
 </details>
 
 <details>
-<summary><b>All 55 agents</b></summary>
+<summary><b>All 14 agents</b></summary>
 
 | Category | Agents |
 | --- | --- |
-| engineering | `frontend-dev` `backend-dev` `minimal-fix` `docs-writer` `codebase-guide` `code-reviewer` `system-architect` `database-tuner` `devops` `rust-refactor` `translation-ready` `prototyper` `git-helper` `auth-engineer` `api-designer` `reliability-engineer` `incident-lead` `ai-feature-dev` `mcp-builder` `loop-reviewer` `loop-verifier` |
-| design | `ui-designer` `ui-reviewer` `ux-architect` `ux-researcher` `brand-guardian` `visual-storyteller` `delight-designer` `persona-walkthrough` `image-prompt-writer` `inclusive-visuals` |
-| testing | `e2e-tester` `api-tester` `speed-tester` `accessibility-checker` `reality-checker` `evidence-collector` `test-results-analyzer` |
-| security | `security-reviewer` `ai-code-auditor` `secrets-guard` |
-| product | `product-manager` `sprint-planner` `feedback-analyst` `trend-researcher` `dx-engineer` `nudge-designer` |
-| project-management | `project-manager` `project-shepherd` `experiment-tracker` `jira-helper` `meeting-notes` `studio-ops` `studio-producer` |
-| academic | `statistician` |
+| engineering | `frontend-dev` `backend-dev` `minimal-fix` `docs-writer` `codebase-guide` `code-reviewer` `git-helper` `auth-engineer` `loop-reviewer` `loop-verifier` |
+| design | `ui-designer` |
+| testing | `e2e-tester` `test-results-analyzer` |
+| security | `security-reviewer` |
 
-The Loop starts these by name: `frontend-dev`, `backend-dev`, `minimal-fix`, `docs-writer`, `e2e-tester`, `codebase-guide`, `security-reviewer`, `loop-reviewer`, and `loop-verifier`.
+The Loop starts eleven of them by name: `frontend-dev`, `backend-dev`, `minimal-fix`, `docs-writer`, `e2e-tester`, `test-results-analyzer`, `git-helper`, `codebase-guide`, `security-reviewer`, `loop-reviewer`, and `loop-verifier`.
 
 Most agents are adapted from [msitarzewski/agency-agents](https://github.com/msitarzewski/agency-agents). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

@@ -17,7 +17,7 @@ This skill is pstack **why** (answer from the record, cite it, mark inferences, 
 
 ## 1. Gather the record (one subagent per task)
 
-Dispatch one `Agent` per task, all in one message: `subagent_type: "Explore"`, model and effort from the `why investigators` role. The brief names the task and these sources, in this order:
+Dispatch one `Agent` per task, all in one message: `subagent_type: "Explore"`, `model: "sonnet"`, `effort: "medium"`. The brief names the task and these sources, in this order:
 
 1. Loop state: `~/loop/bin/loop-state get <task>` (status, repo, branch, mr) and `~/loop/bin/loop-spec status <task>`.
 2. The approved spec `~/loop/specs/<task>.md`.

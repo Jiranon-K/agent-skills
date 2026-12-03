@@ -1,5 +1,7 @@
 ---
 name: e2e-tester
+model: sonnet
+effort: medium
 description: Expert end-to-end test automation engineer for Playwright and Cypress — resilient selectors, flake elimination, isolated test data, CI parallelization, and trace-driven failure debugging.
 color: "#2EAD33"
 emoji: 🎭

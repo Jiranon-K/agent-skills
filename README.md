@@ -1,16 +1,127 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="agent-skills: skills, agents, rules, and the Loop that takes a ticket to a verified merge request. 16 skills, 55 agents, 8 rules, 15 loop scripts." width="100%">
+  <img src="docs/assets/hero.png" alt="agent-skills. Agents design and build. You approve the design. You merge the patch. A ring of six stations: triage, design, your review, build, verdict, your merge." width="100%">
 </p>
 
 <p align="center">
-  <a href="#install"><img src="https://img.shields.io/badge/install-macOS%20%7C%20Linux%20%7C%20WSL2-1f1e1b?style=flat-square" alt="install on macOS, Linux or WSL2"></a>
+  My Claude Code setup in one repo: skills, global rules, subagents,<br>
+  and <b>Loop Engineering</b>, which takes a ticket to a merge request that another agent has verified.
+</p>
+
+<p align="center">
+  <a href="#install"><img src="docs/assets/button-install.png" alt="Install" width="260"></a>
+  <a href="#how-the-loop-works"><img src="docs/assets/button-loop.png" alt="See the Loop" width="260"></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20WSL2-1f1e1b?style=flat-square" alt="macOS, Linux or WSL2">
   <a href="https://claude.com/claude-code"><img src="https://img.shields.io/badge/Claude%20Code-setup-c15f3c?style=flat-square" alt="Claude Code setup"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6f6b62?style=flat-square" alt="MIT license"></a>
 </p>
 
-My Claude Code setup in one repo: the skills I use, the global instructions, a curated set of subagents, and Loop Engineering, which takes a ticket to a merge request that an independent agent has verified. Everything here uses example values. [Replace them](#replace-the-example-values) after you install.
+> [!IMPORTANT]
+> Every host, team, ticket key and username in this repo is an example value. `/jk-loop:setup` replaces them with yours after you install.
 
-## What is inside
+<a name="how-the-loop-works"></a>
+
+<h2><img src="docs/assets/heading-loop.png" alt="How the Loop works" width="100%"></h2>
+
+The Loop takes the cards assigned to you and turns each one into a merge request. Agents do the design and the build. You act twice per card: you approve its design, and you merge its MR. Each picture below adds one part to the one before it.
+
+<p align="center"><img src="docs/assets/flow-1.png" alt="Step 1. /jk-loop:start runs jk-loop:triage, which routes each card." width="100%"></p>
+
+**Triage reads your cards.** `/jk-loop:start` runs one round of `loop-run.sh`. The round runs `jk-loop:triage` once, headless. Triage labels each card with a route (agent or person) and a risk, asks one question on a card that is unclear, and prints one line per card that says where it goes next.
+
+<p align="center"><img src="docs/assets/flow-2.png" alt="Step 2. A card without a spec goes to jk-loop:design, which sends a package to /jk-loop:design-review, where you approve the design." width="100%"></p>
+
+**A card without a spec goes to a Designer.** `jk-loop:design` opens in its own terminal tab, in the repo's main checkout, and edits nothing there. It traces the code, lets two agents draft competing designs, asks a model from another vendor to judge them, and writes a spec. You read the package with `/jk-loop:design-review`. Nothing is built until you approve it.
+
+<p align="center"><img src="docs/assets/flow-3.png" alt="Step 3. A card with an approved spec goes to jk-loop:work, which opens the MR. loop-verifier gives PASS or FAIL per criterion. A FAIL goes back to jk-loop:work. A pass goes to /jk-loop:merge-approved, where you merge." width="100%"></p>
+
+**A card with an approved spec goes to a Worker.** `jk-loop:work` runs in its own git worktree and hands each kind of work to a named agent. `loop-verifier`, an agent that did not write the code, runs every acceptance criterion and records `PASS`, `PASS+NOTES` or `FAIL`. A `FAIL` goes back to the Worker. You merge with `/jk-loop:merge-approved`, which merges only a patch with a current pass.
+
+<p align="center"><img src="docs/assets/flow-4.png" alt="Step 4. Every Designer and Worker calls loop-next when it ends, and loop-next starts the next round." width="100%"></p>
+
+**Every session ends by starting the next round.** A Designer or Worker calls `loop-next` when it ends, and `loop-next` runs the next round. Nothing runs on a timer. One `/jk-loop:start` keeps the Loop going until no card is left, or until you type `/jk-loop:start stop`.
+
+Each session opens as a tab in [Orca](https://orca.dev), or in the terminal `LOOP_TERMINAL` names in `~/loop/config.sh` (`kitty`, `ghostty` or `foot`). You can watch any session and type into it.
+
+<details>
+<summary><b>The commands you use</b></summary>
+
+| To | Type |
+| --- | --- |
+| Run one round | `/jk-loop:start` |
+| Run one card only | `/jk-loop:start <task>` |
+| Pause or resume the chain | `/jk-loop:start stop`, then `/jk-loop:start resume` |
+| See every card by stage | `/jk-loop:board` |
+| Review a design | `/jk-loop:design-review <task>` |
+| Merge a verified MR | `/jk-loop:merge-approved <task>` |
+| Explain a card from its record | `/jk-loop:explain <task>` |
+
+</details>
+
+<a name="install"></a>
+
+<h2><img src="docs/assets/heading-install.png" alt="Install" width="100%"></h2>
+
+You need macOS, Linux or WSL2, Claude Code, and git.
+
+1. Clone the repo.
+
+   ```bash
+   git clone git@github.com:Jiranon-K/agent-skills.git ~/Home/agent-skills
+   ```
+
+2. Look at what the script will do, then run it.
+
+   ```bash
+   ~/Home/agent-skills/scripts/install.sh --dry-run
+   ~/Home/agent-skills/scripts/install.sh
+   ```
+
+3. Open Claude Code and type `/jk-loop:setup`. It asks one question at a time: programs, plugins, hooks, your tracker, your repos, GitLab hosts and the terminal. It looks each answer up first, skips what is already done, and checks the result.
+
+`/jk-loop:setup check` and `loop/bin/loop-doctor` only report what is still missing.
+
+The script installs each file in one of two ways:
+
+- **Linked.** Generic skills and the Loop scripts are symlinks into this repo, so `git pull` updates them.
+- **Copied once.** A file that holds your own values is a template. The script copies it only when it is missing and never overwrites it. The `jk-loop` plugin is one of these. It lands in `~/.claude/skills/jk-loop`, where Claude Code loads it as `jk-loop@skills-dir`.
+
+`--force` replaces existing generic skills only, and moves the old ones to `~/.claude/backups/`.
+
+<details>
+<summary><b>The example values to replace</b></summary>
+
+| Placeholder | Means |
+| --- | --- |
+| `gitlab.example.com`, `example-team` | Your GitLab host and group |
+| `workspace.example.com`, `APP-*`, `PB-*`, `ABC-*` | Your tracker URL and space keys, in `~/loop/workspace.md` |
+| `project-a` / `web-app`, `project-b` / `project-b-web`, `project-b-api` | Your workspace folders and repos |
+| `owner:you`, `your.username`, `@you` | Your MR label and usernames |
+
+</details>
+
+<a name="what-keeps-it-safe"></a>
+
+<h2><img src="docs/assets/heading-gates.png" alt="What keeps it safe" width="100%"></h2>
+
+Sessions ask for no permission while they work. These limits hold instead:
+
+- **A verdict covers one patch.** `loop-verdict` keys each verdict to the `git patch-id` of the branch. A new commit that changes the patch makes the verdict stale. A rebase that keeps the patch does not.
+- **One script per risky action.** A Worker pushes only with `loop-push`, opens an MR only with `loop-mr`, and merges only through `loop-merge` inside `/jk-loop:merge-approved`.
+- **An MR body that must be complete.** `loop-mr` sends nothing unless the description has Why, What changed, Scope, Blast Radius and Verification.
+- **Deny lists.** `WORKER_DENY` and `DESIGNER_DENY` in `loop/bin/loop-run.sh` block force-push, merge, reset, reading `.env*`, and approving a spec.
+- **Only you approve a spec.** No agent can run `loop-spec approve`.
+
+> [!NOTE]
+> The verifier runs inside the Worker's session. Its independence is a rule in the `jk-loop:work` skill, and the harness cannot enforce it.
+
+Logs, state and summaries stay in `~/loop` on your machine and are never committed.
+
+<a name="what-is-inside"></a>
+
+<h2><img src="docs/assets/heading-inside.png" alt="What is inside" width="100%"></h2>
 
 | Folder | Count | Holds |
 | :--- | :--- | :--- |
@@ -18,112 +129,36 @@ My Claude Code setup in one repo: the skills I use, the global instructions, a c
 | [plugins/jk-loop/](plugins/jk-loop) | 15 | The `jk-loop` plugin: the Loop skills, called as `/jk-loop:<name>` |
 | [claude/agents/](claude/agents) | 55 | Subagents, one folder per category |
 | [claude/rules/](claude/rules) | 8 | Code style, testing, self-improvement, explanation style, worktree commands, and three pstack rules |
-| [loop/](loop) | 19 | The Loop Engineering runner, its scripts, and their tests |
+| [loop/](loop) | 23 | The Loop runner, its scripts, and their tests |
 | [scheduled/](scheduled) | 1 | The `daily-standup` task |
 | [plugins.md](plugins.md) | 9 | Plugins to install with `claude plugin`. Their skills are not copied here |
 | [docs/prompting-patterns.md](docs/prompting-patterns.md) | 11 | Prompts to copy. Reference only, never loaded |
 
-## Install
-
-```bash
-git clone git@github.com:Jiranon-K/agent-skills.git ~/Home/agent-skills
-~/Home/agent-skills/scripts/install.sh --dry-run
-~/Home/agent-skills/scripts/install.sh
-```
-
-The script installs each file in one of two ways:
-
-- **Linked.** Generic skills and the Loop scripts are symlinks into this repo, so `git pull` updates them.
-- **Copied once.** Everything that holds your own values is a template. The script copies it only when it is missing and never overwrites it. The `jk-loop` plugin is one of these: it is copied to `~/.claude/skills/jk-loop`, where Claude Code loads it as `jk-loop@skills-dir`.
-
-To take only the Loop skills, install the plugin from this repo's marketplace. It carries the example values, and the Loop still needs the scripts under `loop/` that the install script links.
-
-```
-/plugin install jk-loop --marketplace Jiranon-K/agent-skills
-```
-
-`--force` replaces existing generic skills only, and moves the old ones to `~/.claude/backups/`.
-
-After the script, open Claude Code and type `/jk-loop:setup`. It interviews you one question at a time and fills in the rest: programs, plugins, hooks, your tracker, repos, GitLab hosts and the terminal. It looks each answer up first, skips what is already done, and proves the result. `/jk-loop:setup check` only reports. On Windows the Loop runs inside WSL2.
-
-`loop/bin/loop-doctor` is the same check without Claude: one `ok`, `need` or `opt` line per target.
-
-### Replace the example values
-
-`/jk-loop:setup` does this. By hand, these are the placeholders:
-
-| Placeholder | Means |
-| --- | --- |
-| `gitlab.example.com`, `example-team` | Your GitLab host and group |
-| `workspace.example.com`, `APP-*`, `PB-*` | Your tracker URL and space keys, in `~/loop/workspace.md` |
-| `project-a` / `web-app`, `project-b` / `project-b-web`, `project-b-api` | Your workspace folders and repos |
-| `owner:you`, `your.username`, `@you` | Your MR label and usernames |
-
-## Work a ticket by hand
-
-These are the steps I run in one session, in order. Step 4 is for big work only.
-
-| # | Stage | Run |
-| --- | --- | --- |
-| 1 | Understand the ticket | `/pstack:teach <ticket>` |
-| 2 | Stress-test the plan | `/mattpocock-skills:grilling` |
-| 3 | Write the spec | `/mattpocock-skills:to-spec` |
-| 4 | Split into tickets | `/mattpocock-skills:to-tickets` |
-| 5 | Build from the spec | `/mattpocock-skills:implement-spec` |
-| 6 | Review the diff | `/mattpocock-skills:code-review` |
-
-## Loop Engineering
-
-<p align="center"><img src="docs/assets/loop.png" alt="Loop Engineering. Row one: /jk-loop:start, jk-loop:triage, jk-loop:design, then you approve the design with /jk-loop:design-review. Row two: jk-loop:work builds and opens the MR, loop-verifier gives PASS or FAIL, loop-watch reports READY, WAITING or BLOCKED, then you merge with /jk-loop:merge-approved. A FAIL goes back to jk-loop:work." width="100%"></p>
-
-The Loop takes the tasks assigned to you from card to merge request. You act twice per task: you approve its design, and you merge its MR.
-
-1. **Start.** Type `/jk-loop:start` for one round, or `/jk-loop:start <task>` for one task. Nothing runs on a timer. When a session ends or a design is approved, `loop-next` starts the next round until you type `/jk-loop:start stop`.
-2. **Triage.** `jk-loop:triage` routes each task to an agent or to a person, labels its type and risk, and asks one question on the card when the task is unclear.
-3. **Design.** `jk-loop:design` reads the code, compares at least two candidate designs, and proposes a spec. A bug gets a mechanism and a repro instead of a new structure.
-4. **Your design gate.** `/jk-loop:design-review` shows what will be built and a table of where the candidates differed, what was chosen, and why. Nothing is built until you approve.
-5. **Build.** `jk-loop:work` follows a playbook for the task's type and gives each kind of work to a named agent. It opens the MR ready, never as a Draft.
-6. **Verdict.** The `loop-verifier` agent, which did not write the code, runs each acceptance criterion against the commits in the worktree before they are pushed, so a `FAIL` is fixed without starting a pipeline, and posts `PASS`, `PASS+NOTES`, or `FAIL` on the MR.
-7. **Watch.** `loop-watch` asks every gate of the merge and prints `READY`, `WAITING`, or `BLOCKED`. The Worker fixes a failed pipeline or answers a review thread itself, twice at most.
-8. **Your merge gate.** `/jk-loop:merge-approved` merges only a patch with a current pass.
-
-Each session opens as a tab in [Orca](https://orca.dev), or in the terminal `LOOP_TERMINAL` names in `~/loop/config.sh`: `kitty`, `ghostty` (macOS) or `foot` (Linux, one window per session). Outside Orca a session lives only as long as its tab. For Orca, install the app, then add one folder as its workspace with `orca repo add --path <folder>`. The workspace is `~/Home` unless `LOOP_ORCA_WORKSPACE` names another folder.
-
-### What keeps the gates real
-
-- **A verdict covers one patch.** `loop-verdict` keys it by the `git patch-id` of the branch against its fork point. A new commit makes the verdict stale. A PASS counts only when the transcript of the `loop-verifier` that recorded it shows it, or the owner recorded it in a session that is not the Worker's. A rebase that keeps the patch does not.
-- **One script per risky action.** A Worker pushes only with `loop-push`, opens an MR only with `loop-mr`, and merges only inside `/jk-loop:merge-approved` with `loop-merge`.
-- **A refused MR body.** `loop-mr` sends nothing unless the description has Why, What changed, Scope, Blast Radius, and Verification, with a diagram and a before and after.
-- **Deny lists.** Sessions ask for no permission. `WORKER_DENY` and `DESIGNER_DENY` in `loop/bin/loop-run.sh` block force-push, merge, reset, `.env*`, and spec approval.
-- **One limit you should know.** The verifier runs inside the Worker's session, so its independence is a rule in the `jk-loop:work` skill. The harness cannot enforce it.
-
-Logs, state, and summaries stay in `~/loop` and are never committed.
-
 <details>
-<summary><b>Loop scripts</b></summary>
+<summary><b>All 23 Loop scripts</b></summary>
 
 | Script | Owns |
 | --- | --- |
 | `loop-run.sh` | One round: clean up, triage, open Designers and Workers |
 | `loop-next` | Starting the next round when a session ends |
-| `loop-orca` | Opening, watching and closing every session, in Orca or in the terminal `LOOP_TERMINAL` names (`loop/terminal/`) |
-| `loop-state` | Each task's status, worktree path, session id, and verdict |
+| `loop-orca` | Opening, watching and closing every session, in Orca or in the terminal `LOOP_TERMINAL` names |
+| `loop-state` | Each task's status, worktree path, session id, verdict and base branch |
 | `loop-spec` | Design status, approval, and the decision log |
 | `loop-ask` | One read-only question to a model from another vendor |
 | `loop-heavy` | One heavy command at a time across Workers |
 | `loop-push` | The only push a Worker can do |
 | `loop-mr` | Opening and editing the MR |
 | `loop-verdict` | Recording the verifier's verdict and checking that it is current |
-| `loop-watch` | Whether an MR is merge-ready |
+| `loop-watch` | Whether an MR is merge-ready: `READY`, `WAITING` or `BLOCKED` |
 | `loop-stalled` | Which tasks stand still, read-only |
 | `loop-merge` | The gates and the merge behind `/jk-loop:merge-approved` |
-| `loop-sync-epic` | The MR that brings develop into an Epic branch before the next card |
+| `loop-sync-epic` | The MR that brings the base branch into an Epic branch before the next card |
 | `loop-upload` | Uploading e2e screenshots, video and the trace to the MR, after `loop-scrub` |
 | `loop-scrub` | Taking passwords and session tokens out of traces and logs |
 | `loop-browser` | One Playwright CLI browser per task, signed in, on test hosts only |
 | `loop-login` | Test accounts in the macOS Keychain, pasted through the clipboard |
 | `loop-preview` | The dev server of a task's branch |
-| `loop-learn` | Rules proposed from your own corrections, each with evidence, a diff and a replay; nothing is written before you approve it |
+| `loop-learn` | Rules proposed from your own corrections, each with evidence, a diff and a replay. Nothing is written before you approve it |
 | `loop-doctor` | What this machine still needs before the Loop can run, read-only |
 | `loop-env-example` | Adding key names to a tracked `.env.example` |
 | `loop-clean` | Archiving finished tasks and removing their worktrees |
@@ -131,8 +166,6 @@ Logs, state, and summaries stay in `~/loop` and are never committed.
 Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
 
 </details>
-
-## Skills
 
 <details>
 <summary><b>All 19 skills</b></summary>
@@ -149,8 +182,8 @@ Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
 | jk-loop plugin | `jk-loop:design-review`, `jk-loop:merge-approved`, `jk-loop:e2e` | Your gates: approve the design, merge the MR, run browser e2e by hand |
 | jk-loop plugin | `jk-loop:summary`, `jk-loop:board`, `jk-loop:explain` | Read-only views: what ran, every task by stage, one task explained from its record |
 | jk-loop plugin | `jk-loop:sprint-test` | Tests the sprint's cards with headless Playwright, with a checklist and a result per card |
-| jk-loop plugin | `jk-loop:test-login` | How a page is tested in a browser: Playwright, logged in to a local, dev or staging site with a stored test account, without showing the password |
-| jk-loop plugin | `jk-loop:reflect` | Proposes edits to the loop skills from the week's sessions |
+| jk-loop plugin | `jk-loop:test-login` | Tests a page in a browser with Playwright, logged in to a local, dev or staging site with a stored test account, without showing the password |
+| jk-loop plugin | `jk-loop:reflect` | Proposes edits to the Loop skills from the week's sessions |
 
 </details>
 
@@ -173,15 +206,73 @@ Most agents are adapted from [msitarzewski/agency-agents](https://github.com/msi
 
 </details>
 
-## Scheduled task
+<a name="questions"></a>
 
-| Task | When | What |
+<h2><img src="docs/assets/heading-faq.png" alt="Questions" width="100%"></h2>
+
+<details>
+<summary><b>Can I take only the Loop skills?</b></summary>
+
+Yes. Install the plugin from this repo's marketplace:
+
+```
+/plugin install jk-loop --marketplace Jiranon-K/agent-skills
+```
+
+The plugin carries the example values. The Loop still needs the scripts under `loop/`, which `scripts/install.sh` links into `~/loop/bin`.
+
+</details>
+
+<details>
+<summary><b>Which models does the Loop use?</b></summary>
+
+Sonnet by default. Triage and the Worker run Sonnet at medium effort, and the Designer runs Sonnet at high effort. Every session starts with `CLAUDE_CODE_SUBAGENT_MODEL=sonnet`, so a subagent that names no model runs on Sonnet too. The design judge comes from another vendor through `loop-ask`, with Claude Opus as the second judge. Change a session's model in `open_session` in `loop/bin/loop-run.sh`.
+
+</details>
+
+<details>
+<summary><b>Does anything run while I am away?</b></summary>
+
+Only the chain you started. Nothing in the Loop runs on a timer. Each round starts because you typed `/jk-loop:start` or because a session ended and called `loop-next`. `/jk-loop:start stop` pauses the chain. Sessions already open keep working, and no new round starts until `/jk-loop:start resume`.
+
+</details>
+
+<details>
+<summary><b>Does it work on Windows?</b></summary>
+
+Inside WSL2. `/jk-loop:setup` tells you how to get there when you run it on Windows itself.
+
+</details>
+
+<details>
+<summary><b>I want to work a ticket by hand, without the Loop</b></summary>
+
+These are the steps I run in one session, in order. Step 4 is for big work only.
+
+| # | Stage | Run |
 | --- | --- | --- |
-| `daily-standup` | 17:47, Monday to Friday | Writes the standup for Discord from the day's sessions and git activity |
+| 1 | Understand the ticket | `/pstack:teach <ticket>` |
+| 2 | Stress-test the plan | `/mattpocock-skills:grilling` |
+| 3 | Write the spec | `/mattpocock-skills:to-spec` |
+| 4 | Split into tickets | `/mattpocock-skills:to-tickets` |
+| 5 | Build from the spec | `/mattpocock-skills:implement-spec` |
+| 6 | Review the diff | `/mattpocock-skills:code-review` |
 
-## The images
+</details>
 
-`scripts/readme-art.py --fonts <folder of the .ttf files>` draws both images. [docs/assets/design-philosophy.md](docs/assets/design-philosophy.md) describes the style.
+<details>
+<summary><b>How are the images made?</b></summary>
+
+`scripts/readme-art.py --fonts <folder of the .ttf files>` draws every image in `docs/assets/`, and counts the skills, agents, rules and scripts from the repo for the hero. It needs Pillow and the Instrument Serif, Instrument Sans and Geist Mono fonts. [docs/assets/design-philosophy.md](docs/assets/design-philosophy.md) describes the style.
+
+</details>
+
+<details>
+<summary><b>What else runs on a schedule?</b></summary>
+
+`daily-standup`, at 17:47 Monday to Friday. It writes the standup for Discord from the day's sessions and git activity.
+
+</details>
 
 ---
 

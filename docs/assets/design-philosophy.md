@@ -13,3 +13,5 @@ A design philosophy for the images in this repo. `scripts/readme-art.py` draws t
 **Type.** Words are rare and each has a job. A tall, calm serif names the thing once, at scale. A monospace face whispers the labels in capitals, because they are readings, not sentences. A plain sans carries the one line of explanation that the forms cannot. No word is decoration, no label touches another, and nothing leaves the page.
 
 **Hierarchy.** One thing is large, one thing is colored, and the rest is quiet. A reader should know where to look before knowing what the image is about. Master-level execution here means the hierarchy survives being seen at half size, in passing, on a bright or a dark page.
+
+**Sections.** Each README section opens on a band of the accent, tilted a few degrees, with its name in the serif and one small figure on a white badge at the right. The flow is never shown whole at first. It is drawn four times, and each drawing outlines in the accent the one part it adds.

@@ -46,7 +46,7 @@ You orchestrate (Opus) and write no production code yourself, with one exception
 | Implementation in a backend repo | `backend-dev` | `haiku` | `high` |
 | The fix of a `type:bug` task, and every fix round of step 7 | `minimal-fix` | `haiku` | `high` |
 | A `type:docs` task | `docs-writer` | `haiku` | `high` |
-| The e2e test per acceptance criterion of a UI change (step 5) | `e2e-tester` | `haiku` | `high` |
+| The e2e test per acceptance criterion of a UI change (step 5) | `e2e-tester` | `sonnet` | `high` |
 | Finding files, summarizing a log | `Explore` | `haiku` | `high` |
 | Review (step 6) | `loop-reviewer`, plus `security-reviewer` for `risk:high` | `sonnet` | `high` |
 | Adversaries (step 6, `risk:high` only) | `Explore` | the `interrogate reviewers` line | as on that line |

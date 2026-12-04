@@ -197,7 +197,7 @@ Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
 | testing | `e2e-tester` `test-results-analyzer` |
 | security | `security-reviewer` |
 
-The Loop starts eleven of them by name: `frontend-dev`, `backend-dev`, `minimal-fix`, `docs-writer`, `e2e-tester`, `test-results-analyzer`, `git-helper`, `codebase-guide`, `security-reviewer`, `loop-reviewer`, and `loop-verifier`.
+The Loop starts nine of them by name: `frontend-dev`, `backend-dev`, `minimal-fix`, `docs-writer`, `e2e-tester`, `codebase-guide`, `security-reviewer`, `loop-reviewer`, and `loop-verifier`.
 
 Most agents are adapted from [msitarzewski/agency-agents](https://github.com/msitarzewski/agency-agents). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

@@ -1,0 +1,98 @@
+#!/bin/bash
+set -u
+cd "$(dirname "$0")/../.."
+REPO="$(pwd)"
+
+TMP=$(mktemp -d)
+cleanup() {
+  for pid in $(lsof -nP -t -iTCP:"$LOOP_E2E_PORT" -sTCP:LISTEN 2>/dev/null); do kill "$pid" 2>/dev/null; done
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+export LOOP_DIR="$TMP/loop" LOOP_E2E_REPO=app LOOP_E2E_POLL=1 LOOP_E2E_BOOT=30
+export LOOP_E2E_PORT=$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+E2E="$REPO/loop/bin/loop-e2e"
+LOCK="$LOOP_DIR/state/e2e.lock"
+STUB="$TMP/stub.py"
+mkdir -p "$LOOP_DIR/state" "$TMP/a" "$TMP/b"
+echo "site-a" > "$TMP/a/marker.txt"
+echo "site-b" > "$TMP/b/marker.txt"
+
+cat > "$STUB" <<'PY'
+import http.server, socketserver, sys
+socketserver.TCPServer.allow_reuse_address = True
+with socketserver.TCPServer(("localhost", int(sys.argv[1])), http.server.SimpleHTTPRequestHandler) as server:
+    print("Compiled successfully.", flush=True)
+    server.serve_forever()
+PY
+export LOOP_E2E_SERVE="python3 -I $STUB $LOOP_E2E_PORT"
+FETCH="curl -s http://localhost:$LOOP_E2E_PORT/marker.txt"
+
+PASS=0 FAIL=0
+ok()   { PASS=$((PASS + 1)); }
+fail() { FAIL=$((FAIL + 1)); echo "FAIL: $1"; }
+eq()   { [ "$2" = "$3" ] && ok || fail "$1: expected '$3', got '$2'"; }
+code() { "$@" >/dev/null 2>&1; echo $?; }
+port_busy() { lsof -nP -t -iTCP:"$LOOP_E2E_PORT" -sTCP:LISTEN >/dev/null 2>&1 && echo busy || echo free; }
+lock_state() { [ -d "$LOCK" ] && echo held || echo free; }
+wait_for_port() { local i=0; while [ "$(port_busy)" = free ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done; }
+
+eq "the command sees the served folder" "$("$E2E" EX-1 --serve "$TMP/a" $FETCH)" "site-a"
+eq "the server is stopped after the run" "$(port_busy)" "free"
+eq "the lock is freed after the run" "$(lock_state)" "free"
+eq "the command's exit code is kept" "$(code "$E2E" EX-1 --serve "$TMP/a" sh -c 'exit 4')" "4"
+eq "a failed command still stops the server" "$(port_busy)" "free"
+eq "each run adds a line to e2e.tsv" "$(wc -l < "$LOOP_DIR/state/e2e.tsv" | tr -d ' ')" "2"
+eq "the line holds task, exit and command" "$(tail -1 "$LOOP_DIR/state/e2e.tsv" | cut -f2,5,6)" "$(printf 'EX-1\t4\tsh -c exit 4')"
+
+"$E2E" EX-1 --serve "$TMP/a" sh -c "sleep 2; $FETCH" > "$TMP/out-a" 2>"$TMP/err-a" &
+first=$!
+sleep 0.5
+"$E2E" EX-2 --serve "$TMP/b" sh -c "$FETCH" > "$TMP/out-b" 2>"$TMP/err-b" &
+second=$!
+wait "$first"; first_code=$?
+wait "$second"; second_code=$?
+eq "two runs at once both pass" "$first_code $second_code" "0 0"
+eq "the first run serves its own folder" "$(cat "$TMP/out-a")" "site-a"
+eq "the second run waits, then serves its own folder" "$(cat "$TMP/out-b")" "site-b"
+eq "the second run said it waited" "$(grep -c 'waiting for the e2e port' "$TMP/err-b")" "1"
+
+"$E2E" EX-1 --serve "$TMP/a" sleep 30 >/dev/null 2>&1 &
+stopped=$!
+wait_for_port
+sleep 0.5
+kill -TERM "$stopped"
+wait "$stopped"; stopped_code=$?
+eq "a stopped run exits 143" "$stopped_code" "143"
+eq "a stopped run stops its server" "$(port_busy)" "free"
+eq "a stopped run frees the lock" "$(lock_state)" "free"
+
+set -m
+(cd "$TMP/b" && exec python3 -I "$STUB" "$LOOP_E2E_PORT") >/dev/null 2>&1 &
+orphan=$!
+set +m
+wait_for_port
+mkdir -p "$LOCK"
+echo 999999 > "$LOCK/owner"
+echo "$orphan" > "$LOCK/server"
+eq "a lock left by a killed run is taken over" "$("$E2E" EX-1 --serve "$TMP/a" $FETCH 2>/dev/null)" "site-a"
+eq "the killed run's server is stopped" "$(kill -0 "$orphan" 2>/dev/null && echo alive || echo gone)" "gone"
+
+(cd "$TMP/b" && exec python3 -I "$STUB" "$LOOP_E2E_PORT") >/dev/null 2>&1 &
+foreign=$!
+wait_for_port
+eq "a server outside loop-e2e keeps the port busy" "$(LOOP_E2E_WAIT=2 code "$E2E" EX-1 --serve "$TMP/a" true)" "75"
+eq "a server outside loop-e2e is never killed" "$(kill -0 "$foreign" 2>/dev/null && echo alive || echo gone)" "alive"
+eq "a busy port frees the lock" "$(lock_state)" "free"
+kill "$foreign"; wait "$foreign" 2>/dev/null
+
+eq "the login runs before the command, against the served port" "$(LOOP_E2E_LOGIN_app="$FETCH > login.txt" "$E2E" EX-1 --serve "$TMP/a" cat "$TMP/a/login.txt")" "site-a"
+eq "the login gets the repo's environment" "$(LOOP_E2E_ENV_app='SITE=local' LOOP_E2E_LOGIN_app='echo $SITE > env.txt' "$E2E" EX-1 --serve "$TMP/a" cat "$TMP/a/env.txt")" "local"
+eq "a failed login stops the run" "$(LOOP_E2E_LOGIN_app='exit 1' code "$E2E" EX-1 --serve "$TMP/a" true)" "1"
+eq "a failed login stops the server" "$(port_busy)" "free"
+eq "a server that fails to compile exits 70" "$(LOOP_E2E_SERVE='echo Failed to compile; sleep 30' code "$E2E" EX-1 --serve "$TMP/a" true)" "70"
+eq "a failed compile frees the lock" "$(lock_state)" "free"
+eq "a run with no task and command is a usage error" "$(code "$E2E" EX-1)" "2"
+
+echo "loop-e2e: $PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]

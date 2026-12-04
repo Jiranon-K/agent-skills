@@ -1,0 +1,159 @@
+#!/bin/bash
+set -u
+set -m
+
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+[ -f "$LOOP_DIR/config.sh" ] && . "$LOOP_DIR/config.sh"
+STATE_DIR="$LOOP_DIR/state"
+LOCK="$STATE_DIR/e2e.lock"
+LOG="$STATE_DIR/e2e.tsv"
+PORT="${LOOP_E2E_PORT:-4200}"
+WAIT_LIMIT="${LOOP_E2E_WAIT:-3600}"
+BOOT_LIMIT="${LOOP_E2E_BOOT:-600}"
+POLL="${LOOP_E2E_POLL:-5}"
+READY="${LOOP_E2E_READY:-Compiled successfully|bundle generation complete}"
+BROKEN="${LOOP_E2E_BROKEN:-Failed to compile|bundle generation failed|EADDRINUSE|heap out of memory}"
+
+usage() {
+  cat >&2 <<'USAGE'
+loop-e2e lends the one e2e port to one browser run at a time.
+
+  loop-e2e <task> [--serve <dir>] <command...>
+
+It waits for the port's lock, serves <dir> (default: the task's worktree) with the repo's dev command,
+waits for the compile, logs in from the task's worktree, runs <command> in the current folder, then stops the server and frees the
+lock, also when the command fails or the run is stopped. Exit code: the command's, 75 when the port stays
+busy, 70 when the server does not come up.
+
+Config, per repo key (from loop-state): LOOP_DEV_<repo> serves, LOOP_E2E_LOGIN_<repo> logs in,
+LOOP_E2E_ENV_<repo> holds the assignments the login and the command run with. LOOP_E2E_PORT (4200).
+Each run appends to state/e2e.tsv: time, task, seconds waited, seconds run, exit code, command.
+USAGE
+  exit 2
+}
+
+die() { echo "loop-e2e: $*" >&2; exit "${2:-1}"; }
+
+repo_value() {
+  local name
+  name="$1_$(echo "$REPO" | tr -c 'A-Za-z0-9\n' '_')"
+  eval "printf '%s' \"\${$name:-}\""
+}
+
+port_owner() { lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null | head -1; }
+
+alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
+
+stop_group() {
+  local group="$1"
+  alive "$group" || return 0
+  kill -TERM -- "-$group" 2>/dev/null
+  local tries=0
+  while alive "$group" && [ "$tries" -lt 20 ]; do sleep 0.5; tries=$((tries + 1)); done
+  alive "$group" && kill -KILL -- "-$group" 2>/dev/null
+  return 0
+}
+
+take_stale_lock() {
+  local owner server
+  owner=$(cat "$LOCK/owner" 2>/dev/null)
+  if [ -z "$owner" ]; then
+    [ -n "$(find "$LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ] || return 1
+  fi
+  alive "$owner" && return 1
+  [ "$(cat "$LOCK/owner" 2>/dev/null)" = "$owner" ] || return 1
+  server=$(cat "$LOCK/server" 2>/dev/null)
+  stop_group "$server"
+  rm -rf "$LOCK"
+  echo "loop-e2e: took over the lock of a run that is gone (pid ${owner:-none})" >&2
+  return 0
+}
+
+[ $# -ge 2 ] || usage
+TASK="$1"
+shift
+SERVE_DIR=""
+if [ "$1" = "--serve" ]; then
+  [ $# -ge 3 ] || usage
+  SERVE_DIR="$2"
+  shift 2
+fi
+
+REPO="${LOOP_E2E_REPO:-$("$LOOP_DIR/bin/loop-state" get "$TASK" repo 2>/dev/null)}"
+[ -n "$REPO" ] || die "no repo known for $TASK"
+SERVE_CMD="${LOOP_E2E_SERVE:-$(repo_value LOOP_DEV)}"
+[ -n "$SERVE_CMD" ] || die "no dev command: set LOOP_DEV_$(echo "$REPO" | tr -c 'A-Za-z0-9\n' '_') in config.sh"
+LOGIN_CMD="$(repo_value LOOP_E2E_LOGIN)"
+RUN_ENV="$(repo_value LOOP_E2E_ENV)"
+WORKTREE="$("$LOOP_DIR/bin/loop-state" path "$REPO" "$TASK" 2>/dev/null)"
+[ -n "$SERVE_DIR" ] || SERVE_DIR="$WORKTREE"
+[ -d "$SERVE_DIR" ] || die "nothing to serve at '$SERVE_DIR'"
+[ -d "$WORKTREE" ] || WORKTREE="$SERVE_DIR"
+mkdir -p "$STATE_DIR"
+
+waited=0
+said=""
+until mkdir "$LOCK" 2>/dev/null; do
+  take_stale_lock && continue
+  [ "$waited" -ge "$WAIT_LIMIT" ] && die "the e2e port stayed busy for $WAIT_LIMIT seconds (held by pid $(cat "$LOCK/owner" 2>/dev/null))" 75
+  [ -z "$said" ] && echo "loop-e2e: waiting for the e2e port (held by pid $(cat "$LOCK/owner" 2>/dev/null))" >&2 && said=1
+  sleep "$POLL"
+  waited=$((waited + POLL))
+done
+echo $$ > "$LOCK/owner"
+
+SERVER=""
+COMMAND=""
+finish() {
+  local status=$?
+  trap - EXIT INT TERM HUP
+  stop_group "$COMMAND"
+  stop_group "$SERVER"
+  rm -rf "$LOCK"
+  exit "$status"
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+foreign=$(port_owner)
+while [ -n "$foreign" ]; do
+  [ "$waited" -ge "$WAIT_LIMIT" ] && die "port $PORT is served by pid $foreign ($(lsof -a -p "$foreign" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')), outside loop-e2e" 75
+  [ -z "$said" ] && echo "loop-e2e: port $PORT is served by pid $foreign outside loop-e2e; waiting" >&2 && said=1
+  sleep "$POLL"
+  waited=$((waited + POLL))
+  foreign=$(port_owner)
+done
+
+started=$(date +%s)
+SERVER_LOG="$STATE_DIR/e2e-serve-$TASK.log"
+(cd "$SERVE_DIR" && exec /bin/bash -c "$SERVE_CMD") > "$SERVER_LOG" 2>&1 &
+SERVER=$!
+disown "$SERVER"
+echo "$SERVER" > "$LOCK/server"
+
+booted=0
+while [ "$booted" -lt "$BOOT_LIMIT" ]; do
+  grep -qE "$BROKEN" "$SERVER_LOG" 2>/dev/null && die "the dev server failed, see $SERVER_LOG" 70
+  alive "$SERVER" || die "the dev server stopped, see $SERVER_LOG" 70
+  grep -qE "$READY" "$SERVER_LOG" 2>/dev/null && break
+  sleep 1
+  booted=$((booted + 1))
+done
+[ "$booted" -lt "$BOOT_LIMIT" ] || die "the dev server did not compile in $BOOT_LIMIT seconds, see $SERVER_LOG" 70
+
+if [ -n "$LOGIN_CMD" ]; then
+  (cd "$WORKTREE" && exec env $RUN_ENV /bin/bash -c "$LOGIN_CMD") &
+  COMMAND=$!
+  wait "$COMMAND" || die "the login failed" 1
+  COMMAND=""
+fi
+
+env $RUN_ENV "$@" &
+COMMAND=$!
+wait "$COMMAND"
+status=$?
+COMMAND=""
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$TASK" "$waited" "$(( $(date +%s) - started ))" "$status" "$*" >> "$LOG"
+exit "$status"

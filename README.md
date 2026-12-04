@@ -146,6 +146,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-spec` | Design status, approval, and the decision log |
 | `loop-ask` | One read-only question to a model from another vendor |
 | `loop-heavy` | One heavy command at a time across Workers; logs wait and run seconds to `state/heavy.tsv` |
+| `loop-e2e` | Lends the one e2e port to one browser run: serve, log in, run, stop; logs to `state/e2e.tsv` |
 | `loop-timing` | Where a Worker spent its time, by phase, from its transcripts |
 | `loop-push` | The only push a Worker can do |
 | `loop-mr` | Opening and editing the MR |

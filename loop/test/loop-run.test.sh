@@ -126,7 +126,7 @@ eq "pstack link points at the plugin" "$(readlink "$LOOP/pstack")" "$FAKE_HOME/.
 eq "worker is started for the ready spec" "$(state get EX-2 status)" "working"
 eq "worker session runs jk-loop:work" "$(session_field "loop EX-2" command)" "/jk-loop:work EX-2 web-app medium"
 eq "worker session asks for no permission" "$(session_field "loop EX-2" mode)" "bypassPermissions"
-eq "worker session runs on Sonnet medium" "$(session_field "loop EX-2" model)" "sonnet --effort medium"
+eq "worker session runs on Opus medium" "$(session_field "loop EX-2" model)" "opus --effort medium"
 eq "worker session opens in a worktree named after its task" "$(session_field "loop EX-2" folder)" "$TMP/web-app/.claude/worktrees/EX-2"
 case "$(session_field "loop EX-2" deny)" in *"loop-spec approve"*) ok ;; *) fail "worker may not approve a spec" ;; esac
 case "$(session_field "loop EX-2" deny)" in *"Bash(git push:*)"*"Read(**/.env*)"*|*"Read(**/.env*)"*"Bash(git push:*)"*) ok ;; *) fail "worker may not push or read .env" ;; esac

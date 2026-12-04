@@ -37,22 +37,22 @@ Read first: `~/loop/workspace.md` (tracker facts), the repo's section in `~/Home
 
 ## Agents
 
-You orchestrate (Sonnet) and write no production code yourself, with one exception: a change where the brief would be longer than the diff. That holds only when all of these are true: the production diff is one file and at most 20 lines, the sketch already gives the signature, the risk is not high. Then write it yourself, test first, log `implemented inline` with `loop-spec log`, and stop and hand it to an agent when it grows past the limit. Review, adversaries and the verdict stay as they are. Every subagent is a named agent: pick `subagent_type` from this table, pass its `model` and `effort` on the `Agent` call even when the agent's own file says otherwise, and never start an `Agent` call without a `subagent_type`.
+You orchestrate (Opus) and write no production code yourself, with one exception: a change where the brief would be longer than the diff. That holds only when all of these are true: the production diff is one file and at most 20 lines, the sketch already gives the signature, the risk is not high. Then write it yourself, test first, log `implemented inline` with `loop-spec log`, and stop and hand it to an agent when it grows past the limit. Review, adversaries and the verdict stay as they are. Every subagent is a named agent: pick `subagent_type` from this table, pass its `model` and `effort` on the `Agent` call even when the agent's own file says otherwise, and never start an `Agent` call without a `subagent_type`.
 
 | Work | `subagent_type` | `model` | `effort` |
 |---|---|---|---|
-| Implementation, when the repo ships its own implementer under `.claude/agents/` and the `Agent` tool offers it | that agent | `sonnet` | `medium` |
-| Implementation in a frontend repo (`repo-map.md` names the stack) | `frontend-dev` | `sonnet` | `medium` |
-| Implementation in a backend repo | `backend-dev` | `sonnet` | `medium` |
-| The fix of a `type:bug` task, and every fix round of step 7 | `minimal-fix` | `sonnet` | `medium` |
-| A `type:docs` task | `docs-writer` | `sonnet` | `medium` |
-| The e2e test per acceptance criterion of a UI change (step 5) | `e2e-tester` | `sonnet` | `medium` |
-| Finding files, summarizing a log | `Explore` | `sonnet` | `medium` |
+| Implementation, when the repo ships its own implementer under `.claude/agents/` and the `Agent` tool offers it | that agent | `haiku` | `high` |
+| Implementation in a frontend repo (`repo-map.md` names the stack) | `frontend-dev` | `haiku` | `high` |
+| Implementation in a backend repo | `backend-dev` | `haiku` | `high` |
+| The fix of a `type:bug` task, and every fix round of step 7 | `minimal-fix` | `haiku` | `high` |
+| A `type:docs` task | `docs-writer` | `haiku` | `high` |
+| The e2e test per acceptance criterion of a UI change (step 5) | `e2e-tester` | `haiku` | `high` |
+| Finding files, summarizing a log | `Explore` | `haiku` | `high` |
 | Review (step 6) | `loop-reviewer`, plus `security-reviewer` for `risk:high` | `sonnet` | `high` |
 | Adversaries (step 6, `risk:high` only) | `Explore` | the `interrogate reviewers` line | as on that line |
 | Verdict (step 8) | `loop-verifier` | `sonnet` | `high` for `risk:high`, else `medium` |
 
-Verify runs, push, `loop-mr`, uploads and the watch are fixed commands: run them yourself, never through an agent.
+Verify runs, push, `loop-mr`, uploads and the watch are fixed commands: run them yourself with Bash, never through an agent. Never start an agent this table does not name, such as `git-helper`, `test-results-analyzer` or `general-purpose`: each start loads a fresh context to do what one command does here.
 
 - Each brief opens with the task's goal in one sentence, taken from the spec's Context: who needs this and what changes for them. Then the task, the acceptance criteria, the files, the repo rules, the TDD order, and the hard rules above (no `.env*`, no deletes outside the change, `loop-heavy` for heavy commands, no comment and no docstring).
 - An agent's own persona never overrides the brief. Say so in it: the spec, the repo's rules and the hard rules win, and it runs no command its persona names that this repo does not have.

@@ -174,7 +174,7 @@ open_session() {
   local name="$1" folder="$2" session="$3" command="$4" how="${5:---session-id}" dirs=("$LOOP_DIR") line script
   while IFS= read -r line; do [ -n "$line" ] && dirs+=("$line"); done <<< "${SESSION_DIRS:-}"
   script="$LOOP_DIR/state/launch-${name// /-}.sh"
-  write_launcher "$script" "$folder" env CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_SUBAGENT_EFFORT=medium claude "$how" "$session" -n "$name" --model "${SESSION_MODEL:-sonnet}" --effort "${SESSION_EFFORT:-medium}" \
+  write_launcher "$script" "$folder" env CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_SUBAGENT_EFFORT=medium claude "$how" "$session" -n "$name" --model "${SESSION_MODEL:-opus}" --effort "${SESSION_EFFORT:-medium}" \
     --permission-mode bypassPermissions --add-dir "${dirs[@]}" --disallowedTools "${SESSION_DENY[@]}" -- "$command"
   "$ORCA_BIN" launch "$name" "$folder" "$script" 2>&1 || return 1
   echo "$(terminal_label) session '$name' (claude --resume $session)"

@@ -94,6 +94,7 @@ copy_template loop/workspace.example.md "$HOME/loop/workspace.md"
 link loop/bin/loop-state "$HOME/loop/bin/loop-state"
 # loop-heavy serializes heavy commands across parallel Workers.
 link loop/bin/loop-heavy "$HOME/loop/bin/loop-heavy"
+link loop/bin/loop-timing "$HOME/loop/bin/loop-timing"
 # loop-push is the only way a Worker pushes: current feature branch, no refspec, no force.
 link loop/bin/loop-push "$HOME/loop/bin/loop-push"
 link loop/bin/loop-mr "$HOME/loop/bin/loop-mr"

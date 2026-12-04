@@ -4,8 +4,7 @@
 #
 #   loop-heavy <command> [args...]
 #
-# Waits up to 60 minutes for the lock. A lock older than 90 minutes is stale and is taken over.
-set -u
+# Waits up to 60 minutes for the lock. A lock older than 90 minutes is stale and is taken over.set -u
 
 LOCK="${LOOP_DIR:-$HOME/loop}/state/heavy.lock"
 [ $# -gt 0 ] || { echo "usage: loop-heavy <command> [args...]" >&2; exit 2; }
@@ -24,4 +23,9 @@ until mkdir "$LOCK" 2>/dev/null; do
 done
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT INT TERM
 
+started=$(date +%s)
 "$@"
+status=$?
+printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$(basename "$PWD")" "$waited" "$(( $(date +%s) - started ))" "$status" "$*" \
+  >> "$(dirname "$LOCK")/heavy.tsv" 2>/dev/null
+exit "$status"

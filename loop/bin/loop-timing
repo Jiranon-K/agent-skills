@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+import glob
+import json
+import os
+import re
+import sys
+from collections import defaultdict
+from datetime import datetime
+
+USAGE = """loop-timing measures where a Loop Worker spent its time, from its Claude Code transcripts.
+
+  loop-timing <task>...       one block per task, then the totals
+
+Per task: subagent wall minutes by phase, loop-heavy calls by seat, and loop-heavy calls that waited for the lock.
+Transcripts are read from LOOP_TRANSCRIPTS (default ~/.claude/projects), folders ending in worktrees-<task>.
+"""
+
+PHASES = ("implement", "e2e", "review", "fix", "verdict", "watch")
+PHASE_OF = {
+    "developer": "implement",
+    "feature-implementer": "implement",
+    "backend-dev": "implement",
+    "frontend-dev": "implement",
+    "docs-writer": "implement",
+    "e2e-tester": "e2e",
+    "minimal-fix": "fix",
+    "test-results-analyzer": "review",
+    "Explore": "review",
+    "loop-reviewer": "review",
+    "security-reviewer": "review",
+    "code-reviewer": "review",
+    "loop-verifier": "verdict",
+    "git-helper": "watch",
+}
+LOCK_WAIT = "waiting for another Worker"
+
+
+def parse_time(stamp):
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def read_rows(path):
+    rows = []
+    with open(path) as handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if row.get("timestamp"):
+                rows.append(row)
+    return rows
+
+
+def result_text(block):
+    content = block.get("content")
+    if isinstance(content, list):
+        return " ".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return str(content)
+
+
+def heavy_calls(rows):
+    pending = set()
+    calls = 0
+    waits = 0
+    for row in rows:
+        content = (row.get("message") or {}).get("content")
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if block.get("type") == "tool_use" and block.get("name") == "Bash":
+                if "loop-heavy" in block.get("input", {}).get("command", ""):
+                    pending.add(block["id"])
+                    calls += 1
+            elif block.get("type") == "tool_result" and block.get("tool_use_id") in pending:
+                pending.discard(block["tool_use_id"])
+                if LOCK_WAIT in result_text(block):
+                    waits += 1
+    return calls, waits
+
+
+def agent_type(transcript):
+    meta = transcript[: -len(".jsonl")] + ".meta.json"
+    if not os.path.exists(meta):
+        return "?"
+    with open(meta) as handle:
+        return json.load(handle).get("agentType", "?")
+
+
+def measure(folder):
+    phases = defaultdict(float)
+    heavy = defaultdict(int)
+    waits = 0
+    other = defaultdict(float)
+    for main in glob.glob(os.path.join(folder, "*.jsonl")):
+        calls, waited = heavy_calls(read_rows(main))
+        heavy["main"] += calls
+        waits += waited
+    for transcript in glob.glob(os.path.join(folder, "*", "subagents", "*.jsonl")):
+        rows = read_rows(transcript)
+        if not rows:
+            continue
+        kind = agent_type(transcript)
+        minutes = (parse_time(rows[-1]["timestamp"]) - parse_time(rows[0]["timestamp"])).total_seconds() / 60
+        phase = PHASE_OF.get(kind)
+        if phase:
+            phases[phase] += minutes
+        else:
+            other[kind] += minutes
+        calls, waited = heavy_calls(rows)
+        heavy[kind] += calls
+        waits += waited
+    return phases, other, heavy, waits
+
+
+def folders_for(root, task):
+    return [path for path in glob.glob(os.path.join(root, "*worktrees-" + task)) if os.path.isdir(path)]
+
+
+def phase_line(phases):
+    return "  ".join(f"{name} {phases.get(name, 0):.0f}" for name in PHASES)
+
+
+def print_task(task, phases, other, heavy, waits):
+    print(f"{task}")
+    print(f"  minutes  {phase_line(phases)}  total {sum(phases.values()):.0f}")
+    if other:
+        print("  other    " + "  ".join(f"{kind} {minutes:.0f}" for kind, minutes in sorted(other.items())))
+    seats = "  ".join(f"{seat} {count}" for seat, count in sorted(heavy.items(), key=lambda item: -item[1]) if count)
+    print(f"  heavy    {sum(heavy.values())} calls, {waits} waited for the lock  ({seats})")
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        sys.stderr.write(USAGE)
+        return 2
+    root = os.environ.get("LOOP_TRANSCRIPTS", os.path.expanduser("~/.claude/projects"))
+    totals = defaultdict(float)
+    total_heavy = 0
+    total_waits = 0
+    missing = []
+    for task in argv:
+        folders = folders_for(root, task)
+        if not folders:
+            missing.append(task)
+            continue
+        phases, other, heavy, waits = defaultdict(float), defaultdict(float), defaultdict(int), 0
+        for folder in folders:
+            found = measure(folder)
+            for name, minutes in found[0].items():
+                phases[name] += minutes
+            for name, minutes in found[1].items():
+                other[name] += minutes
+            for name, count in found[2].items():
+                heavy[name] += count
+            waits += found[3]
+        print_task(task, phases, other, heavy, waits)
+        for name, minutes in phases.items():
+            totals[name] += minutes
+        total_heavy += sum(heavy.values())
+        total_waits += waits
+    if len(argv) - len(missing) > 1:
+        print(f"TOTAL\n  minutes  {phase_line(totals)}  total {sum(totals.values()):.0f}")
+        print(f"  heavy    {total_heavy} calls, {total_waits} waited for the lock")
+    for task in missing:
+        sys.stderr.write(f"loop-timing: no transcripts for {task} under {root}\n")
+    return 1 if missing else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -145,7 +145,8 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-state` | Each task's status, worktree path, session id, verdict and base branch |
 | `loop-spec` | Design status, approval, and the decision log |
 | `loop-ask` | One read-only question to a model from another vendor |
-| `loop-heavy` | One heavy command at a time across Workers |
+| `loop-heavy` | One heavy command at a time across Workers; logs wait and run seconds to `state/heavy.tsv` |
+| `loop-timing` | Where a Worker spent its time, by phase, from its transcripts |
 | `loop-push` | The only push a Worker can do |
 | `loop-mr` | Opening and editing the MR |
 | `loop-verdict` | Recording the verifier's verdict and checking that it is current |

@@ -128,7 +128,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | [skills/](skills) | 4 | Skills in three buckets: productivity, design, personal |
 | [plugins/jk-loop/](plugins/jk-loop) | 15 | The `jk-loop` plugin: the Loop skills, called as `/jk-loop:<name>` |
 | [claude/agents/](claude/agents) | 14 | Subagents, one folder per category |
-| [claude/rules/](claude/rules) | 8 | Code style, testing, self-improvement, explanation style, worktree commands, and three pstack rules |
+| [claude/rules/](claude/rules) | 7 | Code style, testing, explanation style, worktree commands, and three pstack rules |
 | [loop/](loop) | 23 | The Loop runner, its scripts, and their tests |
 | [scheduled/](scheduled) | 1 | The `daily-standup` task |
 | [plugins.md](plugins.md) | 9 | Plugins to install with `claude plugin`. Their skills are not copied here |

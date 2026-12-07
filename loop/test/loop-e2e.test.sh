@@ -94,5 +94,22 @@ eq "a server that fails to compile exits 70" "$(LOOP_E2E_SERVE='echo Failed to c
 eq "a failed compile frees the lock" "$(lock_state)" "free"
 eq "a run with no task and command is a usage error" "$(code "$E2E" EX-1)" "2"
 
+LOOP_E2E_LOGIN_app="touch $TMP/a/hold-login.txt" "$E2E" EX-3 --serve "$TMP/a" --hold > "$TMP/out-hold" 2>&1 &
+holder=$!
+wait_for_port
+sleep 1
+eq "a hold serves the folder" "$($FETCH)" "site-a"
+eq "a hold prints the URL to walk" "$(grep -c "http://localhost:$LOOP_E2E_PORT serves" "$TMP/out-hold")" "1"
+eq "a hold runs no login" "$([ -e "$TMP/a/hold-login.txt" ] && echo ran || echo skipped)" "skipped"
+eq "a hold keeps the lock" "$(lock_state)" "held"
+eq "release ends the hold" "$(code "$E2E" EX-3 --release)" "0"
+wait "$holder"; hold_code=$?
+eq "a released hold exits 0" "$hold_code" "0"
+eq "a released hold stops the server" "$(port_busy)" "free"
+eq "a released hold frees the lock" "$(lock_state)" "free"
+eq "a hold ends by itself after its seconds" "$(code "$E2E" EX-3 --serve "$TMP/a" --hold 1)" "0"
+eq "a timed-out hold stops the server" "$(port_busy)" "free"
+eq "a hold with a bad time is a usage error" "$(code "$E2E" EX-3 --serve "$TMP/a" --hold soon)" "2"
+
 echo "loop-e2e: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

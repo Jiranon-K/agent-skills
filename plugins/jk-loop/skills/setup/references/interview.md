@@ -44,7 +44,7 @@ Say what each one does before the yes. `wt-setup` brings local-only files into a
 |---|---|---|
 | `tracker` | Ask which MCP server is the tracker (`claude mcp list`) and write its name as `WORKSPACE_MCP` in `config.sh`. When it is missing: `claude mcp add --scope user --transport http <name> <url>`, then `/mcp` to log in | Prove it with one read call. User scope, so Worker sessions in other folders have it. The runner's triage reads `mcp__<name>__*`, so the name must equal `WORKSPACE_MCP` |
 | `glab-<host>` | `glab auth login --hostname <host>` | Once per host. When the account is shared, say that the owner label is what tells the MRs apart |
-| Playwright | `LOOP_PLAYWRIGHT` in `config.sh`: a checkout with Playwright and its Chromium installed (`npx playwright install chromium` there, after a yes), and one `LOOP_LOGIN_<site>` line per test site | Browser tests need it. `LOOP_BROWSER` is optional: the browser of the `/jk-loop:e2e` window |
+| Playwright | `LOOP_PLAYWRIGHT` in `config.sh`: a checkout with Playwright and its Chromium installed (`npx playwright install chromium` there, after a yes), and one `LOOP_LOGIN_<site>` line per test site | Browser tests need it. Playwright MCP runs through `~/loop/bin/loop-mcp-browser`, registered at user scope as `playwright` (headless) and `playwright-window` |
 | Claude in Chrome | The extension in Chrome, signed in to the same Claude account | Optional: only a CAPTCHA and production with the owner logged in. Offer once |
 | test accounts | `~/loop/bin/loop-login add <site>` on macOS | Linux and WSL have no Keychain: the owner logs in by hand during a browser test |
 

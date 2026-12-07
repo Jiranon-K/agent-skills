@@ -106,7 +106,7 @@ link loop/bin/loop-watch "$HOME/loop/bin/loop-watch"
 link loop/bin/loop-stalled "$HOME/loop/bin/loop-stalled"
 link loop/bin/loop-upload "$HOME/loop/bin/loop-upload"
 link loop/bin/loop-login "$HOME/loop/bin/loop-login"
-link loop/bin/loop-browser "$HOME/loop/bin/loop-browser"
+link loop/bin/loop-mcp-browser "$HOME/loop/bin/loop-mcp-browser"
 link loop/bin/loop-scrub "$HOME/loop/bin/loop-scrub"
 link loop/bin/loop-preview "$HOME/loop/bin/loop-preview"
 # loop-next: a Worker starts the next run when its task ends.
@@ -124,6 +124,27 @@ link scripts/wt-setup "$HOME/.claude/hooks/wt-setup"
 # SessionStart hook: removes worktrees whose branch was merged (never main/master/staging/develop).
 link scripts/wt-prune "$HOME/.claude/hooks/wt-prune"
 link scripts/trust-folders "$HOME/.claude/hooks/trust-folders"
+
+add_mcp() {
+  local name="$1"
+  shift
+  if claude mcp get "$name" >/dev/null 2>&1; then
+    echo "ok      mcp $name"
+    return
+  fi
+  [ "$dry" -eq 1 ] && { echo "would   claude mcp add -s user $name"; return; }
+  claude mcp add -s user "$name" -- "$HOME/loop/bin/loop-mcp-browser" serve "$@" && echo "added   mcp $name"
+}
+add_mcp playwright
+add_mcp playwright-window --window
+
+if command -v bru >/dev/null 2>&1; then
+  echo "ok      bru"
+elif [ "$dry" -eq 1 ]; then
+  echo "would   npm install -g @usebruno/cli"
+else
+  npm install -g @usebruno/cli && echo "added   bru"
+fi
 
 
 [ "$dry" -eq 1 ] && echo "(dry run: nothing changed)"

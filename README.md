@@ -157,7 +157,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-sync-epic` | The MR that brings the base branch into an Epic branch before the next card |
 | `loop-upload` | Uploading e2e screenshots, video and the trace to the MR, after `loop-scrub` |
 | `loop-scrub` | Taking passwords and session tokens out of traces and logs |
-| `loop-browser` | One Playwright CLI browser per task, signed in, on test hosts only |
+| `loop-mcp-browser` | Starts Playwright MCP signed in to every saved test site, headless or as a window |
 | `loop-login` | Test accounts in the macOS Keychain, pasted through the clipboard |
 | `loop-preview` | The dev server of a task's branch |
 | `loop-learn` | Rules proposed from your own corrections, each with evidence, a diff and a replay. Nothing is written before you approve it |

@@ -141,7 +141,8 @@ open_session() {
   [ -n "${LOOP_PLAYWRIGHT:-}" ] || die "no LOOP_PLAYWRIGHT in $CONFIG"
   has_account "$HOST" || die "no account stored for $ASKED_SITE; run: loop-login add $ASKED_SITE"
   LOGIN_SITE="$ASKED_SITE" LOGIN_HOST="$ASKED_HOST" LOGIN_ACCOUNT_HOST="$HOST" LOGIN_PATHS="$paths" \
-    LOGIN_AUTH_DIR="${LOOP_DIR:-$HOME/loop}/state/auth" LOGIN_PLAYWRIGHT="$LOOP_PLAYWRIGHT" node "$BROWSER_DIR/session.mjs"
+    LOGIN_AUTH_DIR="${LOOP_DIR:-$HOME/loop}/state/auth" LOGIN_PLAYWRIGHT="$LOOP_PLAYWRIGHT" node "$BROWSER_DIR/session.mjs" || exit 1
+  "$(dirname "$BROWSER_DIR")/bin/loop-mcp-browser" merge || die "the session was saved, but mcp.json was not rebuilt"
 }
 
 copy_field() {

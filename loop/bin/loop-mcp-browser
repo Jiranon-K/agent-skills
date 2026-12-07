@@ -1,0 +1,63 @@
+#!/bin/bash
+set -u
+
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+AUTH="$LOOP_DIR/state/auth"
+MERGED="$AUTH/mcp.json"
+OUT="$LOOP_DIR/state/mcp-browser"
+PACKAGE="${LOOP_MCP_PACKAGE:-@playwright/mcp@0.0.86}"
+
+usage() {
+  cat >&2 <<'USAGE'
+loop-mcp-browser starts Playwright MCP signed in to every site loop-login saved.
+
+  loop-mcp-browser serve            headless, the server Claude Code runs as "playwright"
+  loop-mcp-browser serve --window   a visible browser, the server "playwright-window"
+  loop-mcp-browser merge            rebuild state/auth/mcp.json from the saved sessions
+
+The browser is isolated: each launch reads mcp.json again, so after "loop-login session <site>"
+close the browser (browser_close) and the next tool call opens it signed in.
+USAGE
+  exit 2
+}
+
+merge() {
+  mkdir -p "$AUTH"
+  chmod 700 "$AUTH"
+  python3 -I - "$AUTH" "$MERGED" <<'PY'
+import json, os, pathlib, sys
+auth, target = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+merged = {"cookies": [], "origins": []}
+for path in sorted(auth.glob("*.json")):
+    if path == target or path.name.endswith(".cli.json"):
+        continue
+    state = json.loads(path.read_text())
+    merged["cookies"] += state.get("cookies", [])
+    merged["origins"] += state.get("origins", [])
+partial = target.with_suffix(".tmp")
+fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as out:
+    json.dump(merged, out)
+os.replace(partial, target)
+PY
+}
+
+serve() {
+  local mode="${1:-}" args=() script
+  case "$mode" in ""|--window) ;; *) usage ;; esac
+  merge || { echo "loop-mcp-browser: could not merge the saved sessions" >&2; exit 1; }
+  mkdir -p "$OUT"
+  chmod 700 "$OUT"
+  args=(--isolated --storage-state "$MERGED" --output-dir "$OUT" --allow-unrestricted-file-access)
+  [ "$mode" = --window ] || args+=(--headless)
+  for script in "$AUTH"/*.init.js; do
+    [ -f "$script" ] && args+=(--init-script "$script")
+  done
+  exec npx --yes "$PACKAGE" "${args[@]}"
+}
+
+case "${1:-}" in
+  serve) shift; serve "$@" ;;
+  merge) merge ;;
+  *) usage ;;
+esac

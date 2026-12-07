@@ -13,7 +13,6 @@ const { chromium } = createRequire(join(process.env.LOGIN_PLAYWRIGHT, 'package.j
 const origin = `${/^(localhost|127\.0\.0\.1)(:|$)/.test(host) ? 'http' : 'https'}://${host}`;
 const stateFile = join(authDir, `${site}.json`);
 const initFile = join(authDir, `${site}.init.js`);
-const cliFile = join(authDir, `${site}.cli.json`);
 const lockDir = join(authDir, `${accountHost.replace(/[^a-z0-9.-]/gi, '_')}.lock`);
 const LOCK_STALE_MS = 10 * 60 * 1000;
 
@@ -37,22 +36,9 @@ function initScript(sessionStorage) {
 `;
 }
 
-function cliConfig() {
-  return {
-    browser: {
-      browserName: 'chromium',
-      isolated: true,
-      launchOptions: { channel: 'chrome' },
-      contextOptions: { storageState: stateFile, viewport: { width: 1440, height: 900 } },
-      initScript: [initFile],
-    },
-  };
-}
-
 function save(state, sessionStorage) {
   writePrivate(initFile, initScript(sessionStorage));
   writePrivate(stateFile, JSON.stringify(state));
-  writePrivate(cliFile, JSON.stringify(cliConfig()));
   if (copyPath) writePrivate(copyPath, JSON.stringify(state));
 }
 

@@ -19,10 +19,13 @@ usage() {
 loop-e2e lends the one e2e port to one browser run at a time.
 
   loop-e2e <task> [--serve <dir>] <command...>
+  loop-e2e <task> [--serve <dir>] --hold [<seconds>]   serve and log in nothing; hold the port for a Playwright MCP walk
+  loop-e2e <task> --release                           end that task's hold
 
 It waits for the port's lock, serves <dir> (default: the task's worktree) with the repo's dev command,
 waits for the compile, logs in from the task's worktree, runs <command> in the current folder, then stops the server and frees the
-lock, also when the command fails or the run is stopped. Exit code: the command's, 75 when the port stays
+lock, also when the command fails or the run is stopped. --hold runs no login and no command: it prints the URL,
+then keeps the server up until --release or <seconds> (LOOP_E2E_HOLD, 1200) pass. Exit code: the command's, 75 when the port stays
 busy, 70 when the server does not come up.
 
 Config, per repo key (from loop-state): LOOP_DEV_<repo> serves, LOOP_E2E_LOGIN_<repo> logs in,
@@ -69,14 +72,39 @@ take_stale_lock() {
   return 0
 }
 
+release() {
+  touch "$RELEASE"
+  local tries=0
+  while [ -e "$RELEASE" ] && [ -d "$LOCK" ] && [ "$tries" -lt 60 ]; do sleep 0.5; tries=$((tries + 1)); done
+  rm -f "$RELEASE"
+  echo "loop-e2e: released $TASK"
+  exit 0
+}
+
+hold() {
+  local held=0
+  echo "loop-e2e: http://localhost:$PORT serves $SERVE_DIR for $TASK; free it with: loop-e2e $TASK --release"
+  while [ ! -e "$RELEASE" ] && [ "$held" -lt "$HOLD_LIMIT" ]; do sleep 1; held=$((held + 1)); done
+  rm -f "$RELEASE"
+}
+
 [ $# -ge 2 ] || usage
 TASK="$1"
 shift
+RELEASE="$STATE_DIR/e2e-release-$TASK"
+[ "$1" = "--release" ] && release
 SERVE_DIR=""
 if [ "$1" = "--serve" ]; then
   [ $# -ge 3 ] || usage
   SERVE_DIR="$2"
   shift 2
+fi
+HOLD=""
+HOLD_LIMIT="${LOOP_E2E_HOLD:-1200}"
+if [ "$1" = "--hold" ]; then
+  HOLD=1
+  case "${2:-}" in "") ;; *[!0-9]*) usage ;; *) HOLD_LIMIT="$2" ;; esac
+  set -- --hold
 fi
 
 REPO="${LOOP_E2E_REPO:-$("$LOOP_DIR/bin/loop-state" get "$TASK" repo 2>/dev/null)}"
@@ -143,14 +171,19 @@ while [ "$booted" -lt "$BOOT_LIMIT" ]; do
 done
 [ "$booted" -lt "$BOOT_LIMIT" ] || die "the dev server did not compile in $BOOT_LIMIT seconds, see $SERVER_LOG" 70
 
-if [ -n "$LOGIN_CMD" ]; then
+if [ -n "$LOGIN_CMD" ] && [ -z "$HOLD" ]; then
   (cd "$WORKTREE" && exec env $RUN_ENV /bin/bash -c "$LOGIN_CMD") &
   COMMAND=$!
   wait "$COMMAND" || die "the login failed" 1
   COMMAND=""
 fi
 
-env $RUN_ENV "$@" &
+rm -f "$RELEASE"
+if [ -n "$HOLD" ]; then
+  hold &
+else
+  env $RUN_ENV "$@" &
+fi
 COMMAND=$!
 wait "$COMMAND"
 status=$?

@@ -132,9 +132,11 @@ eq "session typed the stored password" "$(tail -1 "$TYPED")" '@p a"ss$1'
 lacks "session hides the password" "$OUT" "p a"
 mode() { python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$1"; }
 eq "the session folder is private" "$(mode "$AUTH")" 0o700
-for file in app-dev.json app-dev.init.js app-dev.cli.json; do eq "$file is private" "$(mode "$AUTH/$file")" 0o600; done
+for file in app-dev.json app-dev.init.js; do eq "$file is private" "$(mode "$AUTH/$file")" 0o600; done
 eq "the copy is private" "$(mode "$TMP/copied.json")" 0o600
 eq "sessionStorage is saved" "$(grep -c session-storage-token "$AUTH/app-dev.init.js")" 1
+eq "a login rebuilds the MCP storage state" "$(cmp -s <(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["cookies"])' "$AUTH/app-dev.json") <(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["cookies"])' "$AUTH/mcp.json") && echo same || echo differs)" "same"
+eq "the MCP storage state is private" "$(mode "$AUTH/mcp.json")" 0o600
 eq "no file holds the password" "$(grep -rlF '@p a' "$AUTH" | wc -l | tr -d ' ')" 0
 : > "$TYPED"
 eq "a working session is reused" "$("$LOGIN" session app-dev 2>&1)" "app-dev: session reused, no login"

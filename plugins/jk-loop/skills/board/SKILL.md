@@ -16,6 +16,7 @@ One picture of the Loop now: every task it has touched, in the stage it is in, a
 Run these in one message:
 
 - `~/loop/bin/loop-state list` → `<task> status=… repo=… [branch=…] [base=…] [mr=…] [ui=…]`
+- The repos of the merge rota: the line `LOOP_ROTA_REPOS=` of `~/loop/config.sh` (run `grep '^LOOP_ROTA_REPOS=' ~/loop/config.sh`; read nothing else from that file). The section "AI-SDLC spaces" of `~/loop/workspace.md`: each listed space and its ready label.
 - `~/loop/bin/loop-spec list` → `<task> <design status> repo=… risk=…`. It does not name a task that got its spec as a slice or part of another task's design, so after the sprint keys are known, run `~/loop/bin/loop-spec status <task>` for each sprint key it does not name and keep the answer (`approved` from a handed-out slice or part, `none` otherwise).
 - The table under `### ต้อง grill ก่อน Agent เริ่มได้` in `~/loop/state/last-triage.md` (its task cells are links already; keep them). "ไม่มี" means none.
 - `~/loop/bin/loop-orca sessions` → `result.agents`, the live sessions; a session's `title` starts with `<role> <task>` (`loop` = Worker, `design` = Designer), followed by ` · <note>` once its status changed, and `state` is `working`, `waiting`, `blocked` or `done`. Match a session by that start of its title: in Orca every session shares one `worktreeId`, and in another terminal there is none.
@@ -41,12 +42,13 @@ Drop every task whose key is not a sprint key before placing it. One source deci
 | 8 | เปิด MR แล้ว รอ verify | ★ | `loop-state` `mr-open` or `ready-to-ship`; see below |
 | 9 | merge แล้ว รอ archive | | `loop-state` `merged` |
 
-Where a task is in both `loop-spec` and `loop-state`, `loop-state` decides (stages 6 to 9 win over 2 to 5). `split` designs are not shown. A stage 0 task's `note` says why the Loop has not taken it, from its route and status: `route human`, `ยังไม่ triage` (no route), `อยู่ Triage`, `route agent แต่อยู่ <status>` when its status is not the space's "Pick from" status in `workspace.md`, `รอ part จาก <key>` when it carries the label `part-of:<key>`, or `route agent รอ Designer slot`. It has no `next`.
+Where a task is in both `loop-spec` and `loop-state`, `loop-state` decides (stages 6 to 9 win over 2 to 5). `split` designs are not shown. A stage 0 task's `note` says why the Loop has not taken it, from its route and status: `ยังไม่มี ready-for-agent` (the space's ready label) when the task's space is listed under "AI-SDLC spaces" and the card lacks that label, `route human`, `ยังไม่ triage` (no route), `อยู่ Triage`, `route agent แต่อยู่ <status>` when its status is not the space's "Pick from" status in `workspace.md`, `รอ part จาก <key>` when it carries the label `part-of:<key>`, or `route agent รอ Designer slot`. It has no `next`.
 
 Stage 8 sub-state, in the card's `note`, from the MR:
 - `ready-to-ship` → `repo นี้ห้าม agent push: owner push เอง` and next is `git -C <main checkout> push -u origin <branch>` (checkout from `loop-state repo <repo>`), then `~/loop/bin/loop-mr <task>`.
 - label `needs:e2e` → `รอ e2e` and next `/jk-loop:e2e <task>`.
 - otherwise label `needs:human-verify` → `รอ human verify` and next `/jk-loop:merge-approved <task>`.
+- no label `needs:human-verify`, the repo is in `LOOP_ROTA_REPOS` and the MR's target branch is the repo's base (`loop-state repo <repo>`) → `รอเวร merge`, no next and no ★: the owner has verified it and the merge rota merges it. A rota repo's MR with the label is still ★ with next `/jk-loop:merge-approved <task>`.
 
 A session never decides a stage. A live session whose `name` names the task becomes the card's `session`: `<role> <state>` (`worker done`), opened from its tab (the Orca sidebar, or the Loop window of the terminal that `~/loop/bin/loop-orca terminal` names).
 
@@ -56,7 +58,7 @@ Add one mismatch line per case, saying what each source says and the command to 
 
 - MR `state` is `merged` or `closed` but `loop-state` is not `merged`.
 - `loop-state` `merged` but the MR is `opened`.
-- `mr-open` MR lacks `needs:human-verify`, or `~/loop/bin/loop-verdict <task> check` does not print `current PASS` or `current PASS+NOTES`.
+- `mr-open` MR lacks `needs:human-verify` (except a rota repo's MR into the repo's base, which waits for the merge rota without it), or `~/loop/bin/loop-verdict <task> check` does not print `current PASS` or `current PASS+NOTES`.
 - A `loop` Worker terminal is `working` for a task whose `loop-state` is not `working`, or `loop-state` is `working` with no live Worker terminal.
 - `loop-spec` `designing` with no live `design` terminal for the task.
 - A grill-table task that is also in `loop-state` or `loop-spec` as `approved`.
@@ -65,7 +67,7 @@ Add one mismatch line per case, saying what each source says and the command to 
 
 The board is the reply. Stages with tasks only, as columns read left to right in stage order, so the flow from not-yet-in-the-Loop to merged runs across the screen. At most 3 columns per row; a fourth non-empty stage starts a new row of columns below. Each column is 34 cells wide; pad by display width (Thai vowel and tone marks take no cell). One task is one block of lines in its column with no blank line between tasks: the key and repo on the first line, then base (`base <branch>`), MR and note, next and session as lines indented by two spaces, skipping lines with no value. The base line shows the branch the task was cut from and merges into: the repo's base or an `epic/` branch; a task with no `base=` shows none. Shorten a long topic or title to fit, never widen the column.
 
-A `★` stage marks its header. When any ★ stage has tasks, the first line of the reply, above the board, is `★ รอคุณ <n> task`.
+A `★` stage marks its header. When any ★ stage has tasks, the first line of the reply, above the board, is `★ รอคุณ <n> task`. A `รอเวร merge` card is not counted in `<n>`, and a stage whose cards are all `รอเวร merge` carries no ★.
 
 ```
 ★ รอคุณ 2 task

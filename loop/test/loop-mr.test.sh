@@ -129,6 +129,47 @@ rm -f "$MR_JSON" "$CALLS"
 printf 'LOOP_MR_LABELS="owner:you,needs:human-verify"\n' > "$LOOP_DIR/config.sh"
 eq "a repo without a glab host prints GitLab's own link" "$(run EX-1)" "http://10.0.0.1:3000/team/web-app/-/merge_requests/7"
 
+write_rota_body() {
+  printf '%s\n' '# feat(x): add the thing' '' '## Why' '' 'Users could not add the thing.' '' \
+    '## What changed' '' '- Adds the thing.' '' '```diff' '+ thing' '```' '' \
+    '## Tasks' '' '- Add the thing page (AC1: users can add the thing)' '' \
+    '## Scope' '' 'The thing only.' '' \
+    '## Decisions made by the agent' '' 'None' '' \
+    '## Blast Radius' '' '**Door:** two-way' '' 'Touches the thing page only.' '' \
+    '## Verification' '' '- **Before:** 1 failed' '  **After:** 9 passed' > "$BODY"
+}
+tradeoffs_before() { awk -v heading="$1" '$0 == heading { print "## Tradeoffs"; print ""; print "None."; print "" } { print }' "$BODY" > "$BODY.new" && mv "$BODY.new" "$BODY"; }
+echo 'LOOP_ROTA_REPOS="other web-app"' >> "$LOOP_DIR/config.sh"
+rm -f "$MR_JSON" "$CALLS"
+write_body
+refused "a rota repo refuses a body with no Tasks and no Decisions"
+write_rota_body; sed -i.bak '/^## Tasks$/d' "$BODY"
+refused "a rota repo refuses a body with no Tasks"
+write_rota_body; sed -i.bak '/^## Decisions made by the agent$/d' "$BODY"
+refused "a rota repo refuses a body with no Decisions made by the agent"
+write_rota_body; sed -i.bak 's/^- Add the thing page.*$/Add the thing page/' "$BODY"
+refused "a rota repo refuses Tasks that is not a list"
+write_rota_body; sed -i.bak '/^None$/d' "$BODY"
+refused "a rota repo refuses an empty Decisions made by the agent"
+write_rota_body; sed -i.bak -e 's/^## Tasks$/## Swap/' -e 's/^## Scope$/## Tasks/' -e 's/^## Swap$/## Scope/' "$BODY"
+refused "a rota repo refuses Tasks after Scope"
+write_rota_body; sed -i.bak -e 's/^## Decisions made by the agent$/## Swap/' -e 's/^## Blast Radius$/## Decisions made by the agent/' -e 's/^## Swap$/## Blast Radius/' "$BODY"
+refused "a rota repo refuses Decisions after Blast Radius"
+write_rota_body; tradeoffs_before "## Blast Radius"
+refused "a rota repo refuses Tradeoffs after Decisions made by the agent"
+write_rota_body
+eq "a rota repo opens an MR with Tasks and Decisions made by the agent" "$(run EX-1)" "http://10.0.0.1:3000/team/web-app/-/merge_requests/7"
+write_rota_body; tradeoffs_before "## Scope"
+rm -f "$CALLS"
+refused "a rota repo refuses Tradeoffs before Scope"
+write_rota_body; tradeoffs_before "## Decisions made by the agent"
+rm -f "$CALLS"
+eq "a rota repo accepts Tradeoffs between Scope and Decisions made by the agent" "$(run EX-1)" "http://10.0.0.1:3000/team/web-app/-/merge_requests/7"
+printf 'LOOP_MR_LABELS="owner:you,needs:human-verify"\n' > "$LOOP_DIR/config.sh"
+write_body
+rm -f "$CALLS"
+eq "a repo outside the rota list keeps the five sections" "$(run EX-1)" "http://10.0.0.1:3000/team/web-app/-/merge_requests/7"
+
 git -C "$TMP/web-app" switch -q staging
 run EX-1 >/dev/null && fail "the base branch is refused" || ok
 

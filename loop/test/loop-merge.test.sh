@@ -229,24 +229,78 @@ verdict EX-5 PASS
 mr_json "owner:you,needs:human-verify"
 python3 -I -c 'import json,sys; m=json.load(open(sys.argv[1])); m["source_branch"]="feat/ex-5"; m["target_branch"]="epic/ex-1-thing"; json.dump(m, open(sys.argv[1],"w"))' "$MR_JSON"
 eq "a dry run into an Epic branch checks the gates" "$(run --dry-run EX-5)" "would merge $SELF_URL into epic/ex-1-thing (pipeline success)"
-export LOOP_EPIC_REPOS="web-app"
-eq "a dry run into an Epic branch passes for an Epic repo" "$(run --dry-run EX-5)" "would merge $SELF_URL into epic/ex-1-thing (pipeline success)"
+export LOOP_ROTA_REPOS="web-app"
+rota_notes() {
+  python3 -I -c '
+import json, sys
+for body in sys.argv[1:]:
+    print(json.dumps({"notes": [{"body": body, "resolvable": False}]}))' "$@" > "$THREADS"
+}
+reviews() {
+  rota_notes "Spec, standards and bug-hunt read.
+Review: no open finding at ${1:-$HEAD_SHA}" "Findings ruled one by one.
+Second review: no open finding at ${2:-${1:-$HEAD_SHA}}"
+}
+mr_into() {
+  mr_json "owner:you,needs:human-verify"
+  python3 -I -c 'import json,sys; m=json.load(open(sys.argv[1])); m["source_branch"]="feat/ex-5"; m["target_branch"]=sys.argv[2]; json.dump(m, open(sys.argv[1],"w"))' "$MR_JSON" "$1"
+}
+
+mr_into epic/ex-1-thing
+has "a rota repo refuses an MR with no review notes" "$(run --dry-run EX-5)" "refused: MR !7 has no note ending with \"Review: no open finding at $HEAD_SHA\" and \"Second review: no open finding at $HEAD_SHA\""
+rota_notes "Review: no open finding at $HEAD_SHA"
+OUT=$(run --dry-run EX-5)
+has "the second review is named when only the first exists" "$OUT" "refused: MR !7 has no note ending with \"Second review: no open finding at $HEAD_SHA\""
+case "$OUT" in *'"Review: no open finding'*) fail "the first review is not named when it exists" ;; *) ok ;; esac
+rota_notes "Second review: no open finding at $HEAD_SHA"
+has "the first review is named when only the second exists" "$(run --dry-run EX-5)" "refused: MR !7 has no note ending with \"Review: no open finding at $HEAD_SHA\""
+reviews 0000000000000000000000000000000000000000
+has "review notes at another commit are refused" "$(run --dry-run EX-5)" "refused: MR !7 has no note ending with"
+rota_notes "Review: no open finding at $HEAD_SHA
+Still open: one finding" "Second review: no open finding at $HEAD_SHA"
+has "a review note whose last line is not the verdict is refused" "$(run --dry-run EX-5)" "refused: MR !7 has no note ending with \"Review: no open finding at"
+reviews "${HEAD_SHA:0:6}"
+has "a sha prefix of six characters is refused" "$(run --dry-run EX-5)" "refused: MR !7 has no note ending with"
+reviews "${HEAD_SHA:0:7}"
+eq "a sha prefix of seven characters is accepted" "$(run --dry-run EX-5)" "would merge $SELF_URL into epic/ex-1-thing (pipeline success)"
+reviews
+eq "a dry run into an Epic branch passes for a rota repo with both reviews" "$(run --dry-run EX-5)" "would merge $SELF_URL into epic/ex-1-thing (pipeline success)"
+[ -e "$CALLS" ] && fail "a refused or dry run changes nothing" || ok
 
 "$LOOP_DIR/bin/loop-state" set EX-6 mr-open repo=web-app branch=feat/ex-5 mr="$SELF_URL"
 verdict EX-6 PASS
-mr_json "owner:you,needs:human-verify"
-python3 -I -c 'import json,sys; m=json.load(open(sys.argv[1])); m["source_branch"]="feat/ex-5"; json.dump(m, open(sys.argv[1],"w"))' "$MR_JSON"
+mr_into staging
+BASE_BEFORE=$(git -C "$ORIGIN" rev-parse staging)
+reviews
+eq "a rota repo's base is handed over in a dry run" "$(run --dry-run EX-6)" "would hand MR $SELF_URL to the merge rota (pipeline success)"
+[ -e "$CALLS" ] && fail "a dry run of a handover changes nothing" || ok
+mr_into staging
+reviews
 OUT=$(run EX-6)
-eq "an Epic repo refuses a base branch" "$(printf '%s\n' "$OUT" | tail -n 1)" "refused: web-app collects its cards on an Epic branch: the Loop never merges into staging (a person merges MR !7 on the web)"
-[ -e "$CALLS" ] && fail "a refused base branch changes nothing" || ok
+eq "a rota repo's base is handed over" "$(printf '%s\n' "$OUT" | tail -n 1)" "ready-for-rota $SELF_URL"
+has "the handover removes needs:human-verify" "$(cat "$CALLS")" "mr update 7 -R git.example.com/team/web-app --ready --unlabel needs:human-verify"
+has "the handover posts one note with the head sha" "$(cat "$CALLS")" "mr note create 7 -R git.example.com/team/web-app --resolvable=false -m Ready for the merge rota: verified by the card owner at $HEAD_SHA"
+case "$(cat "$CALLS")" in *"mr merge"*) fail "the handover never merges" ;; *) ok ;; esac
+eq "the handover leaves the base as it was" "$(git -C "$ORIGIN" rev-parse staging)" "$BASE_BEFORE"
+eq "the handover leaves the branch on origin" "$(git -C "$ORIGIN" rev-parse feat/ex-5)" "$HEAD_SHA"
+mr_into staging
+rota_notes "Review: no open finding at $HEAD_SHA" "Second review: no open finding at $HEAD_SHA" "Ready for the merge rota: verified by the card owner at $HEAD_SHA"
+OUT=$(run EX-6)
+eq "a second handover prints the same line" "$(printf '%s\n' "$OUT" | tail -n 1)" "ready-for-rota $SELF_URL"
+case "$(cat "$CALLS")" in *"mr note create"*) fail "a second handover posts no second note" ;; *) ok ;; esac
+mr_into staging
+reviews
+python3 -I -c 'import json,sys; m=json.load(open(sys.argv[1])); m["has_conflicts"]=True; json.dump(m, open(sys.argv[1],"w"))' "$MR_JSON"
+has "the handover keeps every gate" "$(run EX-6)" "refused: MR !7 conflicts with staging"
+[ -e "$CALLS" ] && fail "a refused handover changes nothing" || ok
 
-mr_json "owner:you,needs:human-verify"
-python3 -I -c 'import json,sys; m=json.load(open(sys.argv[1])); m["source_branch"]="feat/ex-5"; m["target_branch"]="epic/ex-1-thing"; json.dump(m, open(sys.argv[1],"w"))' "$MR_JSON"
+mr_into epic/ex-1-thing
+reviews
 OUT=$(run EX-5)
 eq "an Epic merge names the merge commit" "$(printf '%s\n' "$OUT" | tail -n 1)" "merged abc123 $SELF_URL"
 has "an Epic merge is a squash through glab" "$(cat "$CALLS")" "mr merge 7 -R git.example.com/team/web-app --squash --remove-source-branch"
 eq "an Epic merge pushes nothing to the Epic branch" "$(git -C "$ORIGIN" rev-parse epic/ex-1-thing)" "$(git -C "$ORIGIN" rev-parse staging)"
-unset LOOP_EPIC_REPOS
+unset LOOP_ROTA_REPOS
 
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

@@ -27,7 +27,8 @@ git init -q --bare "$ORIGIN"
 git init -q "$MAIN"
 git -C "$MAIN" remote add origin "$ORIGIN"
 echo one > "$MAIN/a.txt"
-git -C "$MAIN" add a.txt
+touch "$MAIN/.epic-branch"
+git -C "$MAIN" add a.txt .epic-branch
 git -C "$MAIN" commit -q -m init
 git -C "$MAIN" branch -M develop
 git -C "$MAIN" push -q origin develop

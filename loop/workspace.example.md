@@ -17,9 +17,21 @@ Status names per step. Look the ids up with `list_spaces` by name.
 | Space | Product | Pick from | Working | MR open | After merge |
 |---|---|---|---|---|---|
 | APP | project-a | Ready | In Progress | In Review | Verifying |
-| PB | project-b | Todo | In Progress | In Review | Done |
+| PB | project-b | Todo | In Progress | In Review | On Dev |
 
 Tasks in the `Triage` status are not ready: never route or pick them.
+
+## AI-SDLC spaces
+
+Spaces whose cards follow the team's AI-SDLC standard. Skills read this section; a space not listed here behaves as before.
+
+### PB
+
+- Ready label: `ready-for-agent`. Only a person adds it; the Loop never does.
+- Agent label: `agent-queue`. The Loop adds it to a card it works.
+- Parked label: `agent-parked`. The Loop adds it where it would add `needs:human`.
+- Base branch: merged by the merge rota (rounds 11:00 and 16:00), never by the Loop.
+- Cap: 3 open MRs into the base per person.
 
 ## Current sprint (the Loop works only on it)
 
@@ -50,6 +62,7 @@ One task key per line. Only the owner adds a key here, and removes it when the t
 - `risk:low|medium|high`, and `type:<x>` only when the task has no `type:` label yet (APP uses `type:story`, `type:bug`, `type:feature`, `type:chore`, `type:docs`, `type:test`).
 - `repo:<GitLab repo name>` when the task has none and the repo is certain (see `~/Home/docs/repo-map.md`).
 - `needs:human` when a question blocks the work.
+- In a space listed under "AI-SDLC spaces", `needs:human` is replaced by that space's parked label, and the Loop adds its agent label to a card it works. It never writes its ready label.
 - Never write `release:`, `area:`, `cos:` or customer labels.
 
 ## GitLab

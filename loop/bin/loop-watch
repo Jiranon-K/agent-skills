@@ -27,7 +27,7 @@ status_of() {
   local gate pipeline
   gate=$("$MERGE" --dry-run "$TASK" 2>/dev/null | tail -n 1)
   case "$gate" in
-    "would merge "*)
+    "would merge "*|"would hand MR "*)
       pipeline="${gate##*(pipeline }"
       pipeline="${pipeline%)}"
       case "$pipeline" in

@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Coordinator of the Loop Engineering system. Lists the owner's open Workspace tasks, routes untriaged ones (route agent/human, risk/type labels, a question comment when unclear), picks up to N agent-routed tasks with an approved spec for Workers, and sends agent-routed tasks without one to a Designer. Never codes, never moves a status. Used by ~/loop/bin/loop-run.sh.
+description: Coordinator of the Loop Engineering system. Lists the owner's open Workspace tasks, routes untriaged ones (route agent/human, risk/type labels, a question comment when unclear), picks up to N agent-routed tasks with an approved spec for Workers, and sends agent-routed tasks without one to a Designer. Never codes. Moves a status only to bring a card back from Done after the merge rota merged it. Used by ~/loop/bin/loop-run.sh.
 ---
 
 # Loop Triage (Coordinator)
@@ -15,11 +15,28 @@ First read `~/loop/workspace.md` (tracker facts: spaces, status names, URL and m
 
 - **Only the owner's tasks**: tasks assigned to the calling member, in the spaces listed in `workspace.md`.
 - **Current sprint only**: the current sprint of each space is listed in `workspace.md`. Only in-sprint tasks are routed, commented on, sent to design, picked and reported. An out-of-sprint task gets nothing: no route, no label, no comment, no design, no pick, no row or count in the report. The one exception is a key in the `workspace.md` list "Out-of-sprint tasks the owner asked for": treat it as in-sprint.
-- **Writes allowed**: `update_task` with `route` and `labels` only, and `add_comment` for a loop comment. Never write description, title, assignee, priority, due date or status. Never transition, create, link or delete anything. Never edit files.
+- **Writes allowed**: `update_task` with `route` and `labels` only, `add_comment` for a loop comment, and `transition_task` only as "Rota merges" below says. Never write description, title, assignee, priority, due date or status. Never create, link or delete anything, and never transition a card in any other case. Never edit files.
 - **Labels are replace-all**: read the task's current labels, add yours, write the whole list back. Never remove a label you did not add, except swapping your own `risk:`/`type:`/`needs:human` after an answer re-classifies the task.
 - **Triaged** = `route` is set, or the task has `needs:human`. Only untriaged tasks get routed. Two exceptions: an answer arrived on a `needs:human` task (see "Comments"), or the owner removed `needs:human` and cleared `route`.
 - **Ask once, then follow.** A question is asked once. After that, report only movement (status, route, labels, new comments).
 - Never read `.env*` or `.npmrc`. If a call fails, say so in the report, retry once at most, and continue.
+
+## AI-SDLC spaces
+
+`workspace.md` lists some spaces under "AI-SDLC spaces", each with a ready label, an agent label and a parked label. A space not listed there follows every other rule of this skill unchanged. For a card of a listed space:
+
+- A card without the space's ready label is neither sent to a Designer nor picked, whatever its route and spec. It is still routed, labelled and reported. Write `รอ ready-for-agent` (the space's ready label) in its status row. Never add the ready label: only a person does.
+- Wherever this skill says to add `needs:human`, add the space's parked label instead, and read the parked label as `needs:human` when you look for an open question, an answer or a row of the grill table.
+- Never write the agent label: the Worker adds it when it claims the card.
+
+## Rota merges
+
+The prompt may carry `Merged by the merge rota since the last round (move each from Done back to the space's After merge status):` and one line `- <task key> <MR URL>` per card. For exactly those keys and nothing else, in this order:
+
+1. `transition_task` the card to the space's "After merge" status from `workspace.md`. GitLab's webhook moved the card to Done when the rota merged its MR, and the standard keeps it in "After merge" until the dev test passes. Skip a card that already shows that status.
+2. `add_comment` `🤖 [loop-status] merged by the merge rota: <MR URL> · รอทดสอบบน dev`.
+
+This is the only status move triage makes. It runs even when the prompt says `Only task`. Mention each moved card in the report's status table.
 
 ## Read
 
@@ -86,18 +103,20 @@ The prompt gives `Worker slots: N`. Pick up to N tasks (0 → none) that have `r
 
 Never pick a `web-app` task while the release context says merge-back is pending (>0). The runner starts at most one Worker per repo in one run and skips the second pick, so give a free slot to a task of another repo when there is one. Never pick a task whose design in the "Designs" list names several repos (`repo=a,b`) or is `split`: a Worker builds one repo, so each part is picked as its own task once the owner has handed it out.
 
+A task of an AI-SDLC space is picked only when it carries that space's ready label. The prompt gives `Merge-rota WIP: <n> of <cap>`: the runner holds a Worker for a merge-rota repo at the cap, so do not pick around it. Add `urgent=yes` to the `PICK` line of a task whose priority is URGENT; the runner then starts it at the cap.
+
 A **ready spec** is `~/loop/specs/<task key>.md` with the line `status: ready`: the owner approved the Designer's package with `/jk-loop:design-review`, or wrote the spec by hand. Never write or edit a spec. A `route=agent` task without one is not picked: it goes to design (below).
 
 ## Design
 
-The prompt gives `Designer slots: N per space`, sometimes followed by per-space overrides such as `, VB: 3` (a space named there uses its own number instead of N), a line `Spaces with no free Designer slot: …` and a "Designs" list (`<task> <status> repo=… risk=…`; a task that is not listed has no design yet). Each space has its own slots, so one space's queue never holds back another's: per space that is not on the no-free-slot line, send up to N tasks (0 → none) to a Designer, and send none for a space on that line. A task qualifies when it is in-sprint, has `route=agent`, is in its space's "Pick from" status, is not in "Handled tickets", its repo is in `~/loop/repos`, its key is not in "Ready specs", and its design status is absent, `redo` or `blocked`. Never send a task whose design is `designing`, `proposed`, `split` or `approved`. Never send a task labelled `part-of:<key>`: its work is a part of `<key>`'s design over several repos, and it waits for the owner to hand that part to it. Its status row says `รอ part จาก <key>`. A task that touches several repos qualifies when every one of them is in `~/loop/repos`; so does a task that was routed `route=human` earlier only because it touches several repos (set `route=agent` and say so in the report). Order the tasks of each space as in "Pick"; two tasks of one repo may be designed in the same run, and the merge-back rule does not apply (a Designer only reads).
+The prompt gives `Designer slots: N per space`, sometimes followed by per-space overrides such as `, VB: 3` (a space named there uses its own number instead of N), a line `Spaces with no free Designer slot: …` and a "Designs" list (`<task> <status> repo=… risk=…`; a task that is not listed has no design yet). Each space has its own slots, so one space's queue never holds back another's: per space that is not on the no-free-slot line, send up to N tasks (0 → none) to a Designer, and send none for a space on that line. A task qualifies when it is in-sprint, has `route=agent`, is in its space's "Pick from" status, is not in "Handled tickets", its repo is in `~/loop/repos`, its key is not in "Ready specs", and its design status is absent, `redo` or `blocked`, and, in an AI-SDLC space, it carries the space's ready label. Never send a task whose design is `designing`, `proposed`, `split` or `approved`. Never send a task labelled `part-of:<key>`: its work is a part of `<key>`'s design over several repos, and it waits for the owner to hand that part to it. Its status row says `รอ part จาก <key>`. A task that touches several repos qualifies when every one of them is in `~/loop/repos`; so does a task that was routed `route=human` earlier only because it touches several repos (set `route=agent` and say so in the report). Order the tasks of each space as in "Pick"; two tasks of one repo may be designed in the same run, and the merge-back rule does not apply (a Designer only reads).
 
 A `proposed` design waits for the owner: list it in the report under "รอรีวิว design" and post no comment for it. A `split` design is done: its parts are their own tasks now, so give its task a status row only.
 
 ## Output format (exact)
 
 Line 1: `NOTIFY: <short Thai summary, ≤ 80 chars>` when something is new or changed vs the previous report (new task, route or labels written, comment posted, an answer arrived, a pick, a task sent to design, a status moved); otherwise `NOTIFY: none`. An unanswered question alone is not a change.
-Then one line per pick: `PICK: <task key> <repo key> <risk>` (repo key = first column of `~/loop/repos`), or a single `PICK: none`. When the card names blocker tasks, add them as a fourth field, joined by commas with no space: `PICK: <task key> <repo key> <risk> after=<task key>,<task key>`. The runner starts no Worker for a task whose blocker is not merged. When the task has a parent card or an Epic (`get_task`), add `epic=<key>` too, with the parent's key first and the Epic's key after it, joined by commas with no space: `PICK: <task key> <repo key> <risk> after=<keys> epic=<parent key>,<epic key>`. The runner builds the Worker on the Epic branch that `~/loop/epics` maps one of those keys to, and on the repo's base otherwise; never name a branch yourself.
+Then one line per pick: `PICK: <task key> <repo key> <risk>` (repo key = first column of `~/loop/repos`), or a single `PICK: none`. When the card names blocker tasks, add them as a fourth field, joined by commas with no space: `PICK: <task key> <repo key> <risk> after=<task key>,<task key>`. The runner starts no Worker for a task whose blocker is not merged. When the task has a parent card or an Epic (`get_task`), add `epic=<key>` too, with the parent's key first and the Epic's key after it, joined by commas with no space: `PICK: <task key> <repo key> <risk> after=<keys> epic=<parent key>,<epic key>`. The runner builds the Worker on the Epic branch that `~/loop/epics` maps one of those keys to, when origin has it and the repo's base branch holds a `.epic-branch` file, and on the repo's base otherwise; never name a branch yourself. Add `urgent=yes` as the last field when the task's priority is URGENT.
 
 A card that has Sub-tasks still open is never picked and never sent to a Designer, whatever its route: its Sub-tasks carry the work, and it closes when they are Done.
 When the prompt says `Only task: <task key>`, triage that task alone: route it, and write a `PICK` or `DESIGN` line for it only. Every other task keeps its row in the report from the previous report.

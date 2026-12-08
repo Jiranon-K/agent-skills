@@ -7,7 +7,7 @@ STATE="$LOOP_DIR/bin/loop-state"
 LOCAL_MERGE_HOST="${LOOP_LOCAL_MERGE_HOST:-gitlab.com}"
 CO_AUTHOR="${LOOP_CO_AUTHOR:-Claude Opus 5.5 <noreply@anthropic.com>}"
 WAIT_SECONDS="${LOOP_MERGE_WAIT:-60}"
-EPIC_REPOS=" ${LOOP_EPIC_REPOS:-} "
+ROTA_REPOS=" ${LOOP_ROTA_REPOS:-} "
 OWNER_LABEL=$(printf '%s\n' "${LOOP_MR_LABELS:-}" | tr ',' '\n' | grep -m1 '^owner:')
 
 usage() {
@@ -18,7 +18,9 @@ loop-merge merges the open MR of one Loop task the way /jk-loop:merge-approved d
   loop-merge --dry-run <task>   check the gates only; change nothing
 
 It reads repo, branch and MR from loop-state and needs status=mr-open.
-The last line is "merged <merge sha> <MR URL>" or "refused: <reason>".
+A repo in LOOP_ROTA_REPOS also needs the two review notes at the MR head, and an MR into the repo's
+base is handed to the team's merge rota instead of merged: needs:human-verify goes, one note is posted.
+The last line is "merged <merge sha> <MR URL>", "ready-for-rota <MR URL>" or "refused: <reason>".
 USAGE
   exit 2
 }
@@ -76,9 +78,12 @@ if isinstance(value, list):
 print("" if value is None else value)' "$TMP/mr.json" "$1"
 }
 
-count_unresolved() {
+load_threads() {
   glab api "projects/$(mr_field project_id)/merge_requests/$IID/discussions" --hostname "$HOST" \
-    --paginate --output ndjson > "$TMP/threads.ndjson" 2>/dev/null || return 1
+    --paginate --output ndjson > "$TMP/threads.ndjson" 2>/dev/null
+}
+
+count_unresolved() {
   python3 -I -c '
 import json, sys
 count = 0
@@ -106,17 +111,37 @@ check_verdict() {
   esac
 }
 
-check_target() {
-  case "$EPIC_REPOS" in *" $REPO "*) ;; *) return 0 ;; esac
-  case "$BASE" in
-    epic/*) ;;
-    *) refuse "$REPO collects its cards on an Epic branch: the Loop never merges into $BASE (a person merges MR !$IID on the web)" ;;
-  esac
+is_rota_repo() { case "$ROTA_REPOS" in *" $REPO "*) return 0 ;; esac; return 1; }
+
+hands_to_rota() {
+  is_rota_repo || return 1
+  case "$BASE" in epic/*) return 1 ;; esac
+  return 0
+}
+
+check_review_notes() {
+  local missing
+  is_rota_repo || return 0
+  missing=$(python3 -I -c '
+import json, sys
+head = sys.argv[2]
+wanted = {"Review: no open finding at ": False, "Second review: no open finding at ": False}
+for line in open(sys.argv[1]):
+    if not line.strip():
+        continue
+    for note in json.loads(line).get("notes") or []:
+        body = [text.strip() for text in (note.get("body") or "").splitlines() if text.strip()]
+        last = body[-1] if body else ""
+        for prefix in wanted:
+            sha = last[len(prefix):].strip() if last.startswith(prefix) else ""
+            if len(sha) >= 7 and head.startswith(sha):
+                wanted[prefix] = True
+print(" and ".join("\"" + prefix + head + "\"" for prefix, found in wanted.items() if not found))' "$TMP/threads.ndjson" "$(mr_field sha)")
+  [ -z "$missing" ] || refuse "MR !$IID has no note ending with $missing"
 }
 
 check_gates() {
   local labels unresolved
-  check_target
   [ "$(mr_field state)" = opened ] || refuse "MR !$IID is $(mr_field state), not open"
   [ "$(mr_field source_branch)" = "$BRANCH" ] || refuse "MR !$IID is from $(mr_field source_branch), loop-state says $BRANCH"
   [ "$(mr_field target_branch)" = "$BASE" ] || refuse "MR !$IID targets $(mr_field target_branch), not $BASE"
@@ -125,10 +150,12 @@ check_gates() {
   case "$labels" in *",$OWNER_LABEL,"*) ;; *) refuse "MR !$IID lacks the label $OWNER_LABEL" ;; esac
   case "$labels" in *",needs:e2e,"*) refuse "MR !$IID still has needs:e2e: run /jk-loop:e2e $TASK first" ;; esac
   [ "$(mr_field head_pipeline.status)" != failed ] || refuse "the head pipeline of MR !$IID failed"
-  unresolved=$(count_unresolved) || refuse "could not read the threads of MR !$IID"
+  load_threads || refuse "could not read the threads of MR !$IID"
+  unresolved=$(count_unresolved)
   [ "$unresolved" = 0 ] || refuse "MR !$IID has $unresolved unresolved thread(s)"
   [ "$(mr_field has_conflicts)" != True ] || refuse "MR !$IID conflicts with $BASE: bring $BRANCH up to date first"
   check_verdict
+  check_review_notes
   [ "$REPO" != "${RELEASE_REPO:-}" ] || check_merge_back
 }
 
@@ -136,6 +163,17 @@ mark_ready() {
   glab mr update "$IID" -R "$PROJECT" --ready --unlabel needs:human-verify >/dev/null || refuse "could not mark MR !$IID ready"
   load_mr
   [ "$(mr_field draft)" = False ] || refuse "MR !$IID is still a Draft"
+}
+
+hand_to_rota() {
+  local head note
+  head=$(mr_field sha)
+  note="Ready for the merge rota: verified by the card owner at $head"
+  mark_ready
+  grep -qF -- "$note" "$TMP/threads.ndjson" \
+    || glab mr note create "$IID" -R "$PROJECT" --resolvable=false -m "$note" >/dev/null \
+    || refuse "could not post the note on MR !$IID"
+  echo "ready-for-rota $MR_URL"
 }
 
 wait_merged() {
@@ -234,6 +272,11 @@ read_state
 parse_mr_url
 load_mr
 check_gates
-[ "$dry" -eq 1 ] && { echo "would merge $MR_URL into $BASE (pipeline $(mr_field head_pipeline.status))"; exit 0; }
+if [ "$dry" -eq 1 ]; then
+  if hands_to_rota; then echo "would hand MR $MR_URL to the merge rota (pipeline $(mr_field head_pipeline.status))"
+  else echo "would merge $MR_URL into $BASE (pipeline $(mr_field head_pipeline.status))"; fi
+  exit 0
+fi
+hands_to_rota && { hand_to_rota; exit 0; }
 mark_ready
 if [ "$HOST" = "$LOCAL_MERGE_HOST" ]; then merge_locally; else merge_on_gitlab; fi

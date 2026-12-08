@@ -3,7 +3,7 @@
 # loop-run.sh and the loop skills call this instead of reading ~/loop/state/tickets/ themselves.
 #
 #   loop-state repo <repo>                           "<main checkout> <base branch>" from $LOOP_DIR/repos
-#   loop-state base <repo> [<key>[,<key>...]]        the branch a task cuts from and merges into: the Epic branch that $LOOP_DIR/epics maps one of the keys to and origin has, else the repo's base branch
+#   loop-state base <repo> [<key>[,<key>...]]        the branch a task cuts from and merges into: the Epic branch that $LOOP_DIR/epics maps one of the keys to, origin has, and only when origin/<repo base> holds a file .epic-branch; else the repo's base branch
 #   loop-state target <ticket>                       the base a ticket was started on (its base key), else its repo's base branch
 #   loop-state path <repo> <ticket>                  worktree path for a ticket: <main checkout>/.claude/worktrees/<ticket> (or its old wt= slot)
 #   loop-state get <ticket> [key]                    whole state (key=value lines) or one value; exit 1 if unknown
@@ -36,10 +36,16 @@ cmd_repo() {
   echo "$line"
 }
 
+has_epic_marker() {
+  git -C "$1" fetch -q origin "$2" >/dev/null 2>&1
+  git -C "$1" cat-file -e "origin/$2:.epic-branch" >/dev/null 2>&1
+}
+
 cmd_base() {
   [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: base <repo> [<key>[,<key>...]]"
   local dir key branch keys="${2:-}"
   dir=$(cmd_repo "$1") || exit 1
+  [ -z "$keys" ] || has_epic_marker "${dir% *}" "${dir#* }" || keys=""
   for key in ${keys//,/ }; do
     branch=$([ -f "$EPICS" ] && awk -v key="${key}" '$1 == key && $2 ~ /^epic\// { print $2; exit }' "$EPICS")
     [ -n "$branch" ] || continue

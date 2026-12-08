@@ -37,6 +37,11 @@ printf -- '---\ntask: EX-2\nstatus: ready\n---\n' > "$LOOP/specs/EX-2.md"
 fake() { printf '#!/bin/bash\n%s\n' "$2" > "$BIN/$1"; chmod +x "$BIN/$1"; }
 fake osascript 'exit 0'
 fake curl 'exit 0'
+fake glab 'case "$1 $2" in
+  "mr view") cat "$HOME/glab-view-$3" 2>/dev/null || exit 1 ;;
+  "mr list") printf "%s\n" "$*" >> "$HOME/glab-list-calls"; cat "$HOME/glab-list-$(basename "$PWD")" 2>/dev/null || echo "[]" ;;
+  *) exit 1 ;;
+esac'
 fake orca 'case "$1 $2" in
   "open "*) echo "{\"ok\": true}" ;;
   "terminal create")
@@ -135,6 +140,7 @@ eq "the Worker's session id is kept in its state" "$(state get EX-2 session)" "$
 
 case "$(session_field "loop EX-2" deny)" in *"Edit($LOOP/learned/**)"*"loop-learn approve"*"loop-learn revert"*|*"loop-learn approve"*"loop-learn revert"*"Edit(/$LOOP/learned/**)"*) ok ;; *) fail "worker may not approve a lesson" ;; esac
 case "$(session_field "loop EX-2" deny)" in *"loop-verdict owner"*) ok ;; *) fail "worker may not speak for the owner" ;; esac
+case "$(session_field "loop EX-2" deny)" in *"loop-merge"*) fail "worker may run loop-merge for its Epic merge" ;; *) ok ;; esac
 case "$(session_field "design EX-1" deny)" in *"loop-learn approve"*) ok ;; *) fail "designer may not approve a lesson" ;; esac
 eq "designer claims the design" "$(spec status EX-1)" "designing"
 eq "designer session runs jk-loop:design" "$(session_field "design EX-1" command)" "/jk-loop:design EX-1 web-app low"
@@ -217,7 +223,16 @@ git -C "$TMP/vb" push -q origin develop
 git -C "$TMP/vb" push -q origin develop:refs/heads/epic/ex-40-thing
 echo "vb $TMP/vb develop repo:vb" >> "$LOOP/repos"
 echo "EX-40 epic/ex-40-thing" > "$LOOP/epics"
-for task in EX-41 EX-42 EX-43; do printf -- '---\ntask: %s\nstatus: ready\n---\n' "$task" > "$LOOP/specs/$task.md"; done
+for task in EX-41 EX-42 EX-43 EX-44; do printf -- '---\ntask: %s\nstatus: ready\n---\n' "$task" > "$LOOP/specs/$task.md"; done
+printf 'NOTIFY: none\nPICK: EX-44 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+LOOP_MAX_WORKERS=9 run_loop
+eq "a repo whose base has no .epic-branch starts an Epic card on its base" "$(state get EX-44 base)" "develop"
+state set EX-44 merged
+touch "$TMP/vb/.epic-branch"
+git -C "$TMP/vb" add .epic-branch
+git -C "$TMP/vb" commit -q -m "mark the repo for Epic branches"
+git -C "$TMP/vb" push -q origin develop
+git -C "$TMP/vb" push -q -f origin develop:refs/heads/epic/ex-40-thing
 printf 'NOTIFY: none\nPICK: EX-41 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop
 eq "a task under a mapped Epic starts on its Epic branch" "$(state get EX-41 base)" "epic/ex-40-thing"
@@ -238,6 +253,65 @@ LOOP_MAX_WORKERS=9 run_loop
 eq "a task with no Epic starts on the repo's base" "$(state get EX-42 base)" "develop"
 eq "its worktree is cut from the repo's base" "$(git -C "$TMP/vb/.claude/worktrees/EX-42" rev-parse HEAD)" "$(git -C "$TMP/vb-origin.git" rev-parse develop)"
 case "$(session_field "loop EX-41" deny)" in *"loop-sync-epic"*) ok ;; *) fail "worker may not open the sync MR" ;; esac
+
+git init -q --bare "$TMP/rota-origin.git"
+git init -q "$TMP/rota"
+git -C "$TMP/rota" commit -q --allow-empty -m init
+git -C "$TMP/rota" branch -M develop
+git -C "$TMP/rota" remote add origin "$TMP/rota-origin.git"
+git -C "$TMP/rota" push -q origin develop
+echo "rota $TMP/rota develop repo:rota" >> "$LOOP/repos"
+printf '%s\n' 'LOOP_ROTA_REPOS="rota vb"' 'LOOP_ROTA_AUTHOR="owner.k"' 'LOOP_ROTA_WIP_CAP=3' 'LOOP_GLAB_REPO_rota="git.example.com/team/rota"' >> "$LOOP/config.sh"
+state set EX-42 merged
+none_round() { printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"; run_loop; }
+state set EX-50 mr-open repo=rota branch=feat/ex-50 mr=https://git.example.com/team/rota/-/merge_requests/11
+state set EX-51 mr-open repo=rota branch=feat/ex-51 base=epic/ex-60 mr=https://git.example.com/team/rota/-/merge_requests/12
+state set EX-52 mr-open repo=web-app branch=feat/ex-52 mr=https://git.example.com/team/web-app/-/merge_requests/13
+state set EX-53 mr-open repo=rota branch=feat/ex-53 mr=https://git.example.com/team/rota/-/merge_requests/14
+for iid in 11 12 13; do printf '{"state": "merged"}' > "$FAKE_HOME/glab-view-$iid"; done
+printf '{"state": "opened"}' > "$FAKE_HOME/glab-view-14"
+none_round
+eq "a rota MR into the base that was merged is recorded as merged" "$(state get EX-50 status)" "merged"
+eq "a rota MR into an Epic branch is left alone" "$(state get EX-51 status)" "mr-open"
+eq "an MR of a repo outside the rota list is left alone" "$(state get EX-52 status)" "mr-open"
+eq "a rota MR that is still open is left alone" "$(state get EX-53 status)" "mr-open"
+has "the merge is logged" "$LOG" "merged by the merge rota — EX-50 https://git.example.com/team/rota/-/merge_requests/11"
+has "triage is told what the rota merged" "$FAKE_HOME/triage-prompt.txt" "Merged by the merge rota since the last round (move each from Done back to the space's After merge status):"
+has "the merged card comes with its MR" "$FAKE_HOME/triage-prompt.txt" "- EX-50 https://git.example.com/team/rota/-/merge_requests/11"
+lacks "a card the rota did not merge is not listed" "$FAKE_HOME/triage-prompt.txt" "- EX-53 https://"
+has "triage may move a card" "$FAKE_HOME/triage-prompt.txt" "mcp__workspace__add_comment mcp__workspace__transition_task --disallowedTools"
+lacks "triage is no longer denied the move" "$FAKE_HOME/triage-prompt.txt" "Agent mcp__workspace__transition_task"
+has "triage stays denied the other status calls" "$FAKE_HOME/triage-prompt.txt" "Agent mcp__workspace__start_work"
+none_round
+lacks "a merge is told to triage once" "$FAKE_HOME/triage-prompt.txt" "- EX-50 https://"
+state set EX-53 merged
+
+printf '%s' '[{"iid": 1}, {"iid": 2}]' > "$FAKE_HOME/glab-list-rota"
+state set EX-61 working repo=rota
+for task in EX-54 EX-55 EX-56 EX-58 EX-59; do printf -- '---\ntask: %s\nstatus: ready\n---\n' "$task" > "$LOOP/specs/$task.md"; done
+printf 'NOTIFY: none\nPICK: EX-54 rota low\nPICK: EX-55 rota low urgent=yes\nPICK: EX-58 vb low\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+LOOP_MAX_WORKERS=9 run_loop
+has "triage is told the merge-rota WIP" "$FAKE_HOME/triage-prompt.txt" "Merge-rota WIP: 3 of 3"
+has "the open MRs of the owner into the base are listed with glab" "$FAKE_HOME/glab-list-calls" "mr list --author owner.k --target-branch develop --per-page 100 -F json -R git.example.com/team/rota"
+grep -qx "mr list --author owner.k --target-branch develop --per-page 100 -F json" "$FAKE_HOME/glab-list-calls" && ok || fail "a rota repo with no glab project is listed from its checkout"
+errs_state "a rota Worker at the cap waits" EX-54
+has "the skipped Worker is logged" "$LOG" "worker skipped — EX-54: 3 open MRs into develop reach the cap of 3"
+eq "an urgent pick starts at the cap" "$(state get EX-55 status)" "working"
+errs_state "a Worker started this round counts toward the cap" EX-58
+has "a started Worker is counted" "$LOG" "worker skipped — EX-58: 4 open MRs into develop reach the cap of 3"
+
+rm -f "$FAKE_HOME/glab-list-rota"
+state set EX-61 merged
+printf '%s\n' 'LOOP_ROTA_WIP_CAP=2' >> "$LOOP/config.sh"
+git -C "$TMP/vb" push -q -f origin develop-next:refs/heads/epic/ex-40-thing
+printf 'NOTIFY: none\nPICK: EX-56 rota low\nPICK: EX-58 vb low\nPICK: EX-59 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+LOOP_MAX_WORKERS=9 run_loop
+has "a Worker's own card counts as WIP" "$FAKE_HOME/triage-prompt.txt" "Merge-rota WIP: 1 of 2"
+eq "a rota Worker under the cap starts" "$(state get EX-56 status)" "working"
+errs_state "a second rota repo waits once the first Worker filled the cap" EX-58
+has "the skip names the cap" "$LOG" "worker skipped — EX-58: 2 open MRs into develop reach the cap of 2"
+eq "an Epic-branch card is not capped" "$(state get EX-59 base)" "epic/ex-40-thing"
+rm -f "$LOOP/specs/EX-54.md" "$LOOP/specs/EX-58.md"
 
 chained() { LOOP_CHAINED=1 run_loop; }
 triaged() { rm -f "$FAKE_HOME/triage-prompt.txt"; "$@"; [ -f "$FAKE_HOME/triage-prompt.txt" ] && echo yes || echo no; }

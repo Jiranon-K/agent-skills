@@ -19,6 +19,10 @@ CONFIG="$LOOP_DIR/config.sh"
 . "$CONFIG"
 MAX_WORKERS="${LOOP_MAX_WORKERS:-2}"
 MAX_DESIGNERS="${LOOP_MAX_DESIGNERS:-1}"
+ROTA_REPOS=" ${LOOP_ROTA_REPOS:-} "
+ROTA_AUTHOR="${LOOP_ROTA_AUTHOR:-}"
+WIP_CAP="${LOOP_ROTA_WIP_CAP:-3}"
+ROTA_MERGED_FILE="$LOOP_DIR/state/rota-merged"
 RELEASE_LINE=""
 [ -n "$RELEASE_REPO" ] && RELEASE_LINE="🚦 release $RELEASE_REPO: <วัน DD/MM> · merge-back <✅ หรือ ⛔ รอ N commits>"
 export PATH="${LOOP_PATH:+$LOOP_PATH:}$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -202,6 +206,69 @@ resume_dead_workers() {
   done < <("$STATE" list working)
 }
 
+is_rota_repo() { case "$ROTA_REPOS" in *" $1 "*) return 0 ;; esac; return 1; }
+
+glab_project_of() {
+  local name="LOOP_GLAB_REPO_$(echo "$1" | tr -c 'A-Za-z0-9\n' '_')"
+  echo "${!name:-}"
+}
+
+mr_state() {
+  local url="$1" repo="$2" rest project
+  rest="${url#https://}"
+  project=$(glab_project_of "$repo")
+  [ -n "$project" ] || project="${rest%%/-/*}"
+  glab mr view "${rest##*/merge_requests/}" -R "$project" -F json </dev/null 2>/dev/null \
+    | python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("state", ""))' 2>/dev/null
+}
+
+record_rota_merges() {
+  local task repo base mr
+  while read -r task _; do
+    [ -n "$task" ] || continue
+    repo=$("$STATE" get "$task" repo)
+    is_rota_repo "$repo" || continue
+    read -r _ base < <("$STATE" repo "$repo") || continue
+    [ "$("$STATE" target "$task")" = "$base" ] || continue
+    mr=$("$STATE" get "$task" mr)
+    [ "$(mr_state "$mr" "$repo")" = merged ] || continue
+    "$STATE" set "$task" merged
+    echo "$task $mr" >> "$ROTA_MERGED_FILE"
+    DID=1
+    log "## $NOW merged by the merge rota — $task $mr"
+  done < <("$STATE" list mr-open)
+}
+
+rota_open_mrs() {
+  local repo="$1" dir="$2" base="$3" project out args
+  [ -n "$ROTA_AUTHOR" ] || { echo 0; return; }
+  args=(--author "$ROTA_AUTHOR" --target-branch "$base" --per-page 100 -F json)
+  project=$(glab_project_of "$repo")
+  [ -z "$project" ] || args+=(-R "$project")
+  if ! out=$(cd "$dir" && glab mr list "${args[@]}" </dev/null 2>/dev/null); then
+    log "## $NOW merge-rota WIP: could not list the open MRs of $repo"
+    echo 0
+    return
+  fi
+  printf '%s' "$out" | python3 -I -c 'import json, sys; print(len(json.load(sys.stdin)))' 2>/dev/null || echo 0
+}
+
+rota_wip() {
+  local total=0 repo dir base task
+  while read -r repo dir base _; do
+    is_rota_repo "$repo" || continue
+    total=$((total + $(rota_open_mrs "$repo" "$dir" "$base")))
+  done < "$LOOP_DIR/repos"
+  while read -r task _; do
+    [ -n "$task" ] || continue
+    repo=$("$STATE" get "$task" repo)
+    is_rota_repo "$repo" || continue
+    read -r _ base < <("$STATE" repo "$repo") || continue
+    [ "$("$STATE" target "$task")" = "$base" ] && total=$((total + 1))
+  done < <("$STATE" list working)
+  echo "$total"
+}
+
 blocker_unfinished() {
   local blocker status
   for blocker in ${1//,/ }; do
@@ -331,10 +398,14 @@ CLEANED=$("$LOOP_DIR/bin/loop-clean" 2>&1)
 [ -n "$CLEANED" ] && { DID=1; log "## $NOW cleanup" "" "$CLEANED" ""; }
 resume_dead_workers
 
+record_rota_merges
+
 # ---------- Coordinator ----------
 PREV="(none)"
 [ -f "$LAST" ] && PREV=$(cat "$LAST")
 HANDLED=$("$STATE" list | sed 's/^/- /')
+ROTA_MERGED=$(sed 's/^/- /' "$ROTA_MERGED_FILE" 2>/dev/null)
+WIP=$(rota_wip)
 WORKING=$("$STATE" list working | grep -c .)
 SLOTS=$(( MAX_WORKERS - WORKING ))
 [ "$SLOTS" -lt 0 ] && SLOTS=0
@@ -422,6 +493,11 @@ ${HANDLED:-(none)}
 Ready specs (only these may be picked):
 ${READY_SPECS:-(none)}
 
+Merge-rota WIP: $WIP of $WIP_CAP
+
+Merged by the merge rota since the last round (move each from Done back to the space's After merge status):
+${ROTA_MERGED:-(none)}
+
 Designer slots: $MAX_DESIGNERS per space$(designer_overrides)
 Spaces with no free Designer slot: ${FULL_SPACES:-(none)}
 
@@ -434,9 +510,9 @@ $PREV" \
   --permission-mode default \
   --max-turns 80 \
   --allowedTools "Skill" "Read" "Grep" "Glob" "${WORKSPACE_READ[@]}" \
-    "mcp__${WORKSPACE_MCP}__update_task" "mcp__${WORKSPACE_MCP}__add_comment" \
+    "mcp__${WORKSPACE_MCP}__update_task" "mcp__${WORKSPACE_MCP}__add_comment" "mcp__${WORKSPACE_MCP}__transition_task" \
   --disallowedTools "Edit" "Write" "NotebookEdit" "Bash" "Agent" \
-    "mcp__${WORKSPACE_MCP}__transition_task" "mcp__${WORKSPACE_MCP}__start_work" \
+    "mcp__${WORKSPACE_MCP}__start_work" \
     "mcp__${WORKSPACE_MCP}__finish_work" "mcp__${WORKSPACE_MCP}__update_work_state" \
     "mcp__${WORKSPACE_MCP}__add_task_link" "${WORKSPACE_DENY[@]}" "${DENY_COMMON[@]}" 2>&1)
 STATUS=$?
@@ -450,6 +526,7 @@ if [ $STATUS -ne 0 ] || [ -z "$NLINE" ]; then
   exit 1
 fi
 
+rm -f "$ROTA_MERGED_FILE"
 MSG=$(field "$OUT" NOTIFY)
 PICKS=$(printf '%s\n' "$OUT" | grep '^PICK:' | sed 's/^PICK: *//' | grep -v '^none$')
 DESIGN_PICKS=$(printf '%s\n' "$OUT" | grep '^DESIGN:' | sed 's/^DESIGN: *//' | grep -v '^none$')
@@ -487,8 +564,21 @@ while read -r TASK REPO RISK EXTRAS; do
   spec_ready "$TASK" || { log "## $NOW worker skipped — $TASK: no ready spec in $SPECS"; continue; }
   [ "$STARTED" -ge "$SLOTS" ] && { log "## $NOW worker skipped — $TASK: no free Worker slot"; continue; }
   case "$STARTED_REPOS" in *" $REPO "*) log "## $NOW worker skipped — $TASK: this run already started a Worker in $REPO"; continue ;; esac
+  if is_rota_repo "$REPO"; then
+    read -r _ REPO_BASE < <("$STATE" repo "$REPO")
+    PICK_BASE=$("$STATE" base "$REPO" "$(pick_value "$EXTRAS" epic)")
+    if [ "$PICK_BASE" = "$REPO_BASE" ] && [ "$WIP" -ge "$WIP_CAP" ] && [ "$(pick_value "$EXTRAS" urgent)" != yes ]; then
+      log "## $NOW worker skipped — $TASK: $WIP open MRs into $PICK_BASE reach the cap of $WIP_CAP"
+      continue
+    fi
+  fi
+  "$STATE" get "$TASK" >/dev/null 2>&1 && KNOWN=1 || KNOWN=0
   start_worker "$TASK" "$REPO" "$RISK" "$(pick_value "$EXTRAS" epic)"
   STARTED=$((STARTED + 1))
+  if [ "$KNOWN" = 0 ] && is_rota_repo "$REPO" && [ "$("$STATE" get "$TASK" status 2>/dev/null)" = working ] \
+    && [ "$("$STATE" target "$TASK")" = "$REPO_BASE" ]; then
+    WIP=$((WIP + 1))
+  fi
   STARTED_REPOS="$STARTED_REPOS$REPO "
 done <<< "$PICKS"
 

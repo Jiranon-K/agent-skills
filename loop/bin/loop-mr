@@ -6,6 +6,7 @@ STATE="$LOOP_DIR/bin/loop-state"
 CONFIG="$LOOP_DIR/config.sh"
 [ -f "$CONFIG" ] && . "$CONFIG"
 LABELS="${LOOP_MR_LABELS:-needs:human-verify}"
+ROTA_REPOS=" ${LOOP_ROTA_REPOS:-} "
 WARN_LINES="${LOOP_MR_WARN_LINES:-800}"
 
 usage() {
@@ -25,6 +26,12 @@ line 1 is "# <MR title>", the rest is the description in this shape:
   ## Blast Radius   **Door:** one-way or two-way, and who or what it touches
   ## Verification   **Before:** and **After:** with real output or screenshots
 
+A repo in LOOP_ROTA_REPOS also needs these two, and the order is Why, What changed, Tasks, Scope,
+Tradeoffs (optional), Decisions made by the agent, Blast Radius, Verification:
+
+  ## Tasks                         a list; each item names the acceptance criterion it serves
+  ## Decisions made by the agent   what the agent chose where the spec was silent, or "None"
+
 An MR of more than LOOP_MR_WARN_LINES changed lines (800) is named on stderr and still opens.
 
 "e2e" adds the label needs:e2e. A body that misses a part is refused and nothing is sent.
@@ -37,19 +44,50 @@ USAGE
 die() { echo "loop-mr: $*" >&2; exit 1; }
 line_of() { grep -n -m1 -- "$1" "$BODY" | cut -d: -f1; }
 
-check_body() {
-  local why changed scope blast verification
-  [ -n "$TITLE" ] || die "$FILE line 1 must be '# <MR title>'"
-  why=$(line_of '^## Why$')
-  changed=$(line_of '^## What changed$')
+has_content() { awk -v from="$1" -v to="$2" -v pattern="$3" 'NR > from && NR < to && $0 ~ pattern { found = 1 } END { exit !found }' "$BODY"; }
+
+check_order() {
+  local heading line previous=0 missing=""
+  for heading in "$@"; do
+    line=$(line_of "^## $heading\$")
+    [ -n "$line" ] || missing="$missing${missing:+, }'## $heading'"
+  done
+  [ -z "$missing" ] || die "the description needs $missing"
+  for heading in "$@"; do
+    line=$(line_of "^## $heading\$")
+    [ "$line" -gt "$previous" ] || die "the sections go in the order $(printf '%s, ' "$@" | sed 's/, $//')"
+    previous=$line
+  done
+}
+
+check_rota_sections() {
+  local tasks scope decisions blast tradeoffs
+  tasks=$(line_of '^## Tasks$')
   scope=$(line_of '^## Scope$')
+  decisions=$(line_of '^## Decisions made by the agent$')
+  blast=$(line_of '^## Blast Radius$')
+  tradeoffs=$(line_of '^## Tradeoffs$')
+  has_content "$tasks" "$scope" '^ *([-*]|[0-9]+[.)]) ' || die "Tasks needs a list, each item naming the acceptance criterion it serves"
+  has_content "$decisions" "$blast" '[^[:space:]]' || die "Decisions made by the agent needs a text, or 'None'"
+  [ -z "$tradeoffs" ] || { [ "$tradeoffs" -gt "$scope" ] && [ "$tradeoffs" -lt "$decisions" ]; } \
+    || die "Tradeoffs goes after Scope and before Decisions made by the agent"
+}
+
+check_body() {
+  local changed after_changed blast verification
+  [ -n "$TITLE" ] || die "$FILE line 1 must be '# <MR title>'"
+  if is_rota_repo; then
+    check_order "Why" "What changed" "Tasks" "Scope" "Decisions made by the agent" "Blast Radius" "Verification"
+    check_rota_sections
+    after_changed=$(line_of '^## Tasks$')
+  else
+    check_order "Why" "What changed" "Scope" "Blast Radius" "Verification"
+    after_changed=$(line_of '^## Scope$')
+  fi
+  changed=$(line_of '^## What changed$')
   blast=$(line_of '^## Blast Radius$')
   verification=$(line_of '^## Verification$')
-  [ -n "$why" ] && [ -n "$changed" ] && [ -n "$scope" ] && [ -n "$blast" ] && [ -n "$verification" ] \
-    || die "the description needs '## Why', '## What changed', '## Scope', '## Blast Radius' and '## Verification'"
-  [ "$why" -lt "$changed" ] && [ "$changed" -lt "$scope" ] && [ "$scope" -lt "$blast" ] && [ "$blast" -lt "$verification" ] \
-    || die "the sections go in the order Why, What changed, Scope, Blast Radius, Verification"
-  sed -n "${changed},${scope}p" "$BODY" | grep -q '^```' \
+  sed -n "${changed},${after_changed}p" "$BODY" | grep -q '^```' \
     || die "What changed needs a fenced diagram, tree or diff sketch"
   sed -n "${blast},${verification}p" "$BODY" | grep -q '\*\*Door:\*\* *\(one-way\|two-way\)' \
     || die "Blast Radius needs '**Door:** one-way' or '**Door:** two-way'"
@@ -84,6 +122,8 @@ mr_url() {
   iid=$(mr_field iid) || return 1
   echo "https://${!HOST_VAR}/-/merge_requests/$iid"
 }
+
+is_rota_repo() { case "$ROTA_REPOS" in *" $REPO "*) return 0 ;; esac; return 1; }
 
 resolve_repo() {
   REPO=$("$STATE" get "$TASK" repo) || die "$TASK has no loop-state (repo unknown)"
@@ -140,9 +180,9 @@ TITLE=$(sed -n '1s/^# *//p' "$FILE")
 BODY=$(mktemp)
 trap 'rm -f "$BODY"' EXIT
 tail -n +2 "$FILE" | sed '/./,$!d' > "$BODY"
+resolve_repo
 check_body
 
-resolve_repo
 BRANCH=$(git branch --show-current)
 case "$BRANCH" in
   ""|"$BASE"|main|master|staging|develop|production|epic/*) die "refusing to open an MR from '${BRANCH:-detached HEAD}'" ;;

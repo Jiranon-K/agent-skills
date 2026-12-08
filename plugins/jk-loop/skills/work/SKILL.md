@@ -41,13 +41,13 @@ You orchestrate (Opus) and write no production code yourself, with one exception
 
 | Work | `subagent_type` | `model` | `effort` |
 |---|---|---|---|
-| Implementation, when the repo ships its own implementer under `.claude/agents/` and the `Agent` tool offers it | that agent | `haiku` | `high` |
-| Implementation in a frontend repo (`repo-map.md` names the stack) | `frontend-dev` | `haiku` | `high` |
-| Implementation in a backend repo | `backend-dev` | `haiku` | `high` |
-| The fix of a `type:bug` task, and every fix round of step 7 | `minimal-fix` | `haiku` | `high` |
-| A `type:docs` task | `docs-writer` | `haiku` | `high` |
+| Implementation, when the repo ships its own implementer under `.claude/agents/` and the `Agent` tool offers it | that agent | `sonnet` | `high` |
+| Implementation in a frontend repo (`repo-map.md` names the stack) | `frontend-dev` | `sonnet` | `high` |
+| Implementation in a backend repo | `backend-dev` | `sonnet` | `high` |
+| The fix of a `type:bug` task, and every fix round of step 7 | `minimal-fix` | `sonnet` | `high` |
+| A `type:docs` task | `docs-writer` | `sonnet` | `high` |
 | The e2e test per acceptance criterion of a UI change (step 5) | `e2e-tester` | `sonnet` | `high` |
-| Finding files, summarizing a log | `Explore` | `haiku` | `high` |
+| Finding files, summarizing a log | `Explore` | `sonnet` | `high` |
 | Review (step 6) | `loop-reviewer`, plus `security-reviewer` for `risk:high` | `sonnet` | `high` |
 | Adversaries (step 6, `risk:high` only) | `Explore` | the `interrogate reviewers` line | as on that line |
 | Verdict (step 8) | `loop-verifier` | `sonnet` | `high` for `risk:high`, else `medium` |

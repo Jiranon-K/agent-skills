@@ -101,7 +101,7 @@ ${RELEASE_LINE}
 - ไฟล์บนเครื่อง: เขียนเป็น path เต็ม
 
 Log:
-$section" --model haiku --effort medium --permission-mode default --max-turns 2 < /dev/null 2>&1) || return
+$section" --model sonnet --effort medium --permission-mode default --max-turns 2 < /dev/null 2>&1) || return
   mkdir -p "$LOOP_DIR/summaries"
   printf '## %s\n\n%s\n\n' "$NOW" "$summary" >> "$LOOP_DIR/summaries/$TODAY.md"
 }

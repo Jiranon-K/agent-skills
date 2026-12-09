@@ -258,9 +258,18 @@ LOOP_MAX_WORKERS=9 run_loop
 eq "an Epic branch behind its base is synced by the runner" "$(cat "$FAKE_HOME/sync-calls")" "--merge vb EX-40"
 has "a sync that does not merge says why" "$LOG" "worker skipped — EX-43: the sync of epic/ex-40-thing did not merge: refused: conflicts in: a.txt; merge develop into epic/ex-40-thing by hand"
 errs_state "a card whose sync did not merge starts no Worker" EX-43
+eq "a sync with conflicts is remembered" "$(cat "$LOOP/state/sync-blocked")" "vb EX-40 epic/ex-40-thing"
+has "a free slot left by a blocked sync asks for another run" "$LOG" "a Worker slot is free because an Epic sync has conflicts"
+for _ in $(seq 1 300); do
+  [ -d "$LOOP/state/run.lock" ] || [ -e "$LOOP/state/run.again" ] || break
+  sleep 0.1
+done
+eq "the chained run after a blocked sync does not chain again" "$(grep -c "a Worker slot is free because an Epic sync" "$LOG")" "1"
+has "triage is told which Epic sync has conflicts" "$FAKE_HOME/triage-prompt.txt" "vb EX-40 epic/ex-40-thing"
 touch "$FAKE_HOME/sync-merges"
 LOOP_MAX_WORKERS=9 run_loop
 has "a merged sync is logged" "$LOG" "epic sync — EX-43: merged https://git.example.com/team/vb/-/merge_requests/7"
+eq "a merged sync is no longer remembered as blocked" "$(cat "$LOOP/state/sync-blocked")" ""
 eq "a card whose sync merged starts on the synced Epic branch" "$(git -C "$TMP/vb/.claude/worktrees/EX-43" rev-parse HEAD)" "$(git -C "$TMP/vb-origin.git" rev-parse develop)"
 rm -f "$FAKE_HOME/sync-merges" "$LOOP/bin/loop-sync-epic"
 state set EX-43 merged

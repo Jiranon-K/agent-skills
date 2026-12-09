@@ -37,6 +37,8 @@ AGAIN="$LOOP_DIR/state/run.again"
 mkdir -p "$LOOP_DIR/logs" "$LOOP_DIR/state"
 
 QUIET="$LOOP_DIR/state/quiet-triage"
+SYNC_BLOCKED="$LOOP_DIR/state/sync-blocked"
+NEW_SYNC_BLOCK=0
 notify() {
   if command -v osascript >/dev/null 2>&1; then
     osascript -e "display notification \"$1\" with title \"Loop\"" >/dev/null 2>&1
@@ -83,7 +85,7 @@ ${RELEASE_LINE}
 ✅ ทำแล้ว    <สรุปสั้น เช่น route 2 ใบ · comment คำถาม 1 ใบ — ลิงก์ task ที่ถูกแก้ทุกใบ> หรือ —
 🔨 กำลังทำ   <task → Worker session ที่เปิด (risk) พร้อมลิงก์> หรือ —
 🧩 design    <task → Designer session ที่เปิดรอบนี้> (แสดงเฉพาะเมื่อมี)
-🧹 cleanup   <บรรทัด "cleanup: archived … removed … kept …" จาก log และของที่ kept พร้อมเหตุผล> (แสดงเฉพาะเมื่อมี)
+🧹 cleanup   <บรรทัด \"cleanup: archived … removed … kept …\" จาก log และของที่ kept พร้อมเหตุผล> (แสดงเฉพาะเมื่อมี)
 👀 รอรีวิว   <task ที่ design เป็น proposed → สั่ง /jk-loop:design-review <task>> (แสดงเฉพาะเมื่อมี)
 ⛔ หยุด      <task: เหตุผลสั้น> (แสดงเฉพาะเมื่อมี)
 ❓ ต้อง grill  <task → ถามใคร เรื่องอะไร> (แสดงเฉพาะเมื่อมี ห้ามยกตัวคำถามมาซ้ำ)
@@ -335,6 +337,28 @@ epic_behind() {
   git -C "$1" rev-list --count "origin/$2..origin/$3" 2>/dev/null || echo "?"
 }
 
+block_sync() {
+  grep -qx "$1 $2 $3" "$SYNC_BLOCKED" 2>/dev/null && return 0
+  echo "$1 $2 $3" >> "$SYNC_BLOCKED"
+  NEW_SYNC_BLOCK=1
+}
+
+unblock_sync() {
+  [ -f "$SYNC_BLOCKED" ] || return 0
+  grep -v "^$1 [^ ]* $2\$" "$SYNC_BLOCKED" > "$SYNC_BLOCKED.next"
+  mv "$SYNC_BLOCKED.next" "$SYNC_BLOCKED"
+}
+
+prune_sync_blocked() {
+  local repo epic base repo_dir repo_base
+  [ -s "$SYNC_BLOCKED" ] || return 0
+  while read -r repo epic base; do
+    read -r repo_dir repo_base < <("$STATE" repo "$repo" 2>/dev/null) || continue
+    git -C "$repo_dir" fetch -q origin "$base" "$repo_base" 2>/dev/null || continue
+    [ "$(epic_behind "$repo_dir" "$base" "$repo_base")" = 0 ] && unblock_sync "$repo" "$base"
+  done < "$SYNC_BLOCKED"
+}
+
 sync_epic() {
   local task="$1" repo="$2" repo_dir="$3" base="$4" repo_base="$5" epic="$6" behind out
   [ "$base" != "$repo_base" ] || return 0
@@ -343,9 +367,10 @@ sync_epic() {
   log "## $NOW epic sync — $task: $base is $behind commit(s) behind $repo_base; loop-sync-epic --merge $repo $epic"
   out=$("$LOOP_DIR/bin/loop-sync-epic" --merge "$repo" "$epic" 2>/dev/null | tail -n 1)
   case "$out" in
-    merged*|"up to date"*) ;;
+    merged*|"up to date"*) unblock_sync "$repo" "$base" ;;
     *)
       log "## $NOW worker skipped — $task: the sync of $base did not merge: ${out:-no answer}"
+      block_sync "$repo" "$epic" "$base"
       notify "sync $base ไม่ผ่าน ($task)"
       DID=1
       return 1 ;;
@@ -499,6 +524,7 @@ remember_quiet() {
   [ "$WAITING" = 0 ] && quiet_key > "$QUIET"
   return 0
 }
+prune_sync_blocked
 if nothing_to_triage; then
   log "## $NOW triage skipped — the last round left nothing waiting and nothing to start since"
   trim_idle_sessions
@@ -521,6 +547,9 @@ Ready specs (only these may be picked):
 ${READY_SPECS:-(none)}
 
 Merge-rota WIP: $WIP of $WIP_CAP
+
+Epic branches whose sync with develop has conflicts (<repo> <epic key> <epic branch>; pick no task of that repo under that epic):
+$(cat "$SYNC_BLOCKED" 2>/dev/null || echo "(none)")
 
 Merged by the merge rota since the last round (move each from Done back to the space's After merge status):
 ${ROTA_MERGED:-(none)}
@@ -601,6 +630,7 @@ while read -r TASK REPO RISK EXTRAS; do
   fi
   "$STATE" get "$TASK" >/dev/null 2>&1 && KNOWN=1 || KNOWN=0
   start_worker "$TASK" "$REPO" "$RISK" "$(pick_value "$EXTRAS" epic)"
+  "$STATE" get "$TASK" >/dev/null 2>&1 || continue
   STARTED=$((STARTED + 1))
   if [ "$KNOWN" = 0 ] && is_rota_repo "$REPO" && [ "$("$STATE" get "$TASK" status 2>/dev/null)" = working ] \
     && [ "$("$STATE" target "$TASK")" = "$REPO_BASE" ]; then
@@ -608,6 +638,10 @@ while read -r TASK REPO RISK EXTRAS; do
   fi
   STARTED_REPOS="$STARTED_REPOS$REPO "
 done <<< "$PICKS"
+if [ "$NEW_SYNC_BLOCK" = 1 ] && [ "$STARTED" -lt "$SLOTS" ] && full_run; then
+  log "## $NOW a Worker slot is free because an Epic sync has conflicts; the next run picks another task"
+  touch "$AGAIN"
+fi
 
 while read -r TASK REPO RISK; do
   [ -z "$TASK" ] && continue

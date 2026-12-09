@@ -12,7 +12,7 @@ GATE_JOB="${LOOP_SYNC_GATE_JOB:-review-gate}"
 
 usage() {
   cat >&2 <<'USAGE'
-loop-sync-epic brings the repo's base branch into an Epic branch through an MR. Run it before each card of the Epic.
+loop-sync-epic brings the repo's base branch into an Epic branch through an MR, with squash turned off.
 
   loop-sync-epic <repo> <epic key>
   loop-sync-epic --merge <repo> <epic key>
@@ -23,7 +23,7 @@ chore/sync-<base>-<epic key>-<yyyymmddhhmm> cut from the Epic branch, pushes tha
 A merge with conflicts is refused: that one is merged by hand. It never pushes the Epic branch.
 --merge also merges the MR: it reuses an open sync MR into the Epic branch when there is one, plays the manual
 $LOOP_SYNC_GATE_JOB job (default review-gate) once, waits up to $LOOP_SYNC_WAIT seconds (default 1800) for a green
-pipeline and merges the head it saw with a merge commit, never a squash. It needs LOOP_GLAB_REPO_<repo> in config.sh.
+pipeline and merges the head it saw with a merge commit, never a squash, whatever the project's squash default. It needs LOOP_GLAB_REPO_<repo> in config.sh.
 --dry-run says what it would do and changes nothing.
 The last line is the MR URL, "merged <MR URL>", "up to date", or "refused: <reason>".
 USAGE
@@ -69,7 +69,7 @@ create_mr() {
   python3 -I -c '
 import json, sys
 branch, base, title, body, labels = sys.argv[1:]
-print(json.dumps({"source_branch": branch, "target_branch": base, "title": title, "description": body, "labels": labels}))' \
+print(json.dumps({"source_branch": branch, "target_branch": base, "title": title, "description": body, "labels": labels, "squash": False}))' \
     "$SYNC_BRANCH" "$EPIC_BRANCH" "$TITLE" "$DESCRIPTION" "$LABELS" > "$payload"
   iid=$(api merge_requests --method POST --header "Content-Type: application/json" --input "$payload" | json iid)
   [ -n "$iid" ] || return 1
@@ -180,4 +180,5 @@ if [ -z "$IID" ]; then
   IID="${MR_URL##*/}"
 fi
 MR_URL="https://$HOST/$PROJECT/-/merge_requests/$IID"
+api "merge_requests/$IID?squash=false" --method PUT >/dev/null || die "could not turn off the squash of $MR_URL"
 wait_and_merge

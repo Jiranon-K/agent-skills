@@ -238,38 +238,66 @@ LOOP_MAX_WORKERS=9 run_loop
 eq "a task under a mapped Epic starts on its Epic branch" "$(state get EX-41 base)" "epic/ex-40-thing"
 eq "its worktree is cut from the Epic branch" "$(git -C "$TMP/vb/.claude/worktrees/EX-41" rev-parse HEAD)" "$(git -C "$TMP/vb-origin.git" rev-parse epic/ex-40-thing)"
 
+settle() {
+  for _ in $(seq 1 300); do
+    [ -d "$LOOP/state/sync-running-vb" ] || [ -d "$LOOP/state/run.lock" ] || [ -e "$LOOP/state/run.again" ] || break
+    sleep 0.1
+  done
+}
 git -C "$TMP/vb" switch -q -c develop-next develop
-git -C "$TMP/vb" commit -q --allow-empty -m "develop moves"
+echo develop > "$TMP/vb/develop-only.txt"
+git -C "$TMP/vb" add develop-only.txt
+git -C "$TMP/vb" commit -q -m "develop moves"
 git -C "$TMP/vb" push -q origin develop-next:refs/heads/develop
-git -C "$TMP/vb" switch -q develop
 cat > "$LOOP/bin/loop-sync-epic" <<SYNC
 #!/bin/bash
 printf '%s\n' "\$*" >> "$FAKE_HOME/sync-calls"
 if [ -e "$FAKE_HOME/sync-merges" ]; then
-  git -C "$TMP/vb" push -q origin develop-next:refs/heads/epic/ex-40-thing
+  git -C "$TMP/vb" push -q -f origin develop-next:refs/heads/epic/ex-40-thing
   echo "merged https://git.example.com/team/vb/-/merge_requests/7"
 else
-  echo "refused: conflicts in: a.txt; merge develop into epic/ex-40-thing by hand"
+  echo "refused: conflicts in: shared.txt; merge develop into epic/ex-40-thing by hand"
 fi
 SYNC
 chmod +x "$LOOP/bin/loop-sync-epic"
+printf -- '---\ntask: EX-45\nstatus: ready\n---\n' > "$LOOP/specs/EX-45.md"
+printf 'NOTIFY: none\nPICK: EX-45 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+LOOP_MAX_WORKERS=9 run_loop
+has "a base that touches no file of the Epic needs no sync" "$LOG" "epic sync not needed — EX-45: epic/ex-40-thing is 1 commit(s) behind develop"
+eq "a card whose Epic needs no sync starts at once" "$(state get EX-45 status)" "working"
+[ -e "$FAKE_HOME/sync-calls" ] && fail "an Epic that shares no file with its base is not synced" || ok
+state set EX-45 merged
+rm -f "$LOOP/specs/EX-45.md"
+
+git -C "$TMP/vb" switch -q -c epic-side origin/epic/ex-40-thing
+echo epic > "$TMP/vb/shared.txt"
+git -C "$TMP/vb" add shared.txt
+git -C "$TMP/vb" commit -q -m "epic change"
+git -C "$TMP/vb" push -q origin epic-side:refs/heads/epic/ex-40-thing
+git -C "$TMP/vb" switch -q develop-next
+echo develop > "$TMP/vb/shared.txt"
+git -C "$TMP/vb" add shared.txt
+git -C "$TMP/vb" commit -q -m "develop change"
+git -C "$TMP/vb" push -q origin develop-next:refs/heads/develop
+git -C "$TMP/vb" switch -q develop
 printf 'NOTIFY: none\nPICK: EX-43 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop
-eq "an Epic branch behind its base is synced by the runner" "$(cat "$FAKE_HOME/sync-calls")" "--merge vb EX-40"
-has "a sync that does not merge says why" "$LOG" "worker skipped — EX-43: the sync of epic/ex-40-thing did not merge: refused: conflicts in: a.txt; merge develop into epic/ex-40-thing by hand"
-errs_state "a card whose sync did not merge starts no Worker" EX-43
-eq "a sync with conflicts is remembered" "$(cat "$LOOP/state/sync-blocked")" "vb EX-40 epic/ex-40-thing"
-has "a free slot left by a blocked sync asks for another run" "$LOG" "a Worker slot is free because an Epic sync has conflicts"
-for _ in $(seq 1 300); do
-  [ -d "$LOOP/state/run.lock" ] || [ -e "$LOOP/state/run.again" ] || break
-  sleep 0.1
-done
+has "a card whose Epic shares files with its base waits for the sync" "$LOG" "worker skipped — EX-43: epic/ex-40-thing is 2 commit(s) behind develop and shares files with them; loop-sync-epic --merge vb EX-40 runs in the background"
+errs_state "a card whose Epic waits for a sync starts no Worker" EX-43
+has "a free slot left by a running sync asks for another run" "$LOG" "a Worker slot is free because an Epic sync is running or has conflicts"
+settle
+eq "the runner syncs in the background once" "$(cat "$FAKE_HOME/sync-calls")" "--merge vb EX-40"
+has "a sync that does not merge says why" "$LOG" "epic sync FAILED — epic/ex-40-thing did not merge: refused: conflicts in: shared.txt; merge develop into epic/ex-40-thing by hand"
+eq "a sync that did not merge is remembered" "$(cat "$LOOP/state/sync-blocked")" "vb EX-40 epic/ex-40-thing"
+has "a chained run does not retry a sync that did not merge" "$LOG" "worker skipped — EX-43: the last sync of epic/ex-40-thing did not merge"
 eq "the chained run after a blocked sync does not chain again" "$(grep -c "a Worker slot is free because an Epic sync" "$LOG")" "1"
-has "triage is told which Epic sync has conflicts" "$FAKE_HOME/triage-prompt.txt" "vb EX-40 epic/ex-40-thing"
+has "triage is told which Epic sync has not merged" "$FAKE_HOME/triage-prompt.txt" "vb EX-40 epic/ex-40-thing"
 touch "$FAKE_HOME/sync-merges"
-LOOP_MAX_WORKERS=9 run_loop
-has "a merged sync is logged" "$LOG" "epic sync — EX-43: merged https://git.example.com/team/vb/-/merge_requests/7"
+ONLY_TASK=EX-43 LOOP_MAX_WORKERS=9 run_loop
+settle
+has "a merged sync is logged" "$LOG" "epic sync — epic/ex-40-thing: merged https://git.example.com/team/vb/-/merge_requests/7"
 eq "a merged sync is no longer remembered as blocked" "$(cat "$LOOP/state/sync-blocked")" ""
+eq "a merged sync starts the next run, which starts the card" "$(state get EX-43 status)" "working"
 eq "a card whose sync merged starts on the synced Epic branch" "$(git -C "$TMP/vb/.claude/worktrees/EX-43" rev-parse HEAD)" "$(git -C "$TMP/vb-origin.git" rev-parse develop)"
 rm -f "$FAKE_HOME/sync-merges" "$LOOP/bin/loop-sync-epic"
 state set EX-43 merged

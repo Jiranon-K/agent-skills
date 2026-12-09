@@ -1,0 +1,76 @@
+#!/bin/bash
+set -u
+
+usage() {
+  cat >&2 <<'USAGE'
+loop-merge-counter is a git merge driver for files that hold counters such as `ROUTES = 330`.
+When both sides change the same counter, the result is ours + theirs - base. Every other line merges as git merges it.
+
+  loop-merge-counter <base> <ours> <theirs>
+
+Set it up in one checkout only, with nothing committed:
+  git config merge.loop-counter.driver "$HOME/loop/bin/loop-merge-counter %O %A %B"
+  echo "<path> merge=loop-counter" >> "$(git rev-parse --git-common-dir)/info/attributes"
+USAGE
+  exit 2
+}
+
+[ $# -eq 3 ] || usage
+
+python3 -I - "$1" "$2" "$3" <<'PY'
+import re
+import subprocess
+import sys
+import tempfile
+
+base_path, ours_path, theirs_path = sys.argv[1:]
+counter = re.compile(r"^([A-Z][A-Z0-9_]*) = (\d+)$")
+
+
+def read(path):
+    with open(path, encoding="utf-8") as handle:
+        return handle.read().split("\n")
+
+
+def counters(lines):
+    found = {}
+    for line in lines:
+        match = counter.match(line)
+        if match:
+            found.setdefault(match.group(1), int(match.group(2)))
+    return found
+
+
+def with_values(lines, values):
+    result = []
+    for line in lines:
+        match = counter.match(line)
+        if match and match.group(1) in values:
+            line = f"{match.group(1)} = {values[match.group(1)]}"
+        result.append(line)
+    return result
+
+
+def write(path, lines):
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines))
+
+
+base, ours, theirs = read(base_path), read(ours_path), read(theirs_path)
+base_counts, our_counts, their_counts = counters(base), counters(ours), counters(theirs)
+shared = base_counts.keys() & our_counts.keys() & their_counts.keys()
+merged_counts = {name: our_counts[name] + their_counts[name] - base_counts[name] for name in shared}
+base_values = {name: base_counts[name] for name in shared}
+
+with tempfile.TemporaryDirectory() as folder:
+    plain_ours, plain_theirs = f"{folder}/ours", f"{folder}/theirs"
+    write(plain_ours, with_values(ours, base_values))
+    write(plain_theirs, with_values(theirs, base_values))
+    merge = subprocess.run(["git", "merge-file", "-p", plain_ours, base_path, plain_theirs], capture_output=True, text=True)
+
+if merge.returncode < 0 or merge.returncode > 127:
+    sys.stderr.write(merge.stderr)
+    sys.exit(2)
+write(ours_path, with_values(merge.stdout.split("\n"), merged_counts))
+sys.exit(1 if merge.returncode else 0)
+PY

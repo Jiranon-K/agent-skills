@@ -351,6 +351,7 @@ unblock_sync() {
 
 prune_sync_blocked() {
   local repo epic base repo_dir repo_base
+  find "$LOOP_DIR/state" -maxdepth 1 -type d -name 'sync-running-*' -mmin +60 -exec rmdir {} + 2>/dev/null
   [ -s "$SYNC_BLOCKED" ] || return 0
   while read -r repo epic base; do
     read -r repo_dir repo_base < <("$STATE" repo "$repo" 2>/dev/null) || continue
@@ -359,30 +360,51 @@ prune_sync_blocked() {
   done < "$SYNC_BLOCKED"
 }
 
+epic_overlaps() {
+  local fork
+  fork=$(git -C "$1" merge-base "origin/$2" "origin/$3" 2>/dev/null) || return 0
+  comm -12 <(git -C "$1" diff --name-only "$fork" "origin/$2" | sort -u) <(git -C "$1" diff --name-only "$fork" "origin/$3" | sort -u) | grep -q .
+}
+
+background_sync() {
+  local repo="$1" epic="$2" base="$3" running="$4" out
+  out=$("$LOOP_DIR/bin/loop-sync-epic" --merge "$repo" "$epic" 2>/dev/null | tail -n 1)
+  case "$out" in
+    merged*|"up to date"*)
+      unblock_sync "$repo" "$base"
+      log "## $(date +%H:%M) epic sync — $base: $out" ;;
+    *)
+      log "## $(date +%H:%M) epic sync FAILED — $base did not merge: ${out:-no answer}"
+      notify "sync $base ไม่ผ่าน" ;;
+  esac
+  rmdir "$running"
+  case "$out" in merged*|"up to date"*) "$LOOP_DIR/bin/loop-next" >/dev/null ;; esac
+}
+
 sync_epic() {
-  local task="$1" repo="$2" repo_dir="$3" base="$4" repo_base="$5" epic="$6" behind out
+  local task="$1" repo="$2" repo_dir="$3" base="$4" repo_base="$5" epic="$6" behind running
   [ "$base" != "$repo_base" ] || return 0
   behind=$(epic_behind "$repo_dir" "$base" "$repo_base")
   [ "$behind" != 0 ] || return 0
-  log "## $NOW epic sync — $task: $base is $behind commit(s) behind $repo_base; loop-sync-epic --merge $repo $epic"
-  out=$("$LOOP_DIR/bin/loop-sync-epic" --merge "$repo" "$epic" 2>/dev/null | tail -n 1)
-  case "$out" in
-    merged*|"up to date"*) unblock_sync "$repo" "$base" ;;
-    *)
-      log "## $NOW worker skipped — $task: the sync of $base did not merge: ${out:-no answer}"
-      block_sync "$repo" "$epic" "$base"
-      notify "sync $base ไม่ผ่าน ($task)"
-      DID=1
-      return 1 ;;
-  esac
-  git -C "$repo_dir" fetch -q origin "$base" "$repo_base" 2>/dev/null
-  behind=$(epic_behind "$repo_dir" "$base" "$repo_base")
-  if [ "$behind" != 0 ]; then
-    log "## $NOW worker skipped — $task: $base is still $behind commit(s) behind $repo_base after $out"
+  if ! epic_overlaps "$repo_dir" "$base" "$repo_base"; then
+    log "## $NOW epic sync not needed — $task: $base is $behind commit(s) behind $repo_base, but they touch no file of the Epic"
+    return 0
+  fi
+  running="$LOOP_DIR/state/sync-running-$repo"
+  if [ -d "$running" ]; then
+    log "## $NOW worker skipped — $task: the sync of $base is still running"
     return 1
   fi
-  log "## $NOW epic sync — $task: $out"
+  if [ -z "${ONLY_TASK:-}" ] && grep -q "^$repo [^ ]* $base\$" "$SYNC_BLOCKED" 2>/dev/null; then
+    log "## $NOW worker skipped — $task: the last sync of $base did not merge; merge $repo_base into it by hand, or run /jk-loop:start $task"
+    return 1
+  fi
+  block_sync "$repo" "$epic" "$base"
   DID=1
+  mkdir "$running" 2>/dev/null || { log "## $NOW worker skipped — $task: the sync of $base is still running"; return 1; }
+  log "## $NOW worker skipped — $task: $base is $behind commit(s) behind $repo_base and shares files with them; loop-sync-epic --merge $repo $epic runs in the background"
+  ( trap - EXIT; trap '' HUP; background_sync "$repo" "$epic" "$base" "$running" ) </dev/null >/dev/null 2>&1 &
+  return 1
 }
 
 start_worker() {
@@ -548,7 +570,7 @@ ${READY_SPECS:-(none)}
 
 Merge-rota WIP: $WIP of $WIP_CAP
 
-Epic branches whose sync with develop has conflicts (<repo> <epic key> <epic branch>; pick no task of that repo under that epic):
+Epic branches whose sync with develop is running or has conflicts (<repo> <epic key> <epic branch>; pick no task of that repo under that epic):
 $(cat "$SYNC_BLOCKED" 2>/dev/null || echo "(none)")
 
 Merged by the merge rota since the last round (move each from Done back to the space's After merge status):
@@ -639,7 +661,7 @@ while read -r TASK REPO RISK EXTRAS; do
   STARTED_REPOS="$STARTED_REPOS$REPO "
 done <<< "$PICKS"
 if [ "$NEW_SYNC_BLOCK" = 1 ] && [ "$STARTED" -lt "$SLOTS" ] && full_run; then
-  log "## $NOW a Worker slot is free because an Epic sync has conflicts; the next run picks another task"
+  log "## $NOW a Worker slot is free because an Epic sync is running or has conflicts; the next run picks another task"
   touch "$AGAIN"
 fi
 

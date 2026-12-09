@@ -99,6 +99,7 @@ eq "the sync branch merges the base into the Epic branch with a merge commit" "$
 eq "the merge commit says what it merges" "$(git -C "$ORIGIN" log -1 --format=%s "$BRANCH")" "Merge branch 'develop' into 'epic/ex-24-example'"
 has "the MR targets the Epic branch" "$(cat "$CALLS")" "\"source_branch\": \"$BRANCH\", \"target_branch\": \"epic/ex-24-example\""
 has "the MR carries the Loop's labels" "$(cat "$CALLS")" '"labels": "owner:you,needs:human-verify"'
+has "the sync MR opens with squash off" "$(cat "$CALLS")" '"squash": false'
 has "the MR title names both branches" "$(cat "$CALLS")" '"title": "chore: sync develop into epic/ex-24-example"'
 eq "no temporary worktree is left" "$(git -C "$MAIN" worktree list | wc -l | tr -d ' ')" "1"
 eq "no local branch is left" "$(git -C "$MAIN" branch --list 'chore/*')" ""
@@ -120,6 +121,7 @@ echo success > "$FAKE/statuses"
 BEFORE=$(sync_branches | wc -l | tr -d ' ')
 OUT=$(run --merge ex-api EX-24)
 eq "a merge run reuses the open sync MR" "$OUT" "merged https://git.example.com/team/ex-api/-/merge_requests/12"
+has "a reused sync MR gets its squash turned off" "$(cat "$CALLS")" "merge_requests/12?squash=false"
 eq "reusing an open sync MR pushes no branch" "$(sync_branches | wc -l | tr -d ' ')" "$BEFORE"
 [ -e "$FAKE/played" ] && fail "a green pipeline plays no job" || ok
 

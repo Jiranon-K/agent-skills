@@ -35,6 +35,7 @@ SPECS="$LOOP_DIR/specs"
 LOCK="$LOOP_DIR/state/run.lock"
 AGAIN="$LOOP_DIR/state/run.again"
 mkdir -p "$LOOP_DIR/logs" "$LOOP_DIR/state"
+cd "$LOOP_DIR" || exit 1
 
 QUIET="$LOOP_DIR/state/quiet-triage"
 SYNC_BLOCKED="$LOOP_DIR/state/sync-blocked"
@@ -454,7 +455,7 @@ start_worker() {
     log "## $NOW worker started $task ($repo, risk:$risk) — $where" "worktree: $wt" ""
     notify "Worker เริ่ม $task ($repo, risk:$risk)"
   else
-    "$STATE" set "$task" blocked
+    LOOP_NO_NEXT=1 "$STATE" set "$task" blocked
     log "## $NOW worker FAILED — $task: could not open a session: $where" ""
     notify "เปิด Worker session ไม่ได้ ($task)"
   fi

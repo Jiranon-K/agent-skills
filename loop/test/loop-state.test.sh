@@ -6,9 +6,11 @@ LS="$(pwd)/loop/bin/loop-state"
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-export LOOP_DIR="$TMP/loop" WT_ROOT="$TMP/worktree" LOOP_ORCA_BIN="$TMP/orca-spy"
+export LOOP_DIR="$TMP/loop" WT_ROOT="$TMP/worktree" LOOP_ORCA_BIN="$TMP/orca-spy" LOOP_NEXT_BIN="$TMP/next-spy"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/marks"\n' "$TMP" > "$TMP/orca-spy"
-chmod +x "$TMP/orca-spy"
+printf '#!/bin/bash\necho next >> "%s/nexts"\necho "loop-next: started a run"\n' "$TMP" > "$TMP/next-spy"
+chmod +x "$TMP/orca-spy" "$TMP/next-spy"
+nexts() { [ -f "$TMP/nexts" ] && wc -l < "$TMP/nexts" | tr -d ' ' || echo 0; }
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
 PASS=0 FAIL=0
@@ -137,6 +139,26 @@ eq "target falls back to the repo's base" "$("$LS" target EX-40)" "main"
 eq "target is the base the ticket started on" "$("$LS" target EX-40)" "epic/ex-30-thing"
 eq "set keeps the base key" "$("$LS" get EX-40 base)" "epic/ex-30-thing"
 errs "target of an unknown ticket" target EX-98
+
+# a task leaving working frees a Worker slot, so the next run starts
+rm -f "$TMP/nexts"
+"$LS" set EX-50 working repo=web-app
+eq "a new working task starts no run" "$(nexts)" "0"
+"$LS" set EX-50 working ui=no
+eq "working to working starts no run" "$(nexts)" "0"
+out=$("$LS" set EX-50 mr-open mr=https://example.com/mr/50)
+eq "working to mr-open starts the next run" "$(nexts)" "1"
+eq "set prints nothing when it starts a run" "$out" ""
+"$LS" set EX-50 merged
+eq "mr-open to merged starts no run" "$(nexts)" "1"
+"$LS" set EX-51 blocked repo=web-app
+eq "a new blocked task starts no run" "$(nexts)" "1"
+"$LS" set EX-52 working repo=web-app
+LOOP_NO_NEXT=1 "$LS" set EX-52 blocked
+eq "LOOP_NO_NEXT=1 starts no run" "$(nexts)" "1"
+"$LS" set EX-53 working repo=web-app
+"$LS" set EX-53 blocked
+eq "working to blocked starts the next run" "$(nexts)" "2"
 
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

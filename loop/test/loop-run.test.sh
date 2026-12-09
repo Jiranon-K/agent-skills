@@ -90,7 +90,7 @@ esac'
 
 run_loop() { HOME="$FAKE_HOME" LOOP_ORCA="$BIN/orca" bash "$LOOP/bin/loop-run.sh"; }
 spec() { LOOP_DIR="$LOOP" "$LOOP/bin/loop-spec" "$@"; }
-state() { LOOP_DIR="$LOOP" LOOP_ORCA="$BIN/orca" HOME="$FAKE_HOME" "$LOOP/bin/loop-state" "$@"; }
+state() { LOOP_NO_NEXT=1 LOOP_DIR="$LOOP" LOOP_ORCA="$BIN/orca" HOME="$FAKE_HOME" "$LOOP/bin/loop-state" "$@"; }
 session_field() {
   python3 -I -c 'import json,sys
 for line in open(sys.argv[1]):

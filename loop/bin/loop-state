@@ -23,6 +23,7 @@ TICKETS="$LOOP_DIR/state/tickets"
 STATUSES="working blocked ready-to-ship mr-open merged"
 KEYS="repo branch base mr ui wt session verdict verdict_patch verdict_notes"
 ORCA_BIN="${LOOP_ORCA_BIN:-$(dirname "$0")/loop-orca}"
+NEXT_BIN="${LOOP_NEXT_BIN:-$(dirname "$0")/loop-next}"
 
 die() { echo "loop-state: $*" >&2; exit 1; }
 is_one_of() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
@@ -86,8 +87,9 @@ cmd_get() {
 
 cmd_set() {
   [ $# -ge 2 ] || die "usage: set <ticket> <status> [key=value...]"
-  local ticket="$1" status="$2" pair key val out
+  local ticket="$1" status="$2" pair key val out before
   shift 2
+  before=$(value "$ticket" status)
   is_one_of "$status" "$STATUSES" || die "unknown status '$status' (one of: $STATUSES)"
   for pair in "$@"; do
     key="${pair%%=*}"
@@ -108,6 +110,13 @@ repo="*) ;; *) die "first set of $ticket needs repo=<repo>" ;; esac
   mkdir -p "$TICKETS"
   printf '%s\n' "$out" > "$TICKETS/$ticket.tmp" && mv "$TICKETS/$ticket.tmp" "$TICKETS/$ticket"
   show_in_orca "$ticket" "$status"
+  start_next_run "$before" "$status"
+}
+
+start_next_run() {
+  [ "$1" = working ] && [ "$2" != working ] || return 0
+  [ "${LOOP_NO_NEXT:-0}" = 1 ] && return 0
+  "$NEXT_BIN" >/dev/null 2>&1 || echo "loop-state: loop-next failed; run /jk-loop:start to fill the free Worker slot" >&2
 }
 
 show_in_orca() {

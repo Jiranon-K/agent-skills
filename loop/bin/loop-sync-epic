@@ -6,18 +6,26 @@ STATE="$LOOP_DIR/bin/loop-state"
 CONFIG="$LOOP_DIR/config.sh"
 [ -f "$CONFIG" ] && . "$CONFIG"
 LABELS="${LOOP_MR_LABELS:-needs:human-verify}"
+SYNC_WAIT="${LOOP_SYNC_WAIT:-1800}"
+SYNC_POLL="${LOOP_SYNC_POLL:-30}"
+GATE_JOB="${LOOP_SYNC_GATE_JOB:-review-gate}"
 
 usage() {
   cat >&2 <<'USAGE'
-loop-sync-epic opens the MR that brings the repo's base branch into an Epic branch. Run it before each card of the Epic.
+loop-sync-epic brings the repo's base branch into an Epic branch through an MR. Run it before each card of the Epic.
 
   loop-sync-epic <repo> <epic key>
+  loop-sync-epic --merge <repo> <epic key>
   loop-sync-epic --dry-run <repo> <epic key>
 
 It finds the Epic branch in $LOOP_DIR/epics, merges origin/<base> into a new branch
 chore/sync-<base>-<epic key>-<yyyymmddhhmm> cut from the Epic branch, pushes that new branch and opens an MR into the Epic branch.
-Merge that MR with a merge commit, never a squash. It never pushes the Epic branch, and nothing here merges.
---dry-run says what it would do and changes nothing. The last line is the MR URL, "up to date", or "refused: <reason>".
+A merge with conflicts is refused: that one is merged by hand. It never pushes the Epic branch.
+--merge also merges the MR: it reuses an open sync MR into the Epic branch when there is one, plays the manual
+$LOOP_SYNC_GATE_JOB job (default review-gate) once, waits up to $LOOP_SYNC_WAIT seconds (default 1800) for a green
+pipeline and merges the head it saw with a merge commit, never a squash. It needs LOOP_GLAB_REPO_<repo> in config.sh.
+--dry-run says what it would do and changes nothing.
+The last line is the MR URL, "merged <MR URL>", "up to date", or "refused: <reason>".
 USAGE
   exit 2
 }
@@ -30,32 +38,122 @@ cleanup() {
   [ -d "${TMP:-}" ] && rm -rf "$TMP"
 }
 
+host_project() {
+  local host_var="LOOP_GLAB_REPO_$(echo "$REPO" | tr -c 'A-Za-z0-9\n' '_')"
+  echo "${!host_var:-}"
+}
+
+api() {
+  local path="$1"
+  shift
+  glab api "projects/${PROJECT//\//%2F}/$path" --hostname "$HOST" "$@"
+}
+
+json() {
+  python3 -I -c '
+import json, sys
+value = json.load(sys.stdin)
+for key in sys.argv[1].split("."):
+    value = value.get(key) if isinstance(value, dict) else None
+print("" if value is None else value)' "$1"
+}
+
 create_mr() {
-  local host_var="LOOP_GLAB_REPO_$(echo "$REPO" | tr -c 'A-Za-z0-9\n' '_')" host project payload iid
-  if [ -z "${!host_var:-}" ]; then
+  local payload iid
+  if [ -z "$HOST" ]; then
     (cd "$MAIN" && glab mr create --yes --source-branch "$SYNC_BRANCH" --target-branch "$EPIC_BRANCH" \
       --title "$TITLE" --description "$DESCRIPTION" --label "$LABELS" | tail -n 1)
     return
   fi
-  host="${!host_var%%/*}"
-  project="${!host_var#*/}"
   payload="$TMP/payload.json"
   python3 -I -c '
 import json, sys
 branch, base, title, body, labels = sys.argv[1:]
 print(json.dumps({"source_branch": branch, "target_branch": base, "title": title, "description": body, "labels": labels}))' \
     "$SYNC_BRANCH" "$EPIC_BRANCH" "$TITLE" "$DESCRIPTION" "$LABELS" > "$payload"
-  iid=$(glab api "projects/${project//\//%2F}/merge_requests" --hostname "$host" --method POST \
-    --header "Content-Type: application/json" --input "$payload" | python3 -I -c 'import json, sys; print(json.load(sys.stdin)["iid"])')
+  iid=$(api merge_requests --method POST --header "Content-Type: application/json" --input "$payload" | json iid)
   [ -n "$iid" ] || return 1
-  echo "https://${!host_var}/-/merge_requests/$iid"
+  echo "https://$HOST/$PROJECT/-/merge_requests/$iid"
 }
 
-dry=0
-[ "${1:-}" = "--dry-run" ] && { dry=1; shift; }
+open_sync_mr() {
+  api "merge_requests?state=opened&target_branch=$EPIC_BRANCH&per_page=100" | python3 -I -c '
+import json, sys
+prefix = sys.argv[1]
+for mr in json.load(sys.stdin):
+    if mr.get("source_branch", "").startswith(prefix):
+        print(mr["iid"])
+        break' "chore/sync-$REPO_BASE-"
+}
+
+open_sync_branch() {
+  TMP=$(mktemp -d) || die "could not make a temporary folder"
+  trap cleanup EXIT
+  WORK="$TMP/sync"
+  git -C "$MAIN" worktree add -q --detach "$WORK" "refs/remotes/origin/$EPIC_BRANCH" >&2 || die "could not add a temporary worktree"
+  if ! git -C "$WORK" merge -q --no-ff --no-verify -m "Merge branch '$REPO_BASE' into '$EPIC_BRANCH'" "refs/remotes/origin/$REPO_BASE" >&2; then
+    CONFLICTS=$(git -C "$WORK" diff --name-only --diff-filter=U | paste -sd ' ' -)
+    git -C "$WORK" merge --abort >&2
+    die "conflicts in: ${CONFLICTS:-unknown files}; merge $REPO_BASE into $EPIC_BRANCH by hand"
+  fi
+  git -C "$WORK" push -q origin "HEAD:refs/heads/$SYNC_BRANCH" >&2 || die "the push of $SYNC_BRANCH was rejected"
+}
+
+play_gate() {
+  local pipeline="$1" job
+  job=$(api "pipelines/$pipeline/jobs?scope[]=manual" | python3 -I -c '
+import json, sys
+for job in json.load(sys.stdin):
+    if job.get("name") == sys.argv[1]:
+        print(job["id"])
+        break' "$GATE_JOB")
+  [ -n "$job" ] || return 1
+  api "jobs/$job/play" --method POST >/dev/null || die "could not play $GATE_JOB of $MR_URL"
+}
+
+merge_head() {
+  local sha="$1" state
+  state=$(api "merge_requests/$IID/merge?sha=$sha&squash=false&should_remove_source_branch=true" --method PUT | json state)
+  [ "$state" = merged ] || die "GitLab did not merge $MR_URL (state '${state:-unknown}')"
+  echo "merged $MR_URL"
+}
+
+wait_and_merge() {
+  local deadline=$(( $(date +%s) + SYNC_WAIT )) played="" mr state sha pipeline status
+  while [ "$(date +%s)" -lt "$deadline" ]; do
+    mr=$(api "merge_requests/$IID") || die "could not read $MR_URL"
+    state=$(printf '%s' "$mr" | json state)
+    sha=$(printf '%s' "$mr" | json sha)
+    pipeline=$(printf '%s' "$mr" | json head_pipeline.id)
+    status=$(printf '%s' "$mr" | json head_pipeline.status)
+    case "$state" in
+      merged) echo "merged $MR_URL"; return ;;
+      opened) ;;
+      *) die "$MR_URL is $state" ;;
+    esac
+    case "$status" in
+      success) merge_head "$sha"; return ;;
+      failed|canceled|skipped) die "the pipeline of $MR_URL is $status" ;;
+      manual)
+        [ "$played" = "$pipeline" ] || { play_gate "$pipeline" || die "the pipeline of $MR_URL waits for a manual job other than $GATE_JOB"; played="$pipeline"; } ;;
+    esac
+    sleep "$SYNC_POLL"
+  done
+  die "the pipeline of $MR_URL did not finish in ${SYNC_WAIT}s; run loop-sync-epic --merge again"
+}
+
+mode=open
+case "${1:-}" in
+  --dry-run) mode=dry; shift ;;
+  --merge) mode=merge; shift ;;
+esac
 [ $# -eq 2 ] || usage
 REPO="$1"
 EPIC_KEY="$2"
+HOST_PROJECT=$(host_project)
+HOST="${HOST_PROJECT%%/*}"
+PROJECT="${HOST_PROJECT#*/}"
+[ "$mode" != merge ] || [ -n "$HOST_PROJECT" ] || die "--merge needs LOOP_GLAB_REPO_$(echo "$REPO" | tr -c 'A-Za-z0-9\n' '_') in $CONFIG"
 
 read -r MAIN REPO_BASE < <("$STATE" repo "$REPO") || die "unknown repo '$REPO'"
 EPIC_BRANCH=$("$STATE" base "$REPO" "$EPIC_KEY") || die "no base for $REPO"
@@ -70,16 +168,16 @@ TITLE="chore: sync $REPO_BASE into $EPIC_BRANCH"
 DESCRIPTION="## Why
 
 $EPIC_BRANCH is $BEHIND commit(s) behind $REPO_BASE. Merge this with a merge commit, never a squash, before the next card of $EPIC_KEY starts."
-[ "$dry" -eq 0 ] || { echo "would open $SYNC_BRANCH into $EPIC_BRANCH with $BEHIND commit(s) of $REPO_BASE"; exit 0; }
+[ "$mode" != dry ] || { echo "would open $SYNC_BRANCH into $EPIC_BRANCH with $BEHIND commit(s) of $REPO_BASE"; exit 0; }
 
-TMP=$(mktemp -d) || die "could not make a temporary folder"
-trap cleanup EXIT
-WORK="$TMP/sync"
-git -C "$MAIN" worktree add -q --detach "$WORK" "refs/remotes/origin/$EPIC_BRANCH" >&2 || die "could not add a temporary worktree"
-if ! git -C "$WORK" merge -q --no-ff --no-verify -m "Merge branch '$REPO_BASE' into '$EPIC_BRANCH'" "refs/remotes/origin/$REPO_BASE" >&2; then
-  CONFLICTS=$(git -C "$WORK" diff --name-only --diff-filter=U | paste -sd ' ' -)
-  git -C "$WORK" merge --abort >&2
-  die "conflicts in: ${CONFLICTS:-unknown files}; merge $REPO_BASE into $EPIC_BRANCH by hand"
+IID=""
+[ "$mode" != merge ] || IID=$(open_sync_mr)
+if [ -z "$IID" ]; then
+  open_sync_branch
+  MR_URL=$(create_mr) || die "pushed $SYNC_BRANCH but could not open the MR"
+  [ -n "$MR_URL" ] || die "pushed $SYNC_BRANCH but could not open the MR"
+  [ "$mode" = merge ] || { echo "$MR_URL"; exit 0; }
+  IID="${MR_URL##*/}"
 fi
-git -C "$WORK" push -q origin "HEAD:refs/heads/$SYNC_BRANCH" >&2 || die "the push of $SYNC_BRANCH was rejected"
-create_mr || die "pushed $SYNC_BRANCH but could not open the MR"
+MR_URL="https://$HOST/$PROJECT/-/merge_requests/$IID"
+wait_and_merge

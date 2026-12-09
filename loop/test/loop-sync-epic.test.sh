@@ -42,17 +42,35 @@ echo "ex-api $MAIN develop repo:ex-api" > "$LOOP_DIR/repos"
 echo "EX-24 epic/ex-24-example" > "$LOOP_DIR/epics"
 printf 'LOOP_MR_LABELS="owner:you,needs:human-verify"\nLOOP_GLAB_REPO_ex_api="git.example.com/team/ex-api"\n' > "$LOOP_DIR/config.sh"
 
+FAKE="$TMP/fake"
+mkdir -p "$FAKE"
+export FAKE
 cat > "$TMP/bin/glab" <<'GLAB'
 #!/bin/bash
-case "$1 $2" in
-  "api projects/"*)
-    printf '%s\n' "$*" >> "$CALLS"
-    while [ $# -gt 0 ]; do [ "$1" = "--input" ] && payload="$2"; shift; done
-    cat "$payload" >> "$CALLS"
-    echo '{"iid": 9}' ;;
-  "mr create")
-    printf '%s\n' "$*" >> "$CALLS"
-    echo "http://10.0.0.1:3000/team/ex-api/-/merge_requests/9" ;;
+printf '%s\n' "$*" >> "$CALLS"
+if [ "$1 $2" = "mr create" ]; then
+  echo "http://10.0.0.1:3000/team/ex-api/-/merge_requests/9"
+  exit 0
+fi
+path="$2" method=GET
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --method) method="$2" ;;
+    --input) cat "$2" >> "$CALLS" ;;
+  esac
+  shift
+done
+case "$method $path" in
+  "GET "*"merge_requests?state=opened"*) cat "$FAKE/open-mrs" 2>/dev/null || echo "[]" ;;
+  "POST "*"/merge_requests") echo '{"iid": 9}' ;;
+  "GET "*"/jobs?"*) echo '[{"id": 70, "name": "job-security"}, {"id": 77, "name": "review-gate"}]' ;;
+  "POST "*"/jobs/77/play") echo play >> "$FAKE/played"; echo '{}' ;;
+  "PUT "*"/merge?"*) echo "$path" > "$FAKE/merged"; echo '{"state": "merged"}' ;;
+  "GET "*"/merge_requests/"*)
+    status=$(head -n 1 "$FAKE/statuses")
+    tail -n +2 "$FAKE/statuses" > "$FAKE/statuses.next"
+    [ -s "$FAKE/statuses.next" ] && mv "$FAKE/statuses.next" "$FAKE/statuses"
+    printf '{"state": "opened", "sha": "abc123", "head_pipeline": {"id": 5, "status": "%s"}}\n' "$status" ;;
 esac
 GLAB
 chmod +x "$TMP/bin/glab"
@@ -84,6 +102,41 @@ has "the MR carries the Loop's labels" "$(cat "$CALLS")" '"labels": "owner:you,n
 has "the MR title names both branches" "$(cat "$CALLS")" '"title": "chore: sync develop into epic/ex-24-example"'
 eq "no temporary worktree is left" "$(git -C "$MAIN" worktree list | wc -l | tr -d ' ')" "1"
 eq "no local branch is left" "$(git -C "$MAIN" branch --list 'chore/*')" ""
+
+export LOOP_SYNC_POLL=0
+printf 'running\nmanual\nmanual\nsuccess\n' > "$FAKE/statuses"
+git -C "$ORIGIN" branch -D "$BRANCH" >/dev/null
+BEFORE=$(sync_branches | wc -l | tr -d ' ')
+OUT=$(run --merge ex-api EX-24)
+eq "a merge run opens the MR and merges it once green" "$OUT" "merged https://git.example.com/team/ex-api/-/merge_requests/9"
+eq "a merge run with no open sync MR pushes a new sync branch" "$(sync_branches | wc -l | tr -d ' ')" "$((BEFORE + 1))"
+eq "the review gate is played once per pipeline" "$(cat "$FAKE/played")" "play"
+has "the merge names the head it saw" "$(cat "$FAKE/merged")" "sha=abc123"
+has "the merge keeps a merge commit" "$(cat "$FAKE/merged")" "squash=false"
+
+rm -f "$FAKE/played" "$FAKE/merged"
+echo '[{"iid": 12, "source_branch": "chore/sync-develop-ex24-202601010000"}, {"iid": 13, "source_branch": "feat/ex-25-other"}]' > "$FAKE/open-mrs"
+echo success > "$FAKE/statuses"
+BEFORE=$(sync_branches | wc -l | tr -d ' ')
+OUT=$(run --merge ex-api EX-24)
+eq "a merge run reuses the open sync MR" "$OUT" "merged https://git.example.com/team/ex-api/-/merge_requests/12"
+eq "reusing an open sync MR pushes no branch" "$(sync_branches | wc -l | tr -d ' ')" "$BEFORE"
+[ -e "$FAKE/played" ] && fail "a green pipeline plays no job" || ok
+
+echo failed > "$FAKE/statuses"
+OUT=$(run --merge ex-api EX-24)
+eq "a red pipeline is refused" "$OUT" "refused: the pipeline of https://git.example.com/team/ex-api/-/merge_requests/12 is failed"
+
+echo running > "$FAKE/statuses"
+OUT=$(LOOP_SYNC_WAIT=0 run --merge ex-api EX-24)
+eq "a pipeline that does not finish in time is refused" "$OUT" "refused: the pipeline of https://git.example.com/team/ex-api/-/merge_requests/12 did not finish in 0s; run loop-sync-epic --merge again"
+rm -f "$FAKE/open-mrs"
+
+grep -v LOOP_GLAB_REPO "$LOOP_DIR/config.sh" > "$TMP/config.sh"
+cp "$LOOP_DIR/config.sh" "$TMP/config.keep"
+cp "$TMP/config.sh" "$LOOP_DIR/config.sh"
+eq "a merge run needs the repo's GitLab project" "$(run --merge ex-api EX-24)" "refused: --merge needs LOOP_GLAB_REPO_ex_api in $LOOP_DIR/config.sh"
+cp "$TMP/config.keep" "$LOOP_DIR/config.sh"
 
 git -C "$MAIN" push -q origin "$DEVELOP_TIP:refs/heads/epic/ex-24-example"
 OUT=$(run ex-api EX-24)

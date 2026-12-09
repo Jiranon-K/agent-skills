@@ -154,7 +154,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-watch` | Whether an MR is merge-ready: `READY`, `WAITING` or `BLOCKED` |
 | `loop-stalled` | Which tasks stand still, read-only |
 | `loop-merge` | The gates and the merge behind `/jk-loop:merge-approved` |
-| `loop-sync-epic` | The MR that brings the base branch into an Epic branch before the next card |
+| `loop-sync-epic` | The MR that brings the base branch into an Epic branch before the next card; `--merge` waits for a green pipeline and merges it |
 | `loop-upload` | Uploading e2e screenshots, video and the trace to the MR, after `loop-scrub` |
 | `loop-scrub` | Taking passwords and session tokens out of traces and logs |
 | `loop-mcp-browser` | Starts Playwright MCP signed in to every saved test site, headless or as a window |

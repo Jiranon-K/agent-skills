@@ -242,10 +242,28 @@ git -C "$TMP/vb" switch -q -c develop-next develop
 git -C "$TMP/vb" commit -q --allow-empty -m "develop moves"
 git -C "$TMP/vb" push -q origin develop-next:refs/heads/develop
 git -C "$TMP/vb" switch -q develop
+cat > "$LOOP/bin/loop-sync-epic" <<SYNC
+#!/bin/bash
+printf '%s\n' "\$*" >> "$FAKE_HOME/sync-calls"
+if [ -e "$FAKE_HOME/sync-merges" ]; then
+  git -C "$TMP/vb" push -q origin develop-next:refs/heads/epic/ex-40-thing
+  echo "merged https://git.example.com/team/vb/-/merge_requests/7"
+else
+  echo "refused: conflicts in: a.txt; merge develop into epic/ex-40-thing by hand"
+fi
+SYNC
+chmod +x "$LOOP/bin/loop-sync-epic"
 printf 'NOTIFY: none\nPICK: EX-43 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop
-has "an Epic branch behind its base waits for the sync MR" "$LOG" "worker skipped — EX-43: epic/ex-40-thing is 1 commit(s) behind develop; open the sync MR with loop-sync-epic vb EX-40 and merge it first"
-errs_state "a card that waits for the sync starts no Worker" EX-43
+eq "an Epic branch behind its base is synced by the runner" "$(cat "$FAKE_HOME/sync-calls")" "--merge vb EX-40"
+has "a sync that does not merge says why" "$LOG" "worker skipped — EX-43: the sync of epic/ex-40-thing did not merge: refused: conflicts in: a.txt; merge develop into epic/ex-40-thing by hand"
+errs_state "a card whose sync did not merge starts no Worker" EX-43
+touch "$FAKE_HOME/sync-merges"
+LOOP_MAX_WORKERS=9 run_loop
+has "a merged sync is logged" "$LOG" "epic sync — EX-43: merged https://git.example.com/team/vb/-/merge_requests/7"
+eq "a card whose sync merged starts on the synced Epic branch" "$(git -C "$TMP/vb/.claude/worktrees/EX-43" rev-parse HEAD)" "$(git -C "$TMP/vb-origin.git" rev-parse develop)"
+rm -f "$FAKE_HOME/sync-merges" "$LOOP/bin/loop-sync-epic"
+state set EX-43 merged
 rm -f "$LOOP/specs/EX-43.md"
 
 printf 'NOTIFY: none\nPICK: EX-42 vb low\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"

@@ -331,6 +331,35 @@ start_designer() {
   SESSION_EFFORT=""
 }
 
+epic_behind() {
+  git -C "$1" rev-list --count "origin/$2..origin/$3" 2>/dev/null || echo "?"
+}
+
+sync_epic() {
+  local task="$1" repo="$2" repo_dir="$3" base="$4" repo_base="$5" epic="$6" behind out
+  [ "$base" != "$repo_base" ] || return 0
+  behind=$(epic_behind "$repo_dir" "$base" "$repo_base")
+  [ "$behind" != 0 ] || return 0
+  log "## $NOW epic sync — $task: $base is $behind commit(s) behind $repo_base; loop-sync-epic --merge $repo $epic"
+  out=$("$LOOP_DIR/bin/loop-sync-epic" --merge "$repo" "$epic" 2>/dev/null | tail -n 1)
+  case "$out" in
+    merged*|"up to date"*) ;;
+    *)
+      log "## $NOW worker skipped — $task: the sync of $base did not merge: ${out:-no answer}"
+      notify "sync $base ไม่ผ่าน ($task)"
+      DID=1
+      return 1 ;;
+  esac
+  git -C "$repo_dir" fetch -q origin "$base" "$repo_base" 2>/dev/null
+  behind=$(epic_behind "$repo_dir" "$base" "$repo_base")
+  if [ "$behind" != 0 ]; then
+    log "## $NOW worker skipped — $task: $base is still $behind commit(s) behind $repo_base after $out"
+    return 1
+  fi
+  log "## $NOW epic sync — $task: $out"
+  DID=1
+}
+
 start_worker() {
   local task="$1" repo="$2" risk="${3:-?}" epic_keys="${4:-}" repo_dir repo_base base behind wt branch where session
   if ! read -r repo_dir repo_base < <("$STATE" repo "$repo" 2>/dev/null) || [ -z "$repo_base" ]; then
@@ -352,9 +381,7 @@ start_worker() {
     DID=1
     return
   fi
-  behind=$(git -C "$repo_dir" rev-list --count "origin/$base..origin/$repo_base" 2>/dev/null || echo "?")
-  if [ "$base" != "$repo_base" ] && [ "$behind" != 0 ]; then
-    log "## $NOW worker skipped — $task: $base is $behind commit(s) behind $repo_base; open the sync MR with loop-sync-epic $repo ${epic_keys%%,*} and merge it first"
+  if ! sync_epic "$task" "$repo" "$repo_dir" "$base" "$repo_base" "${epic_keys%%,*}"; then
     return
   fi
 

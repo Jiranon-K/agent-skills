@@ -104,7 +104,7 @@ ${RELEASE_LINE}
 - ไฟล์บนเครื่อง: เขียนเป็น path เต็ม
 
 Log:
-$section" --model sonnet --effort high --permission-mode default --max-turns 2 < /dev/null 2>&1) || return
+$section" --model sonnet --effort medium --permission-mode default --max-turns 2 < /dev/null 2>&1) || return
   mkdir -p "$LOOP_DIR/summaries"
   printf '## %s\n\n%s\n\n' "$NOW" "$summary" >> "$LOOP_DIR/summaries/$TODAY.md"
 }
@@ -320,6 +320,7 @@ start_designer() {
   SESSION_DIRS="$other_dirs"
   SESSION_MODEL=sonnet
   SESSION_EFFORT=high
+  if [ "$risk" = high ]; then SESSION_MODEL=opus; SESSION_EFFORT=medium; fi
   if where=$(open_session "design $task" "$first_dir" "$(new_session_id)" "/jk-loop:design $task $repos $risk"); then
     log "## $NOW designer started $task ($repos, risk:$risk) — $where" "package: $("$SPEC" path "$task")" ""
     notify "Designer เริ่ม $task ($repos, risk:$risk)"

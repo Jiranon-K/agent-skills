@@ -47,10 +47,10 @@ You orchestrate (Opus) and write no production code yourself, with one exception
 | The fix of a `type:bug` task, and every fix round of step 7 | `minimal-fix` | `sonnet` | `high` |
 | A `type:docs` task | `docs-writer` | `sonnet` | `high` |
 | The e2e test per acceptance criterion of a UI change (step 5) | `e2e-tester` | `sonnet` | `high` |
-| Finding files, summarizing a log | `Explore` | `sonnet` | `high` |
+| Finding files, summarizing a log | `Explore` | `haiku` | none (leave `effort` off) |
 | Review (step 6) | `loop-reviewer`, plus `security-reviewer` for `risk:high` | `sonnet` | `high` |
 | Adversaries (step 6, `risk:high` only) | `Explore` | the `interrogate reviewers` line | as on that line |
-| Verdict (step 8) | `loop-verifier` | `sonnet` | `high` |
+| Verdict (step 8) | `loop-verifier` | `opus` | `medium` |
 
 Verify runs, push, `loop-mr`, uploads and the watch are fixed commands: run them yourself with Bash, never through an agent. Never start an agent this table does not name, such as `git-helper`, `test-results-analyzer` or `general-purpose`: each start loads a fresh context to do what one command does here.
 

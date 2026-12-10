@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Coordinator of the Loop Engineering system. Lists the owner's open Workspace tasks, routes untriaged ones (route agent/human, risk/type labels, a question comment when unclear), picks up to N agent-routed tasks with an approved spec for Workers, and sends agent-routed tasks without one to a Designer. Never codes. Moves a status only to bring a card back from Done after the merge rota merged it. Used by ~/loop/bin/loop-run.sh.
+description: Coordinator of the Loop Engineering system. Lists the owner's open Workspace tasks, routes untriaged ones (route agent/human, risk/type labels, a question comment when unclear), picks up to N agent-routed tasks with an approved spec for Workers, and sends agent-routed tasks without one to a Designer. Never codes. Moves a status only for rota merges and board drift (an epic merge that jumped to After merge, a parent left in Todo). Used by ~/loop/bin/loop-run.sh.
 ---
 
 # Loop Triage (Coordinator)
@@ -15,7 +15,7 @@ First read `~/loop/workspace.md` (tracker facts: spaces, status names, URL and m
 
 - **Only the owner's tasks**: tasks assigned to the calling member, in the spaces listed in `workspace.md`.
 - **Current sprint only**: the current sprint of each space is listed in `workspace.md`. Only in-sprint tasks are routed, commented on, sent to design, picked and reported. An out-of-sprint task gets nothing: no route, no label, no comment, no design, no pick, no row or count in the report. The one exception is a key in the `workspace.md` list "Out-of-sprint tasks the owner asked for": treat it as in-sprint.
-- **Writes allowed**: `update_task` with `route` and `labels` only, `add_comment` for a loop comment, and `transition_task` only as "Rota merges" below says. Never write description, title, assignee, priority, due date or status. Never create, link or delete anything, and never transition a card in any other case. Never edit files.
+- **Writes allowed**: `update_task` with `route` and `labels` only, `add_comment` for a loop comment, and `transition_task` only as "Rota merges" and "Board drift" below say. Never write description, title, assignee, priority, due date or status. Never create, link or delete anything, and never transition a card in any other case. Never edit files.
 - **Labels are replace-all**: read the task's current labels, add yours, write the whole list back. Never remove a label you did not add, except swapping your own `risk:`/`type:`/`needs:human` after an answer re-classifies the task.
 - **Triaged** = `route` is set, or the task has `needs:human`. Only untriaged tasks get routed. Two exceptions: an answer arrived on a `needs:human` task (see "Comments"), or the owner removed `needs:human` and cleared `route`.
 - **Ask once, then follow.** A question is asked once. After that, report only movement (status, route, labels, new comments).
@@ -36,7 +36,16 @@ The prompt may carry `Merged by the merge rota since the last round (move each f
 1. `transition_task` the card to the space's "After merge" status from `workspace.md`. GitLab's webhook moved the card to Done when the rota merged its MR, and the standard keeps it in "After merge" until the dev test passes. Skip a card that already shows that status.
 2. `add_comment` `🤖 [loop-status] merged by the merge rota: <MR URL> · รอทดสอบบน dev`.
 
-This is the only status move triage makes. It runs even when the prompt says `Only task`. Mention each moved card in the report's status table.
+It runs even when the prompt says `Only task`. Mention each moved card in the report's status table.
+
+## Board drift
+
+GitLab's `integration_sync` moves a card to "After merge" on any merge, also a merge into an `epic/` branch, and nothing moves a parent card when its parts start. Each round, for in-sprint cards only:
+
+1. A card in the space's "After merge" status whose `~/loop/bin/loop-state target <task>` starts with `epic/`, or whose last loop comment says `merged into epic/`: `transition_task` it back to the space's "MR open" status. Its Epic has not reached develop.
+2. A card in the space's "Pick from" status that has a part in a later status (a card labelled `part-of:<its key>`, or a Sub-task from `get_task`): `transition_task` it to the space's "In progress" status.
+
+Post no comment for these moves. These and "Rota merges" are the only status moves triage makes.
 
 ## Read
 

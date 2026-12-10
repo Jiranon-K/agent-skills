@@ -320,7 +320,7 @@ start_designer() {
   SESSION_DIRS="$other_dirs"
   SESSION_MODEL=sonnet
   SESSION_EFFORT=high
-  if [ "$risk" = high ]; then SESSION_MODEL=opus; SESSION_EFFORT=medium; fi
+  if [ "$risk" = high ]; then SESSION_EFFORT=xhigh; fi
   if where=$(open_session "design $task" "$first_dir" "$(new_session_id)" "/jk-loop:design $task $repos $risk"); then
     log "## $NOW designer started $task ($repos, risk:$risk) — $where" "package: $("$SPEC" path "$task")" ""
     notify "Designer เริ่ม $task ($repos, risk:$risk)"

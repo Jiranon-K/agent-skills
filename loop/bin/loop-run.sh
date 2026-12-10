@@ -439,6 +439,15 @@ start_worker() {
     return
   fi
   branch="loop/$(echo "$task" | tr '[:upper:]' '[:lower:]')"
+  if git -C "$repo_dir" show-ref --verify -q "refs/heads/$branch"; then
+    if [ -n "$(git -C "$repo_dir" rev-list -1 "origin/$base..$branch" 2>/dev/null)" ]; then
+      log "## $NOW worker skipped — $task: $branch already exists with commits not on origin/$base (push or delete it by hand)"
+      notify "Worker ข้าม $task: branch $branch ค้างและมี commit"
+      return
+    fi
+    git -C "$repo_dir" branch -D "$branch" >/dev/null 2>&1
+    log "## $NOW worker: removed stale $branch of $task (no commits beyond origin/$base)"
+  fi
   mkdir -p "$(dirname "$wt")"
   if ! { git -C "$repo_dir" worktree add --no-track -b "$branch" "$wt" "origin/$base" >/dev/null 2>&1; }; then
     log "## $NOW worker FAILED — $task: could not create worktree $wt on $branch from origin/$base"

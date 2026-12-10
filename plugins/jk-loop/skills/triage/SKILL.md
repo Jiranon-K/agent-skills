@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Coordinator of the Loop Engineering system. Lists the owner's open Workspace tasks, routes untriaged ones (route agent/human, risk/type labels, a question comment when unclear), picks up to N agent-routed tasks with an approved spec for Workers, and sends agent-routed tasks without one to a Designer. Never codes. Moves a status only for rota merges and board drift (an epic merge that jumped to After merge, a parent left in Todo). Used by ~/loop/bin/loop-run.sh.
+description: Coordinator of the Loop Engineering system. Lists the owner's open Workspace tasks, routes untriaged ones (route agent/human, risk/type labels, a question comment when unclear), picks up to N agent-routed tasks with an approved spec for Workers, and sends agent-routed tasks without one to a Designer. Never codes. Moves a status only for rota merges and board drift (an epic merge that jumped to After merge, a parent left behind its parts). Used by ~/loop/bin/loop-run.sh.
 ---
 
 # Loop Triage (Coordinator)
@@ -40,10 +40,11 @@ It runs even when the prompt says `Only task`. Mention each moved card in the re
 
 ## Board drift
 
-GitLab's `integration_sync` moves a card to "After merge" on any merge, also a merge into an `epic/` branch, and nothing moves a parent card when its parts start. Each round, for in-sprint cards only:
+GitLab's `integration_sync` moves a card to "After merge" on any merge, also a merge into an `epic/` branch, and nothing moves a parent card when its parts move. A parent's parts are the cards labelled `part-of:<its key>` and its Sub-tasks from `get_task`. Each round, for in-sprint cards only:
 
 1. A card in the space's "After merge" status whose `~/loop/bin/loop-state target <task>` starts with `epic/`, or whose last loop comment says `merged into epic/`: `transition_task` it back to the space's "MR open" status. Its Epic has not reached develop.
-2. A card in the space's "Pick from" status that has a part in a later status (a card labelled `part-of:<its key>`, or a Sub-task from `get_task`): `transition_task` it to the space's "In progress" status.
+2. A card in the space's "Pick from" status that has a part in a later status: `transition_task` it to the space's "In progress" status.
+3. A parent card in a status before the space's "MR open" status whose every part is in "MR open" or a later status: `transition_task` it to the space's "MR open" status. This holds even when the parent's own text lists scope that no part covers; the parent follows its parts. Rule 1 still keeps a parent in "MR open" while its parts' Epic has not reached develop.
 
 Post no comment for these moves. These and "Rota merges" are the only status moves triage makes.
 

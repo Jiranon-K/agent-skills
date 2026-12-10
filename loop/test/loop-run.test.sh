@@ -147,7 +147,7 @@ eq "designer session runs jk-loop:design" "$(session_field "design EX-1" command
 eq "designer session asks for no permission" "$(session_field "design EX-1" mode)" "bypassPermissions"
 eq "designer session may read the loop folder from the shell" "$(session_field "design EX-1" adddir)" "$LOOP"
 eq "a risk:low designer session runs on Sonnet high" "$(session_field "design EX-1" model)" "sonnet --effort high"
-eq "a risk:high designer session runs on Sonnet xhigh" "$(session_field "design OT-1" model)" "sonnet --effort xhigh"
+eq "a risk:high designer session runs on Sonnet high" "$(session_field "design OT-1" model)" "sonnet --effort high"
 eq "designer session opens in the main checkout" "$(session_field "design EX-1" folder)" "$TMP/web-app"
 case "$(session_field "design EX-1" deny)" in *"loop-spec approve"*"git commit"*|*"git commit"*"loop-spec approve"*) ok ;; *) fail "designer may not approve or commit" ;; esac
 case "$(session_field "design EX-1" deny)" in *"Edit(/$TMP/web-app/**)"*"Write(/$TMP/web-app/**)"*) ok ;; *) fail "designer may not edit the repo" ;; esac

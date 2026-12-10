@@ -50,7 +50,7 @@ You orchestrate (Opus) and write no production code yourself, with one exception
 | Finding files, summarizing a log | `Explore` | `haiku` | none (leave `effort` off) |
 | Review (step 6) | `loop-reviewer`, plus `security-reviewer` for `risk:high` | `sonnet` | `high` |
 | Adversaries (step 6, `risk:high` only) | `Explore` | the `interrogate reviewers` line | as on that line |
-| Verdict (step 8) | `loop-verifier` | `sonnet` | `xhigh` |
+| Verdict (step 8) | `loop-verifier` | `sonnet` | `high` |
 
 Verify runs, push, `loop-mr`, uploads and the watch are fixed commands: run them yourself with Bash, never through an agent. Never start an agent this table does not name, such as `git-helper`, `test-results-analyzer` or `general-purpose`: each start loads a fresh context to do what one command does here.
 

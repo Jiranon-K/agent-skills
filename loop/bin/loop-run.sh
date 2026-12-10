@@ -104,7 +104,7 @@ ${RELEASE_LINE}
 - ไฟล์บนเครื่อง: เขียนเป็น path เต็ม
 
 Log:
-$section" --model sonnet --effort medium --permission-mode default --max-turns 2 < /dev/null 2>&1) || return
+$section" --model sonnet --effort high --permission-mode default --max-turns 2 < /dev/null 2>&1) || return
   mkdir -p "$LOOP_DIR/summaries"
   printf '## %s\n\n%s\n\n' "$NOW" "$summary" >> "$LOOP_DIR/summaries/$TODAY.md"
 }
@@ -181,7 +181,7 @@ open_session() {
   local name="$1" folder="$2" session="$3" command="$4" how="${5:---session-id}" dirs=("$LOOP_DIR") line script
   while IFS= read -r line; do [ -n "$line" ] && dirs+=("$line"); done <<< "${SESSION_DIRS:-}"
   script="$LOOP_DIR/state/launch-${name// /-}.sh"
-  write_launcher "$script" "$folder" env CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_SUBAGENT_EFFORT=medium claude "$how" "$session" -n "$name" --model "${SESSION_MODEL:-opus}" --effort "${SESSION_EFFORT:-medium}" \
+  write_launcher "$script" "$folder" env CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_SUBAGENT_EFFORT=high claude "$how" "$session" -n "$name" --model "${SESSION_MODEL:-opus}" --effort "${SESSION_EFFORT:-medium}" \
     --permission-mode bypassPermissions --add-dir "${dirs[@]}" --disallowedTools "${SESSION_DENY[@]}" -- "$command"
   "$ORCA_BIN" launch "$name" "$folder" "$script" 2>&1 || return 1
   echo "$(terminal_label) session '$name' (claude --resume $session)"
@@ -319,8 +319,7 @@ start_designer() {
   DID=1
   SESSION_DIRS="$other_dirs"
   SESSION_MODEL=sonnet
-  SESSION_EFFORT=medium
-  [ "$risk" = high ] && SESSION_EFFORT=high
+  SESSION_EFFORT=high
   if where=$(open_session "design $task" "$first_dir" "$(new_session_id)" "/jk-loop:design $task $repos $risk"); then
     log "## $NOW designer started $task ($repos, risk:$risk) — $where" "package: $("$SPEC" path "$task")" ""
     notify "Designer เริ่ม $task ($repos, risk:$risk)"
@@ -585,7 +584,7 @@ ${DESIGNS:-(none)}
 
 Previous report:
 $PREV" \
-  --model sonnet --effort medium \
+  --model sonnet --effort high \
   --permission-mode default \
   --max-turns 80 \
   --allowedTools "Skill" "Read" "Grep" "Glob" "${WORKSPACE_READ[@]}" \

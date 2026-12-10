@@ -3,12 +3,12 @@
 # `opus` and `sonnet` are Claude Code aliases that always resolve to the newest version, so no version is pinned here.
 # defaults: 3
 # budget: medium (high)
-feature, refactoring: sonnet medium
-bug-fix: sonnet medium
-perf-issue: sonnet medium
-hillclimb: sonnet medium
+feature, refactoring: sonnet high
+bug-fix: sonnet high
+perf-issue: sonnet high
+hillclimb: sonnet high
 judgment and prose: sonnet high
-arena runners: sonnet medium, sonnet medium
+arena runners: sonnet high, sonnet high
 arena cross-judge pool: sonnet high
-swarm workers: sonnet medium
-interrogate reviewers: sonnet medium, sonnet medium
+swarm workers: sonnet high
+interrogate reviewers: sonnet high, sonnet high

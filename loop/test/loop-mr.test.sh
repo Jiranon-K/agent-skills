@@ -170,6 +170,19 @@ write_body
 rm -f "$CALLS"
 eq "a repo outside the rota list keeps the five sections" "$(run EX-1)" "http://10.0.0.1:3000/team/web-app/-/merge_requests/7"
 
+git -C "$TMP/web-app" update-ref refs/remotes/origin/staging staging
+mkdir -p "$TMP/web-app/src/app"
+echo '<p>x</p>' > "$TMP/web-app/src/app/page.html"
+git -C "$TMP/web-app" add src && git -C "$TMP/web-app" commit -q -m ui
+rm -f "$MR_JSON" "$CALLS"
+write_body
+refused "a new MR that changes UI waits for the owner's UX/UI review"
+has "the UI refusal names the changed file" <(run EX-1) "src/app/page.html"
+"$LOOP_DIR/bin/loop-state" set EX-1 working ui_ok=yes
+eq "a UI change opens its MR once the owner passed the UX/UI" "$(run EX-1)" "http://10.0.0.1:3000/team/web-app/-/merge_requests/7"
+"$LOOP_DIR/bin/loop-state" set EX-1 ui-review ui=yes
+eq "loop-state keeps ui-review as a status" "$("$LOOP_DIR/bin/loop-state" get EX-1 status)" "ui-review"
+
 git -C "$TMP/web-app" switch -q staging
 run EX-1 >/dev/null && fail "the base branch is refused" || ok
 

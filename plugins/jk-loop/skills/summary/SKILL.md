@@ -15,7 +15,7 @@ Show the user what the loop did since the last summary. Read-only except the mar
 6. Reply:
    - No new sections → one line: `ไม่มีอะไรใหม่ตั้งแต่ <marker time>`.
    - Otherwise → paste the new sections in time order exactly as written (they already contain links).
-   - Then `งานที่ค้าง:` listing tasks that are `working`, `ready-to-ship`, `mr-open` or `blocked`, with their MR links. For `ready-to-ship`, say the repo forbids agent pushes and the owner pushes by hand.
+   - Then `งานที่ค้าง:` listing tasks that are `working`, `ui-review`, `ready-to-ship`, `mr-open` or `blocked`, with their MR links. For `ui-review`, say the MR is not open yet and waits for the owner's UX/UI review (`~/loop/bin/loop-preview <task>`, then `UI ผ่าน เปิด MR` in its Worker session). For `ready-to-ship`, say the repo forbids agent pushes and the owner pushes by hand.
    - Then `รอรีวิว design:` one line per proposed design: task, repo, risk and the command `/jk-loop:design-review <task>`. This block comes first among the pending ones because a Worker cannot start until the owner reviews. Omit it when there is none.
    - Then `ต้อง grill ก่อน Agent เริ่ม:` one line per row of step 5: task link, who to ask, the topic. Do not repeat the question text and do not add questions of your own. Omit the block when the table says "ไม่มี".
    - Last line: `ดูภาพรวม: /jk-loop:board`. Do not run it.

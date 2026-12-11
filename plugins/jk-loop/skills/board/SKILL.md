@@ -39,10 +39,11 @@ Drop every task whose key is not a sprint key before placing it. One source deci
 | 5 | รอ Worker | | `loop-spec` `approved` and no `loop-state` entry |
 | 6 | Worker กำลังทำ | | `loop-state` `working` |
 | 7 | blocked | | `loop-state` `blocked` |
+| 7b | รอ review UX/UI (ยังไม่เปิด MR) | ★ | `loop-state` `ui-review`; next: preview `~/loop/bin/loop-preview <task>`, then say `UI ผ่าน เปิด MR` in its Worker session (`loop <task>`) |
 | 8 | เปิด MR แล้ว รอ verify | ★ | `loop-state` `mr-open` or `ready-to-ship`; see below |
 | 9 | merge แล้ว รอ archive | | `loop-state` `merged` |
 
-Where a task is in both `loop-spec` and `loop-state`, `loop-state` decides (stages 6 to 9 win over 2 to 5). `split` designs are not shown. A stage 0 task's `note` says why the Loop has not taken it, from its route and status: `ยังไม่มี ready-for-agent` (the space's ready label) when the task's space is listed under "AI-SDLC spaces" and the card lacks that label, `route human`, `ยังไม่ triage` (no route), `อยู่ Triage`, `route agent แต่อยู่ <status>` when its status is not the space's "Pick from" status in `workspace.md`, `รอ part จาก <key>` when it carries the label `part-of:<key>`, or `route agent รอ Designer slot`. It has no `next`.
+Where a task is in both `loop-spec` and `loop-state`, `loop-state` decides (stages 6 to 9, 7b included, win over 2 to 5). `split` designs are not shown. A stage 0 task's `note` says why the Loop has not taken it, from its route and status: `ยังไม่มี ready-for-agent` (the space's ready label) when the task's space is listed under "AI-SDLC spaces" and the card lacks that label, `route human`, `ยังไม่ triage` (no route), `อยู่ Triage`, `route agent แต่อยู่ <status>` when its status is not the space's "Pick from" status in `workspace.md`, `รอ part จาก <key>` when it carries the label `part-of:<key>`, or `route agent รอ Designer slot`. It has no `next`.
 
 Stage 8 sub-state, in the card's `note`, from the MR:
 - `ready-to-ship` → `repo นี้ห้าม agent push: owner push เอง` and next is `git -C <main checkout> push -u origin <branch>` (checkout from `loop-state repo <repo>`), then `~/loop/bin/loop-mr <task>`.

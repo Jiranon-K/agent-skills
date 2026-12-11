@@ -12,7 +12,7 @@
 #   loop-state reset <ticket>                        remove state, and the worktree if it is clean and pushed
 #   loop-state unlock <ticket>                       remove the worktree's stale git index.lock: empty, older than 5 minutes, no git running
 #
-# Statuses: working blocked ready-to-ship mr-open merged. Keys: repo branch base mr ui (yes|no) wt (old slot path) session (Worker session id) verdict, verdict_patch and verdict_notes (written by loop-verdict).
+# Statuses: working blocked ui-review ready-to-ship mr-open merged. ui-review: the branch changes UI and waits for the owner before its MR opens. Keys: repo branch base mr ui (yes|no) ui_ok (yes: the owner passed the UX/UI) wt (old slot path) session (Worker session id) verdict, verdict_patch and verdict_notes (written by loop-verdict).
 set -u
 
 LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
@@ -20,8 +20,8 @@ WT_ROOT="${WT_ROOT:-$HOME/Projects/worktree}"   # pre-2026-11 worktrees; path st
 REPOS="$LOOP_DIR/repos"                          # local only: "<repo> <main checkout> <base branch>" per line
 EPICS="$LOOP_DIR/epics"
 TICKETS="$LOOP_DIR/state/tickets"
-STATUSES="working blocked ready-to-ship mr-open merged"
-KEYS="repo branch base mr ui wt session verdict verdict_patch verdict_notes"
+STATUSES="working blocked ui-review ready-to-ship mr-open merged"
+KEYS="repo branch base mr ui ui_ok wt session verdict verdict_patch verdict_notes"
 ORCA_BIN="${LOOP_ORCA_BIN:-$(dirname "$0")/loop-orca}"
 NEXT_BIN="${LOOP_NEXT_BIN:-$(dirname "$0")/loop-next}"
 
@@ -95,6 +95,7 @@ cmd_set() {
     key="${pair%%=*}"
     [ "$key" != "$pair" ] && is_one_of "$key" "$KEYS" || die "unknown key in '$pair' (one of: $KEYS)"
     [ "$key" != ui ] || is_one_of "${pair#*=}" "yes no" || die "ui must be yes or no"
+    [ "$key" != ui_ok ] || is_one_of "${pair#*=}" "yes no" || die "ui_ok must be yes or no"
   done
   out="status=$status"
   for key in $KEYS; do
@@ -126,6 +127,7 @@ show_in_orca() {
   case "$2" in
     working) note="Worker กำลังทำ" ;;
     blocked) note="ติด ต้องดู" ;;
+    ui-review) note="รอ owner review UX/UI" ;;
     ready-to-ship) note="รอ push และเปิด MR" ;;
     mr-open) note="รอ verify" ;;
     merged) note="merge แล้ว" ;;

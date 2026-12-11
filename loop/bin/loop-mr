@@ -35,6 +35,9 @@ Tradeoffs (optional), Decisions made by the agent, Blast Radius, Verification:
 An MR of more than LOOP_MR_WARN_LINES changed lines (800) is named on stderr and still opens.
 
 "e2e" adds the label needs:e2e. A body that misses a part is refused and nothing is sent.
+A new MR whose branch changes UI files (markup, styles, components, i18n) is refused until
+loop-state holds ui_ok=yes for the task: the owner reviews the UX/UI before the MR opens.
+
 "e2e-done" only removes needs:e2e from the task's open MR. It reads the branch from
 loop-state, so it runs from any folder.
 USAGE
@@ -123,6 +126,17 @@ mr_url() {
   echo "https://${!HOST_VAR}/-/merge_requests/$iid"
 }
 
+UI_FILES='\.(html|scss|sass|less|css|tsx|jsx|vue|svelte)$|/i18n/|/locales?/'
+
+ui_gate() {
+  [ "$("$STATE" get "$TASK" ui_ok)" = yes ] && return 0
+  local files
+  files=$(git diff --name-only "origin/$BASE...HEAD" 2>/dev/null | grep -E "$UI_FILES")
+  [ -z "$files" ] && return 0
+  die "the branch changes UI files and the owner has not reviewed the UX/UI yet; run 'loop-state set $TASK ui-review ui=yes' and hand off. After the owner's yes: 'loop-state set $TASK working ui_ok=yes'. Files:
+$files"
+}
+
 is_rota_repo() { case "$ROTA_REPOS" in *" $REPO "*) return 0 ;; esac; return 1; }
 
 resolve_repo() {
@@ -193,6 +207,7 @@ if IID=$(mr_field iid); then
   glab mr update "$IID" ${HOST[@]+"${HOST[@]}"} --ready --title "$TITLE" --description "$(cat "$BODY")" --label "$LABELS" >/dev/null \
     || die "could not update MR !$IID"
 else
+  ui_gate
   create_mr || die "could not open the MR for $BRANCH"
 fi
 

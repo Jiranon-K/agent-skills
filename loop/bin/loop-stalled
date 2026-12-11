@@ -62,7 +62,7 @@ task_lines() {
     case "$rest" in
       status=working*) session_line "$task" "loop $task" ;;
       status=blocked*) echo "$task blocked Worker" ;;
-      status=mr-open*|status=ready-to-ship*) old_line "$task" "$LOOP_DIR/state/tickets/$task" "$VERIFY_MINUTES" mr-waits ;;
+      status=mr-open*|status=ready-to-ship*|status=ui-review*) old_line "$task" "$LOOP_DIR/state/tickets/$task" "$VERIFY_MINUTES" mr-waits ;;
     esac
   done
 }

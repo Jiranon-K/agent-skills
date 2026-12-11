@@ -289,7 +289,7 @@ trim_idle_sessions() {
     wt=$("$STATE" path "$("$STATE" get "$task" repo)" "$task")
     seen=$("$ORCA_BIN" alive "$wt" 2>/dev/null) || continue
     live=$((live + 1))
-    case "$("$STATE" get "$task" status)" in mr-open|ready-to-ship) idle="$idle$seen $task $wt"$'\n' ;; esac
+    case "$("$STATE" get "$task" status)" in mr-open|ready-to-ship|ui-review) idle="$idle$seen $task $wt"$'\n' ;; esac
   done < <("$STATE" list)
   while [ "$live" -gt "$MAX_WORKERS" ] && read -r _ task wt; do
     [ -n "$task" ] || break

@@ -210,7 +210,7 @@ printf -- '---\ntask: UT-30\nstatus: ready\n---\n' > "$LOOP/specs/UT-30.md"
 printf 'NOTIFY: none\nPICK: EX-30 web-app low\nPICK: EX-31 web-app low\nPICK: UT-30 api low\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop
 eq "the first pick of a repo starts" "$(state get EX-30 status)" "working"
-has "a second pick of the same repo waits for the next run" "$LOG" "worker skipped — EX-31: this run already started a Worker in web-app"
+eq "a second pick of the same repo starts in the same run" "$(state get EX-31 status)" "working"
 eq "a pick of another repo starts in the same run" "$(state get UT-30 status)" "working"
 lacks "the report keeps no WAITING line" "$LOOP/state/last-triage.md" "WAITING:"
 

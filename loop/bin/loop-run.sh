@@ -641,7 +641,6 @@ remember_quiet
 [ -z "$PICKS" ] && [ -z "$DESIGN_PICKS" ] && exit 0
 
 STARTED=0
-STARTED_REPOS=" "
 while read -r TASK REPO RISK EXTRAS; do
   [ -z "$TASK" ] && continue
   if BLOCKER=$(blocker_unfinished "$(pick_value "$EXTRAS" after)"); then
@@ -650,7 +649,6 @@ while read -r TASK REPO RISK EXTRAS; do
   fi
   spec_ready "$TASK" || { log "## $NOW worker skipped — $TASK: no ready spec in $SPECS"; continue; }
   [ "$STARTED" -ge "$SLOTS" ] && { log "## $NOW worker skipped — $TASK: no free Worker slot"; continue; }
-  case "$STARTED_REPOS" in *" $REPO "*) log "## $NOW worker skipped — $TASK: this run already started a Worker in $REPO"; continue ;; esac
   if is_rota_repo "$REPO"; then
     read -r _ REPO_BASE < <("$STATE" repo "$REPO")
     PICK_BASE=$("$STATE" base "$REPO" "$(pick_value "$EXTRAS" epic)")
@@ -667,7 +665,6 @@ while read -r TASK REPO RISK EXTRAS; do
     && [ "$("$STATE" target "$TASK")" = "$REPO_BASE" ]; then
     WIP=$((WIP + 1))
   fi
-  STARTED_REPOS="$STARTED_REPOS$REPO "
 done <<< "$PICKS"
 if [ "$NEW_SYNC_BLOCK" = 1 ] && [ "$STARTED" -lt "$SLOTS" ] && full_run; then
   log "## $NOW a Worker slot is free because an Epic sync is running or has conflicts; the next run picks another task"

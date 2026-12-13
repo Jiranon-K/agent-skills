@@ -60,6 +60,13 @@ One task key per line. Only the owner adds a key here, and removes it when the t
 - In a space listed under "AI-SDLC spaces", `needs:human` is replaced by that space's parked label, and the Loop adds its agent label to a card it works. It never writes its ready label.
 - Never write `release:`, `area:`, `cos:` or customer labels.
 
+## Owner-wait label
+
+`needs:you` marks a card the Loop stopped on because only the owner can move it. Every loop skill adds it when the wait starts and removes it when the wait is over. It goes next to `needs:human` or the parked label, never in place of them.
+
+- It counts: a question only the owner can answer, a design waiting for the owner's approval, UI waiting for "UI ผ่าน เปิด MR", an MR waiting for the owner's verify or merge, a step only the owner can take (such as opening an issue).
+- It does not count: a card that waits on anyone else (the PO, a teammate, another team, another agent on the card, the merge rota). A card that waits on both the owner and someone else gets it, because the owner has a step to take now.
+
 ## GitLab
 
 - project-a repos: `gitlab.com`, group `project-a`. glab's account there is shared, so every loop MR carries `owner:you`.

@@ -9,7 +9,7 @@ Show the user what the loop did since the last summary. Read-only except the mar
 
 1. Read the marker `~/loop/state/last-summary-seen` (format `YYYY-MM-DD HH:MM`). Missing → treat as today 00:00.
 2. Read `~/loop/summaries/<date>.md` for each date from the marker's date to today. Keep only `## HH:MM` sections later than the marker.
-3. Read the "Current sprint" table and the list "Out-of-sprint tasks the owner asked for" in `~/loop/workspace.md`, and per space run the read-only `query_view` `space=<key>`, `sprint=<id>`, `view_type=table`, `group=none`. Its keys plus the owner's list are the sprint keys. Every task list below shows only sprint keys; leave every other task out. A failed call: say so in one line and show every task.
+3. Read the "Spaces" table and the list "Out-of-sprint tasks the owner asked for" in `~/loop/workspace.md`, and per space run the read-only `list_sprints` `space=<key>`, take the sprint whose `state` is `running`, then `query_view` `space=<key>`, `sprint=<its id>`, `view_type=table`, `group=none`. Its keys plus the owner's list are the sprint keys. Every task list below shows only sprint keys; leave every other task out. A failed call: say so in one line and show every task.
 4. Run `~/loop/bin/loop-state list` (one line per task: `<task> status=… repo=… [branch=…] [mr=…]`) for work in progress.
 5. Read the section `### ต้อง grill ก่อน Agent เริ่มได้` of `~/loop/state/last-triage.md`, and run `~/loop/bin/loop-spec list proposed` (one line per design that waits for review: `<task> proposed repo=… risk=…`).
 6. Reply:

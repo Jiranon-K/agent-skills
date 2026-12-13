@@ -126,6 +126,7 @@ has "no space is full before the first design" "$FAKE_HOME/triage-prompt.txt" "S
 has "triage runs on Sonnet high" "$FAKE_HOME/triage-prompt.txt" "--model sonnet --effort high"
 has "triage is told the ready specs" "$FAKE_HOME/triage-prompt.txt" "EX-2"
 has "triage tools use the configured MCP server" "$FAKE_HOME/triage-prompt.txt" "mcp__workspace__query_view"
+has "triage can look up the running sprint" "$FAKE_HOME/triage-prompt.txt" "mcp__workspace__list_sprints"
 eq "pstack link points at the plugin" "$(readlink "$LOOP/pstack")" "$FAKE_HOME/.claude/plugins/cache/market/pstack/1.0.0"
 
 eq "worker is started for the ready spec" "$(state get EX-2 status)" "working"

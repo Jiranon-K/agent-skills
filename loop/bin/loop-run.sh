@@ -127,7 +127,7 @@ DENY_COMMON=(
   "Bash(glab mr merge:*)" "Bash(glab mr approve:*)" "Bash(rm -rf:*)" "WebFetch"
 )
 WORKSPACE_READ=(
-  "mcp__${WORKSPACE_MCP}__list_spaces" "mcp__${WORKSPACE_MCP}__query_view"
+  "mcp__${WORKSPACE_MCP}__list_spaces" "mcp__${WORKSPACE_MCP}__list_sprints" "mcp__${WORKSPACE_MCP}__query_view"
   "mcp__${WORKSPACE_MCP}__get_task" "mcp__${WORKSPACE_MCP}__list_comments"
 )
 WORKSPACE_DENY=(

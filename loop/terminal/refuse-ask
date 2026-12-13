@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ADVICE = (
+    "Nobody is here to answer a prompt, so this call is refused instead. Nothing in it ran. "
+    "Send it again with every path written out in full: no variable, no `*`, no `~` in a delete, "
+    "and no script through a shell's stdin (write it to a file and run `bash /full/path/script.sh`). "
+    "Do not reach the same end another way. If it cannot be written like that, leave it out, or stop and report it."
+)
+
+
+def project_hooks(project):
+    for name in ("settings.json", "settings.local.json"):
+        path = Path(project, ".claude", name)
+        if path.is_file():
+            yield from json.loads(path.read_text()).get("hooks", {}).get("PreToolUse", [])
+
+
+def matches(matcher, tool):
+    return matcher in (None, "", "*") or re.fullmatch(matcher, tool) is not None
+
+
+def ask_reason(command, payload, project):
+    result = subprocess.run(command, shell=True, input=payload, capture_output=True, text=True, cwd=project, timeout=20)
+    if result.returncode != 0 or not result.stdout.lstrip().startswith("{"):
+        return None
+    output = json.loads(result.stdout).get("hookSpecificOutput", {})
+    if output.get("permissionDecision") != "ask":
+        return None
+    return output.get("permissionDecisionReason", "the repo's hook asks for a confirmation")
+
+
+def refuse(reason):
+    output = {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": f"{reason}. {ADVICE}",
+    }
+    print(json.dumps({"hookSpecificOutput": output}))
+
+
+def main():
+    project = os.environ["CLAUDE_PROJECT_DIR"]
+    payload = sys.stdin.read()
+    tool = json.loads(payload)["tool_name"]
+    for group in project_hooks(project):
+        if not matches(group.get("matcher"), tool):
+            continue
+        for hook in group.get("hooks", []):
+            reason = ask_reason(hook["command"], payload, project) if hook.get("type") == "command" else None
+            if reason:
+                refuse(reason)
+                return
+
+
+main()

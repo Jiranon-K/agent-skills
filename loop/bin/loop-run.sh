@@ -14,6 +14,9 @@ LOOP_DIR="$HOME/loop"
 STATE="$LOOP_DIR/bin/loop-state"   # owns task state and worktree paths
 SPEC="$LOOP_DIR/bin/loop-spec"
 ORCA_BIN="$LOOP_DIR/bin/loop-orca"
+SELF="$0"
+[ -L "$SELF" ] && SELF=$(readlink "$SELF")
+REFUSE_ASK="$(cd "$(dirname "$SELF")/../terminal" && pwd)/refuse-ask"
 CONFIG="$LOOP_DIR/config.sh"
 [ -f "$CONFIG" ] || { echo "loop-run: missing $CONFIG (copy loop/config.example.sh and fill it in)" >&2; exit 1; }
 . "$CONFIG"
@@ -171,6 +174,12 @@ DESIGNER_DENY=(
   "mcp__${WORKSPACE_MCP}__add_task_link"
 )
 
+session_settings() {
+  python3 -I -c 'import json, shlex, sys
+hook = {"type": "command", "command": shlex.quote(sys.argv[1]), "timeout": 60}
+print(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [hook]}]}}))' "$REFUSE_ASK"
+}
+
 write_launcher() {
   local script="$1" folder="$2"
   shift 2
@@ -182,7 +191,7 @@ open_session() {
   while IFS= read -r line; do [ -n "$line" ] && dirs+=("$line"); done <<< "${SESSION_DIRS:-}"
   script="$LOOP_DIR/state/launch-${name// /-}.sh"
   write_launcher "$script" "$folder" env CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_SUBAGENT_EFFORT=high claude "$how" "$session" -n "$name" --model "${SESSION_MODEL:-opus}" --effort "${SESSION_EFFORT:-medium}" \
-    --permission-mode bypassPermissions --add-dir "${dirs[@]}" --disallowedTools "${SESSION_DENY[@]}" -- "$command"
+    --permission-mode bypassPermissions --settings "$(session_settings)" --add-dir "${dirs[@]}" --disallowedTools "${SESSION_DENY[@]}" -- "$command"
   "$ORCA_BIN" launch "$name" "$folder" "$script" 2>&1 || return 1
   echo "$(terminal_label) session '$name' (claude --resume $session)"
 }

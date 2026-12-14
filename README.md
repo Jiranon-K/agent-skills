@@ -125,7 +125,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 
 | Folder | Count | Holds |
 | :--- | :--- | :--- |
-| [skills/](skills) | 4 | Skills in three buckets: productivity, design, personal |
+| [skills/](skills) | 5 | Skills in three buckets: productivity, design, personal |
 | [plugins/jk-loop/](plugins/jk-loop) | 15 | The `jk-loop` plugin: the Loop skills, called as `/jk-loop:<name>` |
 | [claude/agents/](claude/agents) | 14 | Subagents, one folder per category |
 | [claude/rules/](claude/rules) | 7 | Code style, testing, explanation style, worktree commands, and three pstack rules |
@@ -172,11 +172,12 @@ Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
 </details>
 
 <details>
-<summary><b>All 19 skills</b></summary>
+<summary><b>All 20 skills</b></summary>
 
 | Bucket | Skill | What it does |
 | --- | --- | --- |
 | productivity | `team-context` | Interviews you and saves who is who per team |
+| productivity | `deslop` | Removes AI-generated slop from the branch's diff |
 | design | `ui-ux-pro-max` | Searches styles, palettes, fonts, and UX rules |
 | personal | `ui-inspire` | Researches UI patterns, then designs an original UI |
 | personal | `dev-challenge-generator` | Writes Frontend Mentor-style portfolio challenges |

@@ -98,8 +98,19 @@ const field = (name) => ({
   press: async () => {},
   click: async () => { throw new Error("no prompt"); },
 });
+const mainFrame = { url: () => url.value };
+const listeners = [];
+const visit = (target) => { url.value = target; listeners.forEach((listener) => listener(mainFrame)); };
 const page = {
-  goto: async (target) => { url.value = target; },
+  on: (event, listener) => { if (event === "framenavigated") listeners.push(listener); },
+  mainFrame: () => mainFrame,
+  goto: async (target) => {
+    visit(target);
+    const state = process.env.SAVED_SESSION;
+    if (!savedState || !target.endsWith("/home")) return { status: () => 200 };
+    if (state === "bounces") { visit(target.replace("/home", "/login")); visit(target); }
+    return { status: () => (state === "limited" ? 429 : 200) };
+  },
   url: () => url.value,
   waitForLoadState: async () => {},
   locator: (selector) => field(selector),
@@ -112,7 +123,9 @@ const context = {
   storageState: async () => ({ cookies: [{ name: "t", value: "cookie-token" }], origins: [] }),
   close: async () => {},
 };
-exports.chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };
+let savedState = false;
+const newContext = async (options) => { savedState = Boolean(options && options.storageState); return context; };
+exports.chromium = { launch: async () => ({ newContext, close: async () => {} }) };
 PLAYWRIGHT
 export TYPED="$TMP/typed"
 AUTH="$LOOP_DIR/state/auth"
@@ -141,6 +154,8 @@ eq "no file holds the password" "$(grep -rlF '@p a' "$AUTH" | wc -l | tr -d ' ')
 : > "$TYPED"
 eq "a working session is reused" "$("$LOGIN" session app-dev 2>&1)" "app-dev: session reused, no login"
 eq "a reused session types nothing" "$(cat "$TYPED")" ""
+eq "a session that bounces off the login page is replaced" "$(SAVED_SESSION=bounces "$LOGIN" session app-dev 2>&1)" "app-dev: logged in, session saved"
+eq "a session check the site refuses is not a working session" "$(SAVED_SESSION=limited "$LOGIN" session app-dev 2>&1)" "app-dev: logged in, session saved"
 "$LOGIN" session app-shared >/dev/null 2>&1; eq "a shared site logs in with the other account" "$(tail -1 "$TYPED")" "newer"
 "$LOGIN" session app-stg >/dev/null 2>&1; eq "a site without an account is refused" "$?" 1
 for site in app-prod app-mislabelled app-borrows-prod nosuch; do "$LOGIN" session "$site" >/dev/null 2>&1; eq "refuses a session on $site" "$?" 1; done

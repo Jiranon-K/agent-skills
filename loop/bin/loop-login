@@ -52,6 +52,7 @@ Sites are the lines of $LOOP_DIR/test-sites: <site> <host[:port]> <access> [<acc
 $LOOP_DIR/state/auth (0700, files 0600). It needs LOOP_PLAYWRIGHT (a checkout with Playwright installed) and
 LOOP_LOGIN_<site>="<login path> <home path> [<file to copy the storage state to>]" in config.sh, with every
 character of the site that is not a letter or digit written as "_".
+<home path> must be a page that calls the API when it opens: on any other page an expired session looks alive.
 access: full (write freely), test-data (write only what the test made), owner-login (production: the owner logs in,
 nothing is stored or copied). A host without a test label (dev, staging, stg, test, qa, sandbox, preview) is refused.
 USAGE

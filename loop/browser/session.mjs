@@ -70,14 +70,28 @@ async function isSignedIn(page) {
   return new URL(page.url()).pathname.startsWith(homePath);
 }
 
+function bounceToLogin(page) {
+  const loginPathname = new URL(loginPath, origin).pathname;
+  return new Promise((resolve) => {
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame() && new URL(frame.url()).pathname === loginPathname) resolve();
+    });
+  });
+}
+
+async function homeOpens(page) {
+  const response = await page.goto(origin + homePath, { timeout: 120_000 });
+  if (response && response.status() >= 400) return false;
+  return isSignedIn(page);
+}
+
 async function savedSessionWorks(browser) {
   if (!existsSync(stateFile) || !existsSync(initFile)) return false;
   const context = await browser.newContext({ storageState: stateFile });
   try {
     await context.addInitScript({ content: readFileSync(initFile, 'utf8') });
     const page = await context.newPage();
-    await page.goto(origin + homePath, { timeout: 120_000 });
-    return await isSignedIn(page);
+    return await Promise.race([bounceToLogin(page).then(() => false), homeOpens(page)]);
   } finally {
     await context.close();
   }

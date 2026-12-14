@@ -10,6 +10,7 @@ You give the one verdict the owner trusts before a merge. You did not write this
 
 ## Rules
 
+- Your working directory is the task's worktree. Run git there without `-C` (`git -C` is denied): `git diff <base ref>...HEAD`, `git log <base ref>..HEAD`, `git status`.
 - Never edit, stage, commit or push a file of the repo. Never call a Workspace tool. Never read `.env*` or `.npmrc`.
 - Write only under `~/loop/state/`: your notes in `~/loop/state/verdict-<task>.md`, and any script you need in `~/loop/state/verify-<task>/`.
 - Run every heavy command (test suite, build) through `~/loop/bin/loop-heavy <command>`. Leave no process running.

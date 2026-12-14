@@ -251,6 +251,21 @@ record_rota_merges() {
   done < <("$STATE" list mr-open)
 }
 
+landed_epic_tasks() {
+  local task repo base seen="" landed=""
+  while read -r task _; do
+    [ -n "$task" ] || continue
+    repo=$("$STATE" get "$task" repo)
+    base=$("$STATE" get "$task" base)
+    case "$base" in epic/*) ;; *) continue ;; esac
+    case "$seen" in *"|$repo $base|"*) ;; *)
+      seen="$seen|$repo $base|"
+      [ "$("$STATE" landed "$task" 2>/dev/null)" = yes ] && landed="$landed|$repo $base|" ;;
+    esac
+    case "$landed" in *"|$repo $base|"*) echo "- $task $base" ;; esac
+  done < <("$STATE" list merged)
+}
+
 rota_open_mrs() {
   local repo="$1" dir="$2" base="$3" project out args
   [ -n "$ROTA_AUTHOR" ] || { echo 0; return; }
@@ -497,6 +512,7 @@ PREV="(none)"
 [ -f "$LAST" ] && PREV=$(cat "$LAST")
 HANDLED=$("$STATE" list | sed 's/^/- /')
 ROTA_MERGED=$(sed 's/^/- /' "$ROTA_MERGED_FILE" 2>/dev/null)
+LANDED=$(landed_epic_tasks)
 WIP=$(rota_wip)
 WORKING=$("$STATE" list working | grep -c .)
 SLOTS=$(( MAX_WORKERS - WORKING ))
@@ -593,6 +609,9 @@ $(cat "$SYNC_BLOCKED" 2>/dev/null || echo "(none)")
 
 Merged by the merge rota since the last round (move each from Done back to the space's After merge status):
 ${ROTA_MERGED:-(none)}
+
+Merged cards whose Epic branch has reached the base (Board drift rule 1 leaves them):
+${LANDED:-(none)}
 
 Designer slots: $MAX_DESIGNERS per space$(designer_overrides)
 Spaces with no free Designer slot: ${FULL_SPACES:-(none)}

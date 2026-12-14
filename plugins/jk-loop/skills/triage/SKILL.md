@@ -44,9 +44,9 @@ It runs even when the prompt says `Only task`. Mention each moved card in the re
 
 GitLab's `integration_sync` moves a card to "After merge" on any merge, also a merge into an `epic/` branch, and nothing moves a parent card when its parts move. A parent's parts are the cards labelled `part-of:<its key>` and its Sub-tasks from `get_task`. Each round, for in-sprint cards only:
 
-1. A card in the space's "After merge" status whose `~/loop/bin/loop-state target <task>` starts with `epic/`, or whose last loop comment says `merged into epic/`: `transition_task` it back to the space's "MR open" status. Its Epic has not reached develop.
+1. A card in the space's "After merge" status whose `~/loop/bin/loop-state target <task>` starts with `epic/`, or whose last loop comment says `merged into epic/`: `transition_task` it back to the space's "MR open" status, because its Epic has not reached develop. Leave a card listed under "Merged cards whose Epic branch has reached the base" in the prompt: its Epic is in develop.
 2. A card in the space's "Pick from" status that has a part in a later status: `transition_task` it to the space's "In progress" status.
-3. A parent card in a status before the space's "MR open" status whose every part is in "MR open" or a later status: `transition_task` it to the space's "MR open" status. This holds even when the parent's own text lists scope that no part covers; the parent follows its parts. Rule 1 still keeps a parent in "MR open" while its parts' Epic has not reached develop.
+3. A parent card in a status before the space's "MR open" status whose every part is in "MR open" or a later status: `transition_task` it to the space's "MR open" status. This holds even when the parent's own text lists scope that no part covers; the parent follows its parts. Rule 1 still keeps a parent in "MR open" while one of its parts sits on an Epic branch and is not in that list.
 
 Post no comment for these moves. These and "Rota merges" are the only status moves triage makes.
 

@@ -1,0 +1,68 @@
+#!/bin/bash
+set -u
+
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+STATE="$LOOP_DIR/bin/loop-state"
+[ -f "$LOOP_DIR/config.sh" ] && . "$LOOP_DIR/config.sh"
+ROTA_REPOS=" ${LOOP_ROTA_REPOS:-} "
+
+usage() {
+  cat >&2 <<'USAGE'
+loop-sync-base merges a task's base branch into the task's own branch, so a Worker can resolve a conflict itself.
+
+  loop-sync-base <task>           merge origin/<base> into the branch of the task's worktree
+  loop-sync-base --abort <task>   give up a merge that stopped on conflicts
+
+It works only in a repo of LOOP_ROTA_REPOS, on a clean worktree and on a feature branch. It never pushes.
+The last line is "up to date", "merged <sha>", "aborted", "conflicts in: <files>" (exit 1, the merge stays open:
+resolve the files, git add them, git commit --no-edit) or "refused: <reason>".
+USAGE
+  exit 2
+}
+
+refuse() { echo "refused: $*"; exit 1; }
+
+read_task() {
+  local repo
+  repo=$("$STATE" get "$TASK" repo) || refuse "$TASK has no loop-state"
+  case "$ROTA_REPOS" in *" $repo "*) ;; *) refuse "$repo is not in LOOP_ROTA_REPOS: its conflicts are the owner's step" ;; esac
+  BASE=$("$STATE" target "$TASK") || refuse "no base branch for $TASK"
+  WORK=$("$STATE" path "$repo" "$TASK") || refuse "no worktree for $TASK"
+  [ -d "$WORK" ] || refuse "$WORK does not exist"
+  BRANCH=$(git -C "$WORK" branch --show-current)
+  case "$BRANCH" in
+    ""|"$BASE"|main|master|staging|develop|production|release/*|hotfix/*|epic/*) refuse "'${BRANCH:-detached HEAD}' is not a task branch" ;;
+  esac
+}
+
+merge_open() { git -C "$WORK" rev-parse -q --verify MERGE_HEAD >/dev/null; }
+
+abort_merge() {
+  merge_open || refuse "no merge is open in $WORK"
+  git -C "$WORK" merge --abort >&2 || refuse "could not abort the merge"
+  echo "aborted"
+}
+
+merge_base_branch() {
+  local conflicts
+  merge_open && refuse "a merge is already open in $WORK: commit it or run loop-sync-base --abort $TASK"
+  [ -z "$(git -C "$WORK" status --porcelain)" ] || refuse "$WORK has uncommitted changes"
+  git -C "$WORK" fetch -q origin "+refs/heads/$BASE:refs/remotes/origin/$BASE" || refuse "could not fetch $BASE"
+  git -C "$WORK" merge-base --is-ancestor "refs/remotes/origin/$BASE" HEAD && { echo "up to date"; return; }
+  if git -C "$WORK" merge -q --no-ff --no-verify -m "Merge branch '$BASE' into '$BRANCH'" "refs/remotes/origin/$BASE" >&2; then
+    echo "merged $(git -C "$WORK" rev-parse HEAD)"
+    return
+  fi
+  conflicts=$(git -C "$WORK" diff --name-only --diff-filter=U | paste -sd ' ' -)
+  [ -n "$conflicts" ] || refuse "git could not merge $BASE into $BRANCH"
+  echo "conflicts in: $conflicts"
+  exit 1
+}
+
+action=merge_base_branch
+[ "${1:-}" = "--abort" ] && { action=abort_merge; shift; }
+[ $# -eq 1 ] || usage
+TASK="$1"
+case "$TASK" in ""|*/*|.*|-*) refuse "bad task key '$TASK'" ;; esac
+read_task
+"$action"

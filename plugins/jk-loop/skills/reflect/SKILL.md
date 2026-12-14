@@ -29,7 +29,7 @@ One-offs are not learnings. Keep a finding only when it happened on two or more 
 
 ## Report and wait
 
-Show the `loop-learn` proposals first: rule, evidence count, replay result, file. Then one table for the rest: finding · evidence · seen on · proposed edit (file and the exact new text) · why this place. Then the numbers of the week: designs proposed, approved first time, redone; MRs opened, merged, reworked after review; tasks blocked and why.
+Show the `loop-learn` proposals first: rule, evidence count, replay result, file. Then one table for the rest: finding · evidence · seen on · proposed edit (file and the exact new text) · why this place. Then the waits of the week: run `~/loop/bin/loop-waits 7`, give its median and longest wait per stage for each space, name the stage that waits longest, and put the proposed edit that shortens that stage first. Then the numbers of the week: designs proposed, approved first time, redone; MRs opened, merged, reworked after review; tasks blocked and why.
 
 Save the report as `~/loop/reflect/<ISO year>-W<week>.md` (`date +%G-W%V`), in English, with the owner's choices added once they are made; until then the section says `_(pending)_`.
 

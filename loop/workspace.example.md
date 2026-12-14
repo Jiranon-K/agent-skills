@@ -32,6 +32,8 @@ Spaces whose cards follow the team's AI-SDLC standard. Skills read this section;
 - Parked label: `agent-parked`. The Loop adds it where it would add `needs:human`.
 - Base branch: merged by the merge rota (rounds 11:00 and 16:00), never by the Loop.
 - Cap: 3 open MRs into the base per person.
+- Cards go straight to the base: each card is one small MR into the base that can land alone. An Epic branch is used only for an epic listed in `~/loop/epics`, which the owner keeps for work that cannot be hidden.
+- Unfinished work that a user could see sits behind a config flag, on in dev and staging, off in production. The design names the flag, or says why none is needed. A change no flag can hide (billing, a schema change that is not additive, a changed API contract) is named under the design's questions for the owner, who decides on an Epic branch.
 
 ## Current sprint (the Loop works only on it)
 

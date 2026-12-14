@@ -40,6 +40,7 @@ fake curl 'exit 0'
 fake glab 'case "$1 $2" in
   "mr view") cat "$HOME/glab-view-$3" 2>/dev/null || exit 1 ;;
   "mr list") printf "%s\n" "$*" >> "$HOME/glab-list-calls"; cat "$HOME/glab-list-$(basename "$PWD")" 2>/dev/null || echo "[]" ;;
+  "api --hostname") printf "%s\n" "$*" >> "$HOME/glab-api-calls"; cat "$HOME/glab-api" 2>/dev/null || exit 1 ;;
   *) exit 1 ;;
 esac'
 fake orca 'case "$1 $2" in
@@ -341,6 +342,21 @@ has "triage stays denied the other status calls" "$FAKE_HOME/triage-prompt.txt" 
 none_round
 lacks "a merge is told to triage once" "$FAKE_HOME/triage-prompt.txt" "- EX-50 https://"
 state set EX-53 merged
+
+ROTA_MAIN=$(state repo rota | cut -d' ' -f1)
+git -C "$ROTA_MAIN" push -q origin HEAD:refs/heads/epic/ex-60
+state set EX-51 merged
+state set EX-64 merged repo=rota branch=feat/ex-64 base=epic/ex-60
+echo '[]' > "$FAKE_HOME/glab-api"
+none_round
+lacks "a card whose Epic has not landed is not listed as landed" "$FAKE_HOME/triage-prompt.txt" "- EX-51 epic/ex-60"
+printf '[{"iid": 9, "sha": "%s"}]' "$(git -C "$ROTA_MAIN" rev-parse HEAD)" > "$FAKE_HOME/glab-api"
+rm -f "$FAKE_HOME/glab-api-calls"
+none_round
+has "triage is told which cards' Epic has landed" "$FAKE_HOME/triage-prompt.txt" "- EX-51 epic/ex-60"
+has "every card of a landed Epic is listed" "$FAKE_HOME/triage-prompt.txt" "- EX-64 epic/ex-60"
+eq "one Epic branch is asked about once per run" "$(wc -l < "$FAKE_HOME/glab-api-calls" | tr -d ' ')" "1"
+rm -f "$FAKE_HOME/glab-api"
 
 printf '%s' '[{"iid": 1}, {"iid": 2}]' > "$FAKE_HOME/glab-list-rota"
 state set EX-61 working repo=rota

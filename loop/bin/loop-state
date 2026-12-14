@@ -3,7 +3,8 @@
 # loop-run.sh and the loop skills call this instead of reading ~/loop/state/tickets/ themselves.
 #
 #   loop-state repo <repo>                           "<main checkout> <base branch>" from $LOOP_DIR/repos
-#   loop-state base <repo> [<key>[,<key>...]]        the branch a task cuts from and merges into: the Epic branch that $LOOP_DIR/epics maps one of the keys to, origin has, and only when origin/<repo base> holds a file .epic-branch; else the repo's base branch
+#   loop-state base <repo> [<key>[,<key>...]]        the branch a task cuts from and merges into: the Epic branch that $LOOP_DIR/epics maps one of the keys to, origin has, and only when origin/<repo base> holds a file .epic-branch and that Epic branch has not landed; else the repo's base branch
+#   loop-state landed <ticket>                       "yes" when the ticket's Epic branch is merged into the repo's base at the tip it has now, else "no"
 #   loop-state target <ticket>                       the base a ticket was started on (its base key), else its repo's base branch
 #   loop-state path <repo> <ticket>                  worktree path for a ticket: <main checkout>/.claude/worktrees/<ticket> (or its old wt= slot)
 #   loop-state get <ticket> [key]                    whole state (key=value lines) or one value; exit 1 if unknown
@@ -42,6 +43,29 @@ has_epic_marker() {
   git -C "$1" cat-file -e "origin/$2:.epic-branch" >/dev/null 2>&1
 }
 
+epic_landed() {
+  local dir="$1" branch="$3" base="$4" name="LOOP_GLAB_REPO_${2//[^A-Za-z0-9]/_}" project project_path tip
+  project=$([ -f "$LOOP_DIR/config.sh" ] && . "$LOOP_DIR/config.sh" && echo "${!name:-}")
+  [ -n "$project" ] || return 1
+  tip=$(git -C "$dir" ls-remote --heads origin "refs/heads/$branch" 2>/dev/null | cut -f1)
+  [ -n "$tip" ] || return 1
+  project_path="${project#*/}"
+  glab api --hostname "${project%%/*}" "projects/${project_path//\//%2F}/merge_requests?state=merged&source_branch=$branch&target_branch=$base&per_page=100" </dev/null 2>/dev/null \
+    | python3 -I -c 'import json, sys
+sys.exit(0 if any(mr.get("sha") == sys.argv[1] for mr in json.load(sys.stdin)) else 1)' "$tip" 2>/dev/null
+}
+
+cmd_landed() {
+  [ $# -eq 1 ] || die "usage: landed <ticket>"
+  local repo target dir
+  repo=$(value "$1" repo)
+  [ -n "$repo" ] || die "no state for $1"
+  target=$(cmd_target "$1") || exit 1
+  dir=$(cmd_repo "$repo") || exit 1
+  case "$target" in epic/*) ;; *) echo no; return ;; esac
+  if epic_landed "${dir% *}" "$repo" "$target" "${dir#* }"; then echo yes; else echo no; fi
+}
+
 cmd_base() {
   [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: base <repo> [<key>[,<key>...]]"
   local dir key branch keys="${2:-}"
@@ -51,6 +75,7 @@ cmd_base() {
     branch=$([ -f "$EPICS" ] && awk -v key="${key}" '$1 == key && $2 ~ /^epic\// { print $2; exit }' "$EPICS")
     [ -n "$branch" ] || continue
     git -C "${dir% *}" ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 || continue
+    epic_landed "${dir% *}" "$1" "$branch" "${dir#* }" && continue
     echo "$branch"
     return
   done
@@ -179,6 +204,6 @@ cmd_unlock() {
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
 case "$cmd" in
-  repo|base|target|path|get|set|list|reset|unlock) "cmd_$cmd" "$@" ;;
-  *) sed -n 5,14p "$0" >&2; exit 2 ;;
+  repo|base|target|landed|path|get|set|list|reset|unlock) "cmd_$cmd" "$@" ;;
+  *) sed -n 5,15p "$0" >&2; exit 2 ;;
 esac

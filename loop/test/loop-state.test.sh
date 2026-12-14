@@ -140,6 +140,32 @@ eq "target is the base the ticket started on" "$("$LS" target EX-40)" "epic/ex-3
 eq "set keeps the base key" "$("$LS" get EX-40 base)" "epic/ex-30-thing"
 errs "target of an unknown ticket" target EX-98
 
+mkdir -p "$TMP/fake"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/glab-calls"\ncat "%s/glab-answer" 2>/dev/null || exit 1\n' "$TMP" "$TMP" > "$TMP/fake/glab"
+chmod +x "$TMP/fake/glab"
+REAL_PATH="$PATH"
+export PATH="$TMP/fake:$PATH"
+EPIC_TIP=$(git -C "$TMP/main" ls-remote --heads origin refs/heads/epic/ex-30-thing | cut -f1)
+eq "an Epic without a GitLab project in config.sh has not landed" "$("$LS" landed EX-40)" "no"
+echo 'LOOP_GLAB_REPO_main_repo="git.example.com/team/main-repo"' > "$LOOP_DIR/config.sh"
+eq "an Epic whose MRs cannot be read has not landed" "$("$LS" landed EX-40)" "no"
+eq "an Epic whose MRs cannot be read keeps its branch" "$("$LS" base main-repo EX-30)" "epic/ex-30-thing"
+echo '[]' > "$TMP/glab-answer"
+eq "an Epic with no merged MR has not landed" "$("$LS" landed EX-40)" "no"
+echo '[{"iid": 7, "sha": "0000000"}]' > "$TMP/glab-answer"
+eq "an Epic with commits after its merged MR has not landed" "$("$LS" landed EX-40)" "no"
+eq "an Epic with commits after its merged MR keeps its branch" "$("$LS" base main-repo EX-30)" "epic/ex-30-thing"
+printf '[{"iid": 8, "sha": "%s"}]' "$EPIC_TIP" > "$TMP/glab-answer"
+eq "an Epic merged at its tip has landed" "$("$LS" landed EX-40)" "yes"
+eq "a landed Epic gives the repo's base" "$("$LS" base main-repo EX-30)" "main"
+eq "a ticket keeps the base it started on after the Epic landed" "$("$LS" target EX-40)" "epic/ex-30-thing"
+"$LS" set EX-41 working repo=main-repo
+eq "a ticket on the repo's base has no Epic to land" "$("$LS" landed EX-41)" "no"
+errs "landed of an unknown ticket" landed EX-98
+grep -q 'projects/team%2Fmain-repo/merge_requests?state=merged&source_branch=epic/ex-30-thing&target_branch=main' "$TMP/glab-calls" && ok || fail "landed asks for the merged MRs of the Epic branch into the base"
+export PATH="$REAL_PATH"
+rm "$LOOP_DIR/config.sh"
+
 # a task leaving working frees a Worker slot, so the next run starts
 rm -f "$TMP/nexts"
 "$LS" set EX-50 working repo=web-app

@@ -77,18 +77,19 @@ chmod +x "$TMP/bin/glab"
 export PATH="$TMP/bin:$PATH"
 
 run() { "$SYNC" "$@" 2>/dev/null; }
+wrote_to_gitlab() { grep -qE '^mr create|--method (POST|PUT|DELETE)' "$CALLS" 2>/dev/null; }
 sync_branches() { git -C "$ORIGIN" for-each-ref --format='%(refname:short)' 'refs/heads/chore/*'; }
 EPIC_TIP=$(git -C "$ORIGIN" rev-parse epic/ex-24-example)
 DEVELOP_TIP=$(git -C "$ORIGIN" rev-parse develop)
 
 eq "a dry run says what it would open" "$(run --dry-run ex-api EX-24 | sed 's/-[0-9]\{12\} /-STAMP /')" "would open chore/sync-develop-ex24-STAMP into epic/ex-24-example with 1 commit(s) of develop"
 eq "a dry run pushes nothing" "$(sync_branches)" ""
-[ -e "$CALLS" ] && fail "a dry run calls glab" || ok
+wrote_to_gitlab && fail "a dry run writes to GitLab" || ok
 OUT=$(run ex-api NOPE-1)
 eq "a card with no Epic branch is refused" "$OUT" "refused: NOPE-1 has no Epic branch on origin of ex-api (see $LOOP_DIR/epics)"
 echo "EX-30 epic/ex-30-gone" >> "$LOOP_DIR/epics"
 has "an Epic branch missing on origin is refused" "$(run ex-api EX-30)" "refused: EX-30 has no Epic branch"
-[ -e "$CALLS" ] && fail "a refusal calls glab" || ok
+wrote_to_gitlab && fail "a refusal writes to GitLab" || ok
 
 OUT=$(run ex-api EX-24)
 eq "the MR link is printed" "$OUT" "https://git.example.com/team/ex-api/-/merge_requests/9"
@@ -158,7 +159,7 @@ rm -f "$CALLS"
 OUT=$(run ex-api EX-24)
 eq "a conflict is refused and names the files" "$OUT" "refused: conflicts in: b.txt; merge develop into epic/ex-24-example by hand"
 eq "a conflict pushes nothing" "$(sync_branches)" "$BEFORE"
-[ -e "$CALLS" ] && fail "a conflict calls glab" || ok
+wrote_to_gitlab && fail "a conflict writes to GitLab" || ok
 eq "a conflict leaves no temporary worktree" "$(git -C "$MAIN" worktree list | wc -l | tr -d ' ')" "1"
 
 echo "pass $PASS fail $FAIL"

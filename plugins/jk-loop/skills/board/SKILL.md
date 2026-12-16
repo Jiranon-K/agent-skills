@@ -1,13 +1,13 @@
 ---
 name: board
-description: Shows where every Loop Engineering task stands right now, grouped by stage (in the sprint but not in the Loop yet, needs a grill, designing, design waits for the owner, waits for a Worker, Worker running, blocked, MR open and waits for verify, merged), as left-to-right box art in the chat. Flags sources that disagree. Read-only. Usage `/jk-loop:board`.
+description: Shows where every Loop Engineering task stands right now, grouped by stage (in the sprint but not in the Loop yet, needs a grill, designing, design waits for the owner, waits for a Worker, Worker running, blocked, MR open and waits for verify, merged), as left-to-right box art in the chat, then the promotion readiness of each Epic branch into the base. Flags sources that disagree. Read-only. Usage `/jk-loop:board`.
 ---
 
 # Loop Board
 
 One picture of the Loop now: every task it has touched, in the stage it is in, and what the owner must do next. Reply in Thai, per `~/.claude/rules/explanation-style.md`. Run inline; no subagents.
 
-**Read-only.** Writes nothing: no files, no Artifact, no Workspace, GitLab, `loop-state`, `loop-spec` or `jk-loop:summary` marker. The only Workspace calls are the read-only `list_sprints` and `query_view` for the sprint below; card links use the key.
+**Read-only.** Writes nothing: no files, no Artifact, no Workspace, GitLab, `loop-state`, `loop-spec` or `jk-loop:summary` marker. The only Workspace calls are the read-only `list_sprints` and `query_view` for the sprint below; card links use the key. The only git calls are `git fetch` of the base and Epic branches and read-only `git rev-list` and `git cherry`; the board never opens an MR into the base.
 
 **Current sprint only.** The board shows a task only when it is in its space's current sprint, or its key is in the `workspace.md` list "Out-of-sprint tasks the owner asked for". Every other task is left out: no card, no mismatch line, no count.
 
@@ -63,6 +63,18 @@ Add one mismatch line per case, saying what each source says and the command to 
 - A `loop` Worker terminal is `working` for a task whose `loop-state` is not `working`, or `loop-state` is `working` with no live Worker terminal.
 - `loop-spec` `designing` with no live `design` terminal for the task.
 - A grill-table task that is also in `loop-state` or `loop-spec` as `approved`.
+- `loop-state` `base=` differs from the MR's `target_branch` (for example `base=develop` but the MR merged into an `epic/` branch).
+
+## 3b. Epic promotion
+
+For each line `<epic key> <epic branch>` of `~/loop/epics` whose key is a sprint key or the `part-of:` target of a sprint task, find out whether the Epic branch is ready to merge into the base. Skip the section when no Epic qualifies.
+
+- **Bill of materials**: the Epic's cards are the `loop-state` tasks with `base=<epic branch>`, plus the sprint tasks labelled `part-of:<epic key>` or `part-of:<a key labelled part-of:<epic key>>`. Its repos are those cards' repos plus the `repo:` labels of the Epic card. Keep each card's Workspace status and, from step 1, its `loop-state` status and MR state.
+- **Integration drift**, per repo, in one message: `git -C <main checkout> fetch origin <base> <epic branch>`, then `git -C <main checkout> cherry origin/<base> origin/<epic branch>` and count the `+` lines (commits not yet in the base), and `git -C <main checkout> rev-list --count origin/<epic branch>..origin/<base>` (commits the base has that the Epic lacks). A repo with no Epic branch on origin shows `ไม่มี branch`. A failed call is a mismatch line, never a guess.
+- **Promotion readiness**, one of:
+  - `ready`: every card is in the space's "After merge" status or `loop-state` `merged`, no MR into the Epic branch is open, and at least one repo has drift above 0. Next: say which repos need an MR `<epic branch> → <base>`, and that the merge rota merges it, never the owner.
+  - `blocked`: some card is not finished. List the **critical path**: the unfinished cards, backend parts before the website parts that need them, then by stage from step 2 (the furthest along first).
+  - `เข้าแล้ว`: every repo has drift 0. Nothing to do.
 
 ## 4. Reply in the chat
 
@@ -84,4 +96,14 @@ A `★` stage marks its header. When any ★ stage has tasks, the first line of 
 
 Column labels may be shortened to fit (`เปิด MR รอ verify`, `merge แล้ว`). For a grill task the first line is the key and `ถาม <who>`, the second the topic. A merged task is one line: key, repo, MR number.
 
-Keys stay plain inside the box art, since a code block shows links raw. Below the board, `⚠ ไม่ตรงกัน` lines when there are any, with each task key as a card link. Nothing else: no summary that repeats the board.
+Below the board, one more box per Epic from step 3b, 106 cells wide: the header names the Epic key, its branch and readiness; one line per repo with its drift (`+<n> ยังไม่เข้า <base>`, `ตามหลัง <m>`); then for `blocked` the critical path cards, one per line with repo and stage, or for `ready` the repos that need an MR and that the merge rota merges it.
+
+```
+┌ Epic APP-5  epic/app-5-search  blocked ────────────────────────────────────────────────────────────────┐
+│ api   +0 ยังไม่เข้า develop  ตามหลัง 3                                                                 │
+│ web   +12 ยังไม่เข้า develop  ตามหลัง 7                                                                │
+│ ต้องปิดก่อน: APP-31 api (Worker กำลังทำ) → APP-32 web (รอ Worker)                                      │
+└────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Keys stay plain inside the box art, since a code block shows links raw. Below the boards, `⚠ ไม่ตรงกัน` lines when there are any, with each task key as a card link. Nothing else: no summary that repeats the board.

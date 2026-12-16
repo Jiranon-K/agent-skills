@@ -43,12 +43,12 @@ You orchestrate (Opus) and write no production code yourself, with one exception
 
 | Work | `subagent_type` | `model` | `effort` |
 |---|---|---|---|
-| Implementation, when the repo ships its own implementer under `.claude/agents/` and the `Agent` tool offers it | that agent | `sonnet` | `high` |
-| Implementation in a frontend repo (`repo-map.md` names the stack) | `frontend-dev` | `sonnet` | `high` |
-| Implementation in a backend repo | `backend-dev` | `sonnet` | `high` |
-| The fix of a `type:bug` task, and every fix round of step 7 | `minimal-fix` | `sonnet` | `high` |
-| A `type:docs` task | `docs-writer` | `sonnet` | `high` |
-| The e2e test per acceptance criterion of a UI change (step 5) | `e2e-tester` | `sonnet` | `high` |
+| Implementation, when the repo ships its own implementer under `.claude/agents/` and the `Agent` tool offers it | that agent | `sonnet` | `medium`, `high` for `risk:high` |
+| Implementation in a frontend repo (`repo-map.md` names the stack) | `frontend-dev` | `sonnet` | `medium`, `high` for `risk:high` |
+| Implementation in a backend repo | `backend-dev` | `sonnet` | `medium`, `high` for `risk:high` |
+| The fix of a `type:bug` task, and every fix round of step 7 | `minimal-fix` | `sonnet` | `medium`, `high` for `risk:high` |
+| A `type:docs` task | `docs-writer` | `sonnet` | `medium` |
+| The e2e test per acceptance criterion of a UI change (step 5) | `e2e-tester` | `sonnet` | `medium` |
 | Finding files, summarizing a log | `Explore` | `haiku` | none (leave `effort` off) |
 | Review (step 6) | `loop-reviewer`, plus `security-reviewer` for `risk:high` | `sonnet` | `high` |
 | Adversaries (step 6, `risk:high` only) | `Explore` | the `interrogate reviewers` line | as on that line |

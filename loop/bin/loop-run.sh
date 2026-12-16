@@ -621,7 +621,7 @@ ${DESIGNS:-(none)}
 
 Previous report:
 $PREV" \
-  --model sonnet --effort high \
+  --model sonnet --effort medium \
   --permission-mode default \
   --max-turns 80 \
   --allowedTools "Skill" "Read" "Grep" "Glob" "${WORKSPACE_READ[@]}" \

@@ -178,7 +178,7 @@ session_events() {
       first="$(grep -m1 -oE '^### [0-9:]+' <<< "$body" | cut -c5-)"
       last="$(grep -oE '^### [0-9:]+' <<< "$body" | tail -n1 | cut -c5-)"
       title="$(head -n1 "$file" | sed 's/^# //')"
-      prompt="$(awk '/^### [0-9:]+ User/ { on = 1; next } on && /^### / { exit } on' <<< "$body")"
+      prompt="$(awk '/^### [0-9:]+ User/ { on = 1; next } /^### / { on = 0 } on' <<< "$body")"
       keys="$(keys_in "$title $(grep -m1 '^- Branch:' "$file" | tr '[:lower:]' '[:upper:]') $prompt")"
       keys_in "$body" | while IFS= read -r key; do
         grep -qx "$key" <<< "$keys" || printf '%s\n' "$key" >> "$MENTIONED"

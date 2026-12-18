@@ -61,7 +61,9 @@ fromjson?
   elif .isSidechain == true or .isMeta == true or (.timestamp | not) then empty
   elif .type == "user" and (.message.content | type) == "string"
        and (.message.content | test("^\\s*<scheduled-task name=\"daily-standup\"")) then { k: "skip" }
-  elif .type == "user" and .origin.kind? == "human" then
+  elif .type == "user"
+       and (.origin.kind? == "human"
+            or (.origin == null and (.message.content | type) == "string" and (.message.content | test("<command-name>")))) then
     (human_text) as $t
     | if ($t | test("^\\s*<(scheduled-task|system-reminder)")) or ($t | test("^\\s*$")) then empty
       else record("User"; $t | slash_command) end

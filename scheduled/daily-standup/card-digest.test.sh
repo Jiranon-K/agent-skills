@@ -1,5 +1,6 @@
 #!/bin/bash
 set -u
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
 
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/card-digest.sh"
 WORK="$(mktemp -d)"
@@ -59,6 +60,28 @@ cat > "$WORK/out/sessions/$today/web-app__cccc.md" <<'MD'
 tidy the README please
 MD
 
+cat > "$WORK/out/sessions/$today/web-app__dddd.md" <<'MD'
+# (untitled session)
+
+- Branch: main
+
+### 00:00 User
+
+/loop:board
+
+### 00:01 Claude
+
+EX-50 waits for your verify.
+
+### 00:02 User
+
+/loop:merge-approved EX-50
+
+### 00:03 Claude
+
+EX-50 merged.
+MD
+
 STANDUP_REPO_ROOTS="$WORK/projects" STANDUP_OUT_DIR="$WORK/out" LOOP_DIR="$WORK/loop" \
   "$SCRIPT" "$today 00:00" --no-fetch > "$WORK/out.md" 2> "$WORK/err.txt"
 
@@ -70,6 +93,7 @@ check "loop design package" "## EX-20"
 check "loop approved spec" "## EX-21"
 check "session whose prompt names the card" "## EX-30"
 check "card only mentioned in a session" "EX-31"
+check "card named in a later prompt of the session" "## EX-50"
 check "session with no card is listed" "tidy the README (web-app__cccc.md)"
 check "commit with no card is listed" "web-app"
 check "commit with no card subject" "docs: fix a typo"

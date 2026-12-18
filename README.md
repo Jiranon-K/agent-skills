@@ -272,7 +272,7 @@ These are the steps I run in one session, in order. Step 4 is for big work only.
 <details>
 <summary><b>What else runs on a schedule?</b></summary>
 
-`daily-standup`, at 17:47 Monday to Friday. It writes the standup for Discord from the day's sessions and git activity.
+`daily-standup`, at 17:47 Monday to Friday. It writes the standup for Discord one line per card. `card-digest.sh` gathers each card's evidence first (Loop designs and specs, commits on every branch, merged MRs, sessions that name the card), so a card is never lost among a day of sessions.
 
 </details>
 

@@ -7,7 +7,7 @@ description: Shows where every Loop Engineering task stands right now, grouped b
 
 One picture of the Loop now: every task it has touched, in the stage it is in, and what the owner must do next. Reply in Thai, per `~/.claude/rules/explanation-style.md`. Run inline; no subagents.
 
-**Read-only.** Writes nothing: no files, no Artifact, no Workspace, GitLab, `loop-state`, `loop-spec` or `jk-loop:summary` marker. The only Workspace calls are the read-only `list_sprints` and `query_view` for the sprint below; card links use the key. The only git calls are `git fetch` of the base and Epic branches and read-only `git rev-list` and `git cherry`; the board never opens an MR into the base.
+**Read-only.** Writes nothing: no files, no Artifact, no Workspace, GitLab, `loop-state`, `loop-spec` or `jk-loop:summary` marker. The only Workspace calls are the read-only `list_sprints` and `query_view` for the sprint below, and `get_task` for the stage 5 candidates; card links use the key. The only git calls are `git fetch` of the base and Epic branches and read-only `git rev-list` and `git cherry`; the board never opens an MR into the base.
 
 **Current sprint only.** The board shows a task only when it is in its space's current sprint, or its key is in the `workspace.md` list "Out-of-sprint tasks the owner asked for". Every other task is left out: no card, no mismatch line, no count.
 
@@ -25,6 +25,8 @@ Run these in one message:
 
 Then, for each `loop-state` task with `mr=`, in one message: from `https://<host>/<path>/-/merge_requests/<n>` run `glab mr view <n> -R <host>/<path> -F json` and keep `state`, `draft`, `labels`, `title`. A failed call is a mismatch line (`อ่าน MR ไม่ได้: <error>`), never a guess.
 
+In the same message, run `get_task <task>` for each stage 5 candidate (a sprint task whose `loop-spec` status is `approved` and that has no `loop-state` entry). Keep its `subTasks` and its `dependencies.blockers`. A failed call is a mismatch line (`อ่าน card ไม่ได้: <error>`), and the task stays in stage 5 with no note.
+
 ## 2. Put each task in one stage
 
 Drop every task whose key is not a sprint key before placing it. One source decides each stage. A task appears once, in the first stage that matches, in this order:
@@ -36,7 +38,7 @@ Drop every task whose key is not a sprint key before placing it. One source deci
 | 2 | Designer กำลังทำ | | `loop-spec` `designing` or `redo` |
 | 3 | design ติด | | `loop-spec` `blocked` |
 | 4 | รอ owner review design | ★ | `loop-spec` `proposed`; next `/jk-loop:design-review <task>` |
-| 5 | รอ Worker | | `loop-spec` `approved` and no `loop-state` entry |
+| 5 | รอ Worker | | `loop-spec` `approved`, no `loop-state` entry, and no sub-task cards; see below |
 | 6 | Worker กำลังทำ | | `loop-state` `working` |
 | 7 | blocked | | `loop-state` `blocked` |
 | 7b | รอ review UX/UI (ยังไม่เปิด MR) | ★ | `loop-state` `ui-review`; next: preview `~/loop/bin/loop-preview <task>`, then say `UI ผ่าน เปิด MR` in its Worker session (`loop <task>`) |
@@ -44,6 +46,10 @@ Drop every task whose key is not a sprint key before placing it. One source deci
 | 9 | merge แล้ว รอ archive | | `loop-state` `merged` |
 
 Where a task is in both `loop-spec` and `loop-state`, `loop-state` decides (stages 6 to 9, 7b included, win over 2 to 5). `split` designs are not shown. A stage 0 task's `note` says why the Loop has not taken it, from its route and status: `ยังไม่มี ready-for-agent` (the space's ready label) when the task's space is listed under "AI-SDLC spaces" and the card lacks that label, `route human`, `ยังไม่ triage` (no route), `อยู่ Triage`, `route agent แต่อยู่ <status>` when its status is not the space's "Pick from" status in `workspace.md`, `รอ part จาก <key>` when it carries the label `part-of:<key>`, or `route agent รอ Designer slot`. It has no `next`.
+
+Stage 5 from `get_task`:
+- A card with sub-task cards (`subTasks` not empty) is a parent whose work its parts carry: it is not shown, like a `split` design.
+- A blocker is unfinished when its `loop-state` status is set and is not `merged`, or, with no `loop-state` entry, when its Workspace status is not complete; this is the rule the runner uses before it starts a Worker. For each unfinished blocker the card gets the note `รอ <blocker> merge`. When that blocker sits in a ★ stage, the card's `next` is the blocker's own next command (for example `/jk-loop:merge-approved <blocker>`), so the owner sees which step unblocks it. The card itself is not counted in `★ รอคุณ <n>`: its blocker already is.
 
 Stage 8 sub-state, in the card's `note`, from the MR:
 - `ready-to-ship` → `repo นี้ห้าม agent push: owner push เอง` and next is `git -C <main checkout> push -u origin <branch>` (checkout from `loop-state repo <repo>`), then `~/loop/bin/loop-mr <task>`.

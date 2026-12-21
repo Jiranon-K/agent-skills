@@ -1,0 +1,78 @@
+#!/bin/bash
+set -u
+
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+STATE="$LOOP_DIR/bin/loop-state"
+[ -f "$LOOP_DIR/config.sh" ] && . "$LOOP_DIR/config.sh"
+QUEUE_REPOS=" ${LOOP_QUEUE_REPOS:-} "
+READY_FILES="${LOOP_DEV_READY_FILES:-}"
+
+usage() {
+  cat >&2 <<'USAGE'
+loop-duty tells the person on merge duty about the open MR of one Loop task. It approves, labels and merges nothing.
+
+  loop-duty <task>             say whether the MR needs the label dev-ready; change nothing
+  loop-duty <task> <account>   the same, and make the GitLab account the reviewer when the MR has none
+
+Only a repo in LOOP_QUEUE_REPOS can need dev-ready: its MR changes a file that matches LOOP_DEV_READY_FILES.
+The second form needs a task that loop-merge handed over (rota=yes).
+Exit 1 when it could not tell or could not set the reviewer.
+USAGE
+  exit 2
+}
+
+die() { echo "loop-duty: $*" >&2; exit 1; }
+
+read_task() {
+  local rest host_var
+  [ "$("$STATE" get "$TASK" status)" = mr-open ] || die "$TASK has no open MR in loop-state"
+  REPO=$("$STATE" get "$TASK" repo)
+  BRANCH=$("$STATE" get "$TASK" branch)
+  URL=$("$STATE" get "$TASK" mr)
+  read -r MAIN BASE _ < <("$STATE" repo "$REPO") || die "unknown repo '$REPO'"
+  case "$URL" in https://*/-/merge_requests/*) ;; *) die "loop-state mr is not a GitLab MR URL: $URL" ;; esac
+  IID="${URL##*/merge_requests/}"
+  rest="${URL#https://}"
+  host_var="LOOP_GLAB_REPO_$(echo "$REPO" | tr -c 'A-Za-z0-9\n' '_')"
+  PROJECT="${!host_var:-${rest%%/-/*}}"
+}
+
+say_dev_ready() {
+  local files
+  case "$QUEUE_REPOS" in *" $REPO "*) ;; *) return 0 ;; esac
+  [ -n "$READY_FILES" ] || return 0
+  git -C "$MAIN" fetch -q origin "+refs/heads/$BASE:refs/remotes/origin/$BASE" "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" \
+    || die "could not fetch $BRANCH to see if MR !$IID needs dev-ready"
+  files=$(git -C "$MAIN" diff --name-only "refs/remotes/origin/$BASE...refs/remotes/origin/$BRANCH") || die "could not read the diff of $BRANCH"
+  files=$(grep -E -- "$READY_FILES" <<< "$files" | paste -sd ' ' -)
+  [ -z "$files" ] || echo "dev-ready needed: the merge duty adds the label once dev has $files"
+}
+
+reviewer() {
+  glab mr view "$IID" -R "$PROJECT" -F json 2>/dev/null | python3 -I -c '
+import json, sys
+try:
+    people = json.load(sys.stdin).get("reviewers") or []
+except ValueError:
+    sys.exit(1)
+print(people[0]["username"] if people else "")'
+}
+
+set_reviewer() {
+  local current
+  [ "$("$STATE" get "$TASK" rota)" = yes ] || die "$TASK was not handed over yet: run loop-merge $TASK first"
+  current=$(reviewer) || die "could not read MR !$IID of $PROJECT"
+  [ -z "$current" ] || { echo "reviewer: $current (kept)"; return; }
+  glab mr update "$IID" -R "$PROJECT" --reviewer "$ACCOUNT" >/dev/null || die "could not set $ACCOUNT as the reviewer of MR !$IID"
+  [ "$(reviewer)" = "$ACCOUNT" ] || die "GitLab did not keep $ACCOUNT as the reviewer of MR !$IID"
+  echo "reviewer: $ACCOUNT"
+}
+
+[ $# -ge 1 ] && [ $# -le 2 ] || usage
+TASK="$1"
+ACCOUNT="${2:-}"
+case "$TASK" in ""|*/*|.*|-*) usage ;; esac
+case "$ACCOUNT" in -*|*[!A-Za-z0-9._-]*) die "bad account '$ACCOUNT'" ;; esac
+read_task
+[ -z "$ACCOUNT" ] || set_reviewer
+say_dev_ready

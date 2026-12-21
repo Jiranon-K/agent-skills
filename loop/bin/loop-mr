@@ -32,6 +32,10 @@ Tradeoffs (optional), Decisions made by the agent, Blast Radius, Verification:
   ## Tasks                         a list; each item names the acceptance criterion it serves
   ## Decisions made by the agent   what the agent chose where the spec was silent, or "None"
 
+In such a repo LOOP_MR_SECTIONS ("Env=<pattern> Schema=<pattern>") names the section each changed file
+asks for. A missing one is named on stderr, as is a changed env read with no change to env-contract.yaml.
+The MR still opens.
+
 An MR of more than LOOP_MR_WARN_LINES changed lines (800) is named on stderr and still opens.
 
 "e2e" adds the label needs:e2e. A body that misses a part is refused and nothing is sent.
@@ -104,6 +108,25 @@ warn_size() {
   local lines
   lines=$(git diff --numstat "refs/remotes/origin/$BASE...HEAD" 2>/dev/null | awk '{ sum += $1 + $2 } END { print sum + 0 }')
   [ "$lines" -le "$WARN_LINES" ] || echo "loop-mr: $lines lines changed, more than $WARN_LINES: say under Scope why it is not two slices" >&2
+}
+
+warn_section() {
+  [ -n "$(line_of "^## $1\$")" ] || echo "loop-mr: $2, but the description has no '## $1'" >&2
+}
+
+warn_team_sections() {
+  is_rota_repo || return 0
+  local files reads rule range="refs/remotes/origin/$BASE...HEAD"
+  files=$(git diff --name-only "$range" 2>/dev/null)
+  for rule in ${LOOP_MR_SECTIONS:-}; do
+    grep -qE -- "${rule#*=}" <<< "$files" && warn_section "${rule%%=*}" "the branch changes files of ${rule%%=*}"
+  done
+  reads=$(git diff -U0 "$range" -- . ':(exclude)*test*' ':(exclude)*.md' 2>/dev/null \
+    | grep -vE '^(\+\+\+|---)' | grep -E '^[+-].*(getenv\(|os\.environ|process\.env\.)')
+  [ -n "$reads" ] || return 0
+  warn_section Env "the branch changes a line that reads an env variable"
+  [ ! -f env-contract.yaml ] || grep -qx env-contract.yaml <<< "$files" \
+    || echo "loop-mr: the branch changes a line that reads an env variable, but not env-contract.yaml" >&2
 }
 
 mr_field() {
@@ -203,6 +226,7 @@ case "$BRANCH" in
 esac
 
 warn_size
+warn_team_sections
 if IID=$(mr_field iid); then
   glab mr update "$IID" ${HOST[@]+"${HOST[@]}"} --ready --title "$TITLE" --description "$(cat "$BODY")" --label "$LABELS" >/dev/null \
     || die "could not update MR !$IID"

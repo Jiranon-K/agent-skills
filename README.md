@@ -155,6 +155,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-stalled` | Which tasks stand still, read-only |
 | `loop-why` | Why each card is not moving, who acts and what to do, by fixed rules and with no model |
 | `loop-merge` | The gates and the merge behind `/jk-loop:merge-approved` |
+| `loop-duty` | Telling the person on merge duty: sets them as the MR's reviewer and says when the MR needs the label `dev-ready` |
 | `loop-sync-epic` | The MR that brings the base branch into an Epic branch before the next card; `--merge` waits for a green pipeline and merges it |
 | `loop-sync-base` | Merges the base into a task's own branch so a Worker resolves its conflict, in merge-rota repos only; never pushes |
 | `loop-waits` | Hours merged tasks waited per stage and space: design, build, merge, land |

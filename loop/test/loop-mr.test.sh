@@ -189,6 +189,27 @@ rm "$LOOP_DIR/state/e2e-EX-1/not-run.md"; touch "$LOOP_DIR/state/e2e-EX-1/ac1.pn
 "$LOOP_DIR/bin/loop-state" set EX-1 ui-review ui=yes
 eq "loop-state keeps ui-review as a status" "$("$LOOP_DIR/bin/loop-state" get EX-1 status)" "ui-review"
 
+mkdir -p "$TMP/web-app/db/schema"
+echo 'create table x (id int);' > "$TMP/web-app/db/schema/x.sql"
+echo 'value = os.getenv("NEW_FLAG")' > "$TMP/web-app/app.py"
+echo 'NEW_FLAG:' > "$TMP/web-app/env-contract.yaml"
+git -C "$TMP/web-app" add db app.py && git -C "$TMP/web-app" commit -q -m team
+printf '%s\n' 'LOOP_ROTA_REPOS="web-app"' "LOOP_MR_SECTIONS='Env=(^|/)env-contract\.yaml$ Schema=^db/schema/'" >> "$LOOP_DIR/config.sh"
+write_rota_body
+run EX-1 > "$TMP/out"
+has "a schema change with no Schema section is named" "$TMP/out" "loop-mr: the branch changes files of Schema, but the description has no '## Schema'"
+has "a new env read with no Env section is named" "$TMP/out" "reads an env variable, but the description has no '## Env'"
+has "a new env read with no contract change is named" "$TMP/out" "but not env-contract.yaml"
+has "the missing sections do not stop the MR" "$TMP/out" "/-/merge_requests/7"
+git -C "$TMP/web-app" add env-contract.yaml && git -C "$TMP/web-app" commit -q -m contract
+printf '%s\n' '' '## Env' '' 'Names: NEW_FLAG' '' '## Schema' '' 'x' >> "$BODY"
+run EX-1 > "$TMP/out"
+grep -q 'loop-mr:' "$TMP/out" && fail "a complete description gets no warning: $(cat "$TMP/out")" || ok
+echo 'LOOP_ROTA_REPOS=""' >> "$LOOP_DIR/config.sh"
+write_body
+run EX-1 > "$TMP/out"
+grep -q 'loop-mr:' "$TMP/out" && fail "a repo outside the rota gets no section warning" || ok
+
 git -C "$TMP/web-app" switch -q staging
 run EX-1 >/dev/null && fail "the base branch is refused" || ok
 

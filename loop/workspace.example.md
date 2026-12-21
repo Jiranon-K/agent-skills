@@ -30,7 +30,8 @@ Spaces whose cards follow the team's AI-SDLC standard. Skills read this section;
 - Ready label: `ready-for-agent`. Only a person adds it; the Loop never does.
 - Agent label: `agent-queue`. The Loop adds it to a card it works.
 - Parked label: `agent-parked`. The Loop adds it where it would add `needs:human`.
-- Base branch: merged by the merge rota (rounds 11:00 and 16:00), never by the Loop.
+- Base branch: merged by the merge rota, never by the Loop. In the repos of `LOOP_QUEUE_REPOS` a person on duty approves the MR and a queue merges it, at any time. In the others the duty merges in rounds, 11:00 and 16:00.
+- Merge duty: the doc `<doc id>` in the space lists who is on duty per day and each person's GitLab account.
 - Cap: 3 open MRs into the base per person.
 - Cards go straight to the base: each card is one small MR into the base that can land alone. An Epic branch is used only for an epic listed in `~/loop/epics`, which the owner keeps for work that cannot be hidden.
 - Unfinished work that a user could see sits behind a config flag, on in dev and staging, off in production. The design names the flag, or says why none is needed. A change no flag can hide (billing, a schema change that is not additive, a changed API contract) is named under the design's questions for the owner, who decides on an Epic branch.

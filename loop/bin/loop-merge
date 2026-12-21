@@ -173,6 +173,7 @@ hand_to_rota() {
   grep -qF -- "$note" "$TMP/threads.ndjson" \
     || glab mr note create "$IID" -R "$PROJECT" --resolvable=false -m "$note" >/dev/null \
     || refuse "could not post the note on MR !$IID"
+  "$STATE" set "$TASK" mr-open rota=yes || refuse "could not record the hand-over of $TASK"
   echo "ready-for-rota $MR_URL"
 }
 

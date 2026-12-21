@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+import os
+import re
+import subprocess
+import sys
+import time
+
+LOOP_DIR = os.environ.get("LOOP_DIR", os.path.expanduser("~/loop"))
+STATE = f"{LOOP_DIR}/state"
+SEEN = f"{STATE}/why-seen"
+OWNER, LOOP, ROTA, ASKED, UNKNOWN, NOBODY = "คุณ", "Loop", "เวร merge", "คนที่ถูกถาม", "ไม่รู้", "-"
+ORDER = [OWNER, ASKED, ROTA, UNKNOWN, LOOP, NOBODY]
+USAGE = """loop-why says why each card is not moving, from files only. It asks no model and changes no card.
+
+  loop-why [<task>...]   one line per card: "<task> <reason> | <who acts> | <what to do> | <for how long> | <evidence>"
+  loop-why --changed     only the cards that wait for the owner for a new reason, and remember them
+
+Cards come from state/cards, which the last triage wrote as
+"<task>|<status>|<in, or the other sprint>|<route>|<repo keys>|<labels>|<blockers>|<open sub-tasks>";
+"?" in a field means triage did not read it. The rest is loop-state, loop-spec, state/round and today's log.
+"""
+
+
+def verdict(code, stuck, who, action, evidence, since=None):
+    return {"code": code, "stuck": stuck, "who": who, "action": action, "evidence": evidence, "since": since}
+
+
+def read_lines(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        return handle.read().splitlines()
+
+
+def fields(path):
+    return dict(line.split("=", 1) for line in read_lines(path) if "=" in line)
+
+
+def mtime(path):
+    return os.path.getmtime(path) if os.path.exists(path) else None
+
+
+def names(text):
+    return [name for name in text.split(",") if name]
+
+
+def parse_card(line):
+    parts = (line.split("|") + [""] * 8)[:8]
+    key, status, sprint, route, repos, labels, blockers, subtasks = [part.strip() for part in parts]
+    return {
+        "key": key, "status": status, "sprint": sprint, "route": route, "repos": names(repos),
+        "labels": names(labels), "blockers": blockers, "subtasks": subtasks,
+    }
+
+
+def read_spaces():
+    spaces, section = {}, None
+    for line in read_lines(f"{LOOP_DIR}/workspace.md"):
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if line.startswith("|") and len(cells) == 6 and re.fullmatch(r"[A-Z][A-Z0-9]*", cells[0]):
+            spaces[cells[0]] = {"pick": cells[2], "working": cells[3]}
+        if line.startswith("#"):
+            section = line.lstrip("# ").strip()
+        label = re.match(r"- (Ready|Parked) label: `([^`]+)`", line)
+        if label and section in spaces:
+            spaces[section][label[1].lower()] = label[2]
+    return spaces
+
+
+def read_tickets():
+    folder = f"{STATE}/tickets"
+    if not os.path.isdir(folder):
+        return {}
+    return {name: {**fields(f"{folder}/{name}"), "since": mtime(f"{folder}/{name}")}
+            for name in os.listdir(folder) if not name.endswith(".tmp")}
+
+
+def read_designs():
+    answer = subprocess.run([f"{LOOP_DIR}/bin/loop-spec", "list"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if answer.returncode != 0:
+        raise RuntimeError("loop-spec list failed: " + answer.stderr.strip())
+    return {line.split()[0]: line.split()[1] for line in answer.stdout.splitlines() if line.strip()}
+
+
+def read_failures(round_at):
+    failures = {}
+    day, _, clock = round_at.partition(" ")
+    for line in read_lines(f"{LOOP_DIR}/logs/{day}.md"):
+        match = re.match(r"## (\d\d:\d\d) (?:worker|designer) (?:FAILED|skipped) — ([^\s:]+): (.*)", line)
+        if match and match[1] >= clock:
+            failures[match[2]] = match[3]
+    return failures
+
+
+def read_context():
+    current = fields(f"{STATE}/round")
+    return {
+        "spaces": read_spaces(),
+        "cards": {card["key"]: card for card in map(parse_card, read_lines(f"{STATE}/cards"))},
+        "tickets": read_tickets(),
+        "designs": read_designs(),
+        "repos": {line.split()[0] for line in read_lines(f"{LOOP_DIR}/repos") if line.strip() and not line.startswith("#")},
+        "round": current,
+        "failures": read_failures(current.get("at", "")),
+        "paused": os.path.exists(f"{STATE}/paused"),
+    }
+
+
+def from_ticket(card, context):
+    ticket = context["tickets"].get(card["key"])
+    if not ticket:
+        return None
+    key, status = card["key"], ticket["status"]
+    proof, since = f"loop-state status={status}", ticket["since"]
+    if status == "mr-open" and ticket.get("rota") == "yes":
+        return verdict("rota", "รอเวร merge", ROTA, "รอรอบเวร", proof + " rota=yes", since)
+    known = {
+        "working": ("working", "Worker กำลังทำ", LOOP, "รอ"),
+        "blocked": ("worker-blocked", "Worker ติดคำถาม", OWNER, "ตอบคำถามในการ์ด"),
+        "ui-review": ("ui-review", "รอดู UX/UI", OWNER, f"ดูใน session loop {key}"),
+        "ready-to-ship": ("push", "รอ push", OWNER, "push branch"),
+        "mr-open": ("verify", "รอ verify MR", OWNER, f"/jk-loop:merge-approved {key}"),
+        "merged": ("merged", "merge แล้ว", NOBODY, NOBODY),
+    }
+    if status not in known:
+        return verdict("unknown", f"ไม่รู้จักสถานะ {status}", UNKNOWN, "เช็ค loop-state", proof, since)
+    return verdict(*known[status], proof, since)
+
+
+def from_status(card, space):
+    if card["sprint"] != "in":
+        return verdict("sprint", "ไม่อยู่ใน sprint ที่รันอยู่", OWNER, "ย้ายเข้า sprint ถ้าจะให้ทำ", f"sprint={card['sprint'] or 'ไม่มี'}")
+    if card["status"] == "Triage":
+        return verdict("triage-status", "ยังอยู่สถานะ Triage", OWNER, f"ย้ายไป {space['pick']}", "status=Triage")
+    if card["status"] == space["working"]:
+        return verdict("other-agent", "มีคนหรือ agent อื่นทำอยู่", NOBODY, NOBODY, f"status={card['status']}, ไม่มีใน loop-state")
+    if card["status"] != space["pick"]:
+        return verdict("later", f"ไม่อยู่ในขั้นที่ Loop หยิบ ({card['status']})", NOBODY, NOBODY, f"status={card['status']}")
+    return None
+
+
+def from_labels(card, space):
+    labels = card["labels"]
+    if names(card["subtasks"]) and card["subtasks"] != "?":
+        return verdict("subtasks", "มี sub-task ที่ยังเปิด", LOOP, f"ดูที่ {card['subtasks']}", "sub-task ของการ์ด")
+    waiting = [label for label in ("needs:human", space.get("parked")) if label in labels]
+    if waiting:
+        return verdict("question", "มีคำถามค้างในการ์ด", ASKED, "ตอบใน comment", f"label {waiting[0]}")
+    if card["route"] == "human":
+        return verdict("route-human", "route เป็น human", OWNER, "ล้าง route ถ้าจะให้ Loop ทำ", "route=human")
+    if not card["route"]:
+        return verdict("untriaged", "triage ยังไม่จัด route", LOOP, "รอรอบถัดไป", "route ว่าง")
+    if space.get("ready") and space["ready"] not in labels:
+        return verdict("ready-label", f"ขาด label {space['ready']}", OWNER, f"ใส่ {space['ready']}", "label ของการ์ด")
+    return None
+
+
+def from_card(card, context):
+    space = context["spaces"].get(card["key"].split("-")[0])
+    if not space:
+        return verdict("unknown", "ไม่รู้จัก space นี้", UNKNOWN, "เพิ่มใน workspace.md", "ตาราง Spaces")
+    return from_status(card, space) or from_labels(card, space)
+
+
+def design_age(key, design):
+    if design == "approved":
+        return mtime(f"{LOOP_DIR}/specs/{key}.md")
+    return mtime(f"{LOOP_DIR}/designs/{key}/spec.md") or mtime(f"{LOOP_DIR}/designs/{key}")
+
+
+def design_status(key, context):
+    if "status: ready" in read_lines(f"{LOOP_DIR}/specs/{key}.md"):
+        return "approved"
+    return context["designs"].get(key, "none")
+
+
+def from_design(card, context):
+    key = card["key"]
+    design = design_status(key, context)
+    if design == "approved":
+        return None
+    proof, since = f"loop-spec status={design}", design_age(key, design)
+    known = {
+        "proposed": ("design-review", "design รอรีวิว", OWNER, f"/jk-loop:design-review {key}"),
+        "designing": ("designing", "Designer กำลังทำ", LOOP, "รอ"),
+        "split": ("split", "แตกเป็นการ์ดย่อยแล้ว", NOBODY, "ดูที่การ์ดย่อย"),
+        "blocked": ("design-blocked", "Designer ติดคำถาม", OWNER, "ตอบคำถามในการ์ด"),
+    }
+    if design in known:
+        return verdict(*known[design], proof, since)
+    parent = next((label[8:] for label in card["labels"] if label.startswith("part-of:")), None)
+    if parent:
+        return verdict("part", f"รอ part จาก {parent}", OWNER, f"/jk-loop:design-review {parent}", f"label part-of:{parent}, ไม่มี spec")
+    missing = [repo for repo in card["repos"] if repo not in context["repos"]]
+    if missing or not card["repos"]:
+        return verdict("repo", "repo ไม่อยู่ในรายการของ Loop", OWNER, "ใส่ label repo: หรือเพิ่มใน ~/loop/repos", f"repo={','.join(missing) or 'ไม่มี'}")
+    return None
+
+
+def unmerged_blocker(card, context):
+    if card["blockers"] == "?":
+        return None
+    for key in names(card["blockers"]):
+        if context["tickets"].get(key, {}).get("status") != "merged":
+            return key
+    return None
+
+
+def from_blocker(card, context, seen):
+    key = unmerged_blocker(card, context)
+    if not key:
+        return None
+    if key in seen or key == card["key"]:
+        return verdict("cycle", f"blocker วนกันที่ {key}", OWNER, "แก้ dependency", f"blockers={card['blockers']}")
+    known = context["cards"].get(key)
+    if not known and key in context["tickets"]:
+        known = parse_card(key)
+    if not known:
+        return verdict("blocker", f"รอ {key}", UNKNOWN, f"เปิดดู {key}", f"blockers={key}, ไม่มีข้อมูลของใบนั้น")
+    root = explain(known, context, seen | {card["key"]})
+    return verdict("blocker:" + root["code"], f"รอ {key} ({root['stuck']})", root["who"], root["action"], f"blockers={key}; {root['evidence']}", root["since"])
+
+
+def from_round(card, context):
+    key, current = card["key"], context["round"]
+    approved = design_status(key, context) == "approved"
+    since = design_age(key, "approved") if approved else None
+    if context["paused"]:
+        return verdict("paused", "Loop หยุดพักอยู่", OWNER, "/jk-loop:start resume", "state/paused", since)
+    if key in context["failures"]:
+        return verdict("not-started", "รอบล่าสุดเปิดงานไม่ได้", UNKNOWN, "ดู log", context["failures"][key], since)
+    if approved and set(card["repos"]) & set(current.get("wip_unknown", "").split()):
+        return verdict("unknown", "ไม่รู้จำนวน MR ที่เปิดอยู่", UNKNOWN, "เช็ค glab", "glab mr list ล้มเหลว", since)
+    if approved and card["repos"][:1] == [current.get("release_repo")] and current.get("merge_back", "0") != "0":
+        return verdict("merge-back", "รอ merge-back เข้า staging", UNKNOWN, "รอ", f"{current['merge_back']} commits", since)
+    if card["blockers"] == "?":
+        return verdict("unknown", "ไม่รู้ว่าติด blocker ไหม", UNKNOWN, "เปิดดูการ์ด", "triage ไม่ได้อ่าน blocker", since)
+    return verdict("next-run", "พร้อมแล้ว รอช่องว่างหรือรอบถัดไป", LOOP, "/jk-loop:start ถ้าไม่มี session ทำอยู่", f"รอบล่าสุด {current.get('at', 'ไม่รู้')}", since)
+
+
+def explain(card, context, seen=frozenset()):
+    return (
+        from_ticket(card, context)
+        or from_card(card, context)
+        or from_design(card, context)
+        or from_blocker(card, context, seen)
+        or from_round(card, context)
+    )
+
+
+def age(since):
+    if since is None:
+        return "ไม่รู้"
+    minutes = int((time.time() - since) / 60)
+    if minutes < 60:
+        return f"{minutes} นาที"
+    if minutes < 1440:
+        return f"{minutes // 60} ชม."
+    return f"{minutes // 1440} วัน"
+
+
+def show(key, why):
+    print(f"{key} {why['stuck']} | {why['who']} | {why['action']} | {age(why['since'])} | {why['evidence']}")
+
+
+def changed(rows):
+    waiting = {key: why for key, why in rows if why["who"] == OWNER and why["code"] != "sprint"}
+    seen = dict(line.split(" ", 1) for line in read_lines(SEEN) if " " in line)
+    with open(SEEN + ".tmp", "w", encoding="utf-8") as handle:
+        handle.writelines(f"{key} {why['code']}\n" for key, why in waiting.items())
+    os.replace(SEEN + ".tmp", SEEN)
+    return [(key, why) for key, why in waiting.items() if seen.get(key) != why["code"]]
+
+
+def main(arguments):
+    if any(argument.startswith("-") and argument != "--changed" for argument in arguments):
+        sys.stderr.write(USAGE)
+        return 2
+    context = read_context()
+    if not context["cards"]:
+        if "--changed" in arguments:
+            return 0
+        sys.stderr.write("loop-why: no cards yet; the next full round writes state/cards\n")
+        return 1
+    rows = [(key, explain(card, context)) for key, card in context["cards"].items()]
+    if arguments == ["--changed"]:
+        rows = changed(rows)
+    elif arguments:
+        unknown = [key for key in arguments if key not in context["cards"]]
+        for key in unknown:
+            sys.stderr.write(f"loop-why: {key} was not in the last triage\n")
+        rows = [row for row in rows if row[0] in arguments]
+    for key, why in sorted(rows, key=lambda row: ORDER.index(row[1]["who"])):
+        show(key, why)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -4,11 +4,42 @@
 #
 #   loop-heavy <command> [args...]
 #
-# Waits up to 60 minutes for the lock. A lock older than 90 minutes is stale and is taken over.set -u
+# Waits up to 60 minutes for the lock. A lock older than 90 minutes is stale and is taken over.
+set -u
 
 LOCK="${LOOP_DIR:-$HOME/loop}/state/heavy.lock"
-[ $# -gt 0 ] || { echo "usage: loop-heavy <command> [args...]" >&2; exit 2; }
+usage() {
+  cat >&2 <<'USAGE'
+  loop-heavy <command> [args...]          run it while holding the lock
+  loop-heavy --once <command> [args...]   the same, but when that command already passed in this folder on the
+                                          same committed files in the last 12 hours, print that result instead
+USAGE
+  exit 2
+}
+PASSES="$(dirname "$LOCK")/heavy-pass"
+ONCE=0
+[ "${1:-}" = --once ] && { ONCE=1; shift; }
+[ $# -gt 0 ] || { usage; }
 mkdir -p "$(dirname "$LOCK")"
+
+pass_file() {
+  local tree changes
+  tree=$(git rev-parse --verify -q 'HEAD^{tree}') || return 1
+  changes=$(git status --porcelain) && [ -z "$changes" ] || return 1
+  echo "$PASSES/$(printf '%s\n' "$PWD" "$tree" "$@" | shasum | cut -c1-40)"
+}
+reuse_pass() {
+  [ -n "$PASS_FILE" ] && [ -n "$(find "$PASS_FILE" -mmin -720 2>/dev/null)" ] || return 1
+  echo "loop-heavy: $* already passed on tree $(git rev-parse --short 'HEAD^{tree}'), not run again. Its last lines:"
+  tail -n 40 "$PASS_FILE"
+  printf '%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$(basename "$PWD")" "$*" >> "$(dirname "$LOCK")/heavy-reused.tsv"
+}
+
+PASS_FILE=""
+if [ "$ONCE" = 1 ]; then
+  PASS_FILE=$(pass_file "$@") || echo "loop-heavy: uncommitted files or no git here, so this result is not shared" >&2
+  reuse_pass "$@" && exit 0
+fi
 
 waited=0
 until mkdir "$LOCK" 2>/dev/null; do
@@ -23,9 +54,23 @@ until mkdir "$LOCK" 2>/dev/null; do
 done
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT INT TERM
 
+reuse_pass "$@" && exit 0
+
 started=$(date +%s)
-"$@"
-status=$?
+if [ -n "$PASS_FILE" ]; then
+  mkdir -p "$PASSES"
+  find "$PASSES" -type f -mtime +2 -delete
+  "$@" 2>&1 | tee "$PASS_FILE.$$"
+  status=${PIPESTATUS[0]}
+  if [ "$status" = 0 ] && [ "$(pass_file "$@")" = "$PASS_FILE" ]; then
+    mv "$PASS_FILE.$$" "$PASS_FILE"
+  else
+    rm -f "$PASS_FILE.$$"
+  fi
+else
+  "$@"
+  status=$?
+fi
 printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$(basename "$PWD")" "$waited" "$(( $(date +%s) - started ))" "$status" "$*" \
   >> "$(dirname "$LOCK")/heavy.tsv" 2>/dev/null
 exit "$status"

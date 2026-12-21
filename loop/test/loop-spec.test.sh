@@ -141,5 +141,15 @@ for repo in web-app api; do cp "$LOOP_DIR/designs/EX-43/spec.md" "$LOOP_DIR/desi
 cp "$LOOP_DIR/designs/EX-43/spec.md" "$LOOP_DIR/designs/EX-43/slices/1.md"
 errs "a design has parts or slices, not both" done EX-43
 
+printf '#!/bin/bash\necho next >> "%s/next-calls"\n' "$TMP" > "$TMP/next"
+chmod +x "$TMP/next"
+"$SPEC" start EX-44 web-app low
+write_package EX-44
+"$SPEC" done EX-44
+LOOP_NEXT_BIN="$TMP/next" "$SPEC" approve EX-44
+eq "an approval starts the next run" "$(cat "$TMP/next-calls")" "next"
+LOOP_NEXT_BIN="$TMP/next" "$SPEC" approve EX-44 2>/dev/null
+eq "a refused approval starts nothing" "$(wc -l < "$TMP/next-calls" | tr -d ' ')" "1"
+
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

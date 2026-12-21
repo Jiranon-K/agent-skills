@@ -145,7 +145,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-state` | Each task's status, worktree path, session id, verdict and base branch |
 | `loop-spec` | Design status, approval, and the decision log |
 | `loop-ask` | One read-only question to a model from another vendor |
-| `loop-heavy` | One heavy command at a time across Workers; logs wait and run seconds to `state/heavy.tsv` |
+| `loop-heavy` | One heavy command at a time across Workers; logs wait and run seconds to `state/heavy.tsv`. `--once` reuses a recorded pass of the same command on the same committed files |
 | `loop-e2e` | Lends the one e2e port to one browser run: serve, log in, run, stop; logs to `state/e2e.tsv` |
 | `loop-timing` | Where a Worker spent its time, by phase, from its transcripts |
 | `loop-push` | The only push a Worker can do |
@@ -153,6 +153,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-verdict` | Recording the verifier's verdict and checking that it is current |
 | `loop-watch` | Whether an MR is merge-ready: `READY`, `WAITING` or `BLOCKED` |
 | `loop-stalled` | Which tasks stand still, read-only |
+| `loop-why` | Why each card is not moving, who acts and what to do, by fixed rules and with no model |
 | `loop-merge` | The gates and the merge behind `/jk-loop:merge-approved` |
 | `loop-sync-epic` | The MR that brings the base branch into an Epic branch before the next card; `--merge` waits for a green pipeline and merges it |
 | `loop-sync-base` | Merges the base into a task's own branch so a Worker resolves its conflict, in merge-rota repos only; never pushes |

@@ -15,7 +15,7 @@ Every reply that explains something (how a thing works, why it is that way, what
 
 ## Drafts for other people
 
-Every text that someone else will read (a Workspace or GitLab comment, an MR description, a chat message, a doc) goes through pstack's `unslop` before I see it, without waiting for me to type the slash command. A text that explains something technical also goes through `technical-writing`. `Read` the skill file under `~/loop/pstack/skills/<name>/SKILL.md` and follow it. The language of each place stays as `thai-language.md` and the repo say, and showing me the exact draft before posting still holds.
+Every text that someone else will read (a Workspace or GitLab comment, an MR description, a chat message, a doc) goes through pstack's `unslop` before I see it, without waiting for me to type the slash command. A text that explains something technical also goes through `technical-writing`. `Read` the skill file under `~/loop/pstack/skills/<name>/SKILL.md` and follow it. The language of each place stays as `thai-language.md` and the repo say, and showing me the exact draft before posting still holds, except for a comment that holds only test results.
 
 ## Artifacts
 

@@ -18,7 +18,7 @@ loop-spec owns the design packages in $LOOP_DIR/designs and the approval of spec
   loop-spec done <task>                     Designer: spec.md and design.md are written
   loop-spec block <task> <reason>           Designer: cannot design without a person's answer
   loop-spec feedback <task>                 append the owner's or Worker's pushback from stdin
-  loop-spec approve <task>                  owner only: copy spec.md to specs/<task>.md as ready
+  loop-spec approve <task>                  owner only: copy spec.md to specs/<task>.md as ready, then start the next run
   loop-spec part <task> <repo> <new task>   owner only: hand one repo's part of a design that covers
                                             several repos to its own task, as that task's ready spec
   loop-spec slice <task> <slice> <new task> owner only: hand slices/<slice>.md of a design to its own task,
@@ -173,7 +173,8 @@ cmd_approve() {
   [ "$status" = proposed ] || die "$1 is $status; only a proposed design can be approved"
   covers_several_repos "$1" && die "$1 covers several repos ($(repos_of "$1")); hand each part to its own task with: loop-spec part $1 <repo> <new task>"
   is_sliced "$1" && die "$1 has slices; hand each one to its own task with: loop-spec slice $1 <slice> <new task>"
-  write_ready "$(dir_of "$1")/spec.md" "$1"
+  write_ready "$(dir_of "$1")/spec.md" "$1" || return 1
+  [ "${LOOP_NO_NEXT:-0}" = 1 ] || "${LOOP_NEXT_BIN:-$(dirname "$0")/loop-next}"
 }
 
 cmd_slice() {

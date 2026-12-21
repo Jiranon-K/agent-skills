@@ -10,6 +10,8 @@
 # Parallel Workers (default 2):     LOOP_MAX_WORKERS=3 ~/loop/bin/loop-run.sh
 set -u
 
+main() {
+
 LOOP_DIR="$HOME/loop"
 STATE="$LOOP_DIR/bin/loop-state"   # owns task state and worktree paths
 SPEC="$LOOP_DIR/bin/loop-spec"
@@ -40,9 +42,10 @@ AGAIN="$LOOP_DIR/state/run.again"
 mkdir -p "$LOOP_DIR/logs" "$LOOP_DIR/state"
 cd "$LOOP_DIR" || exit 1
 
-QUIET="$LOOP_DIR/state/quiet-triage"
 SYNC_BLOCKED="$LOOP_DIR/state/sync-blocked"
 NEW_SYNC_BLOCK=0
+WIP_UNKNOWN="$LOOP_DIR/state/wip-unknown"
+WORKTREE_ERROR="$LOOP_DIR/state/worktree-error"
 notify() {
   if command -v osascript >/dev/null 2>&1; then
     osascript -e "display notification \"$1\" with title \"Loop\"" >/dev/null 2>&1
@@ -273,7 +276,8 @@ rota_open_mrs() {
   project=$(glab_project_of "$repo")
   [ -z "$project" ] || args+=(-R "$project")
   if ! out=$(cd "$dir" && glab mr list "${args[@]}" </dev/null 2>/dev/null); then
-    log "## $NOW merge-rota WIP: could not list the open MRs of $repo"
+    log "## $NOW merge-rota WIP: could not list the open MRs of $repo; its new cards wait"
+    echo "$repo" >> "$WIP_UNKNOWN"
     echo 0
     return
   fi
@@ -281,6 +285,7 @@ rota_open_mrs() {
 }
 
 rota_wip() {
+  : > "$WIP_UNKNOWN"
   local total=0 repo dir base task
   while read -r repo dir base _; do
     is_rota_repo "$repo" || continue
@@ -472,8 +477,8 @@ start_worker() {
     log "## $NOW worker: removed stale $branch of $task (no commits beyond origin/$base)"
   fi
   mkdir -p "$(dirname "$wt")"
-  if ! { git -C "$repo_dir" worktree add --no-track -b "$branch" "$wt" "origin/$base" >/dev/null 2>&1; }; then
-    log "## $NOW worker FAILED — $task: could not create worktree $wt on $branch from origin/$base"
+  if ! { git -C "$repo_dir" worktree add --no-track -b "$branch" "$wt" "origin/$base" >/dev/null 2>"$WORKTREE_ERROR"; }; then
+    log "## $NOW worker FAILED — $task: could not create worktree $wt on $branch from origin/$base: $(tail -n 1 "$WORKTREE_ERROR")"
     notify "Worker สร้าง worktree ไม่ได้ ($task)"
     DID=1
     return
@@ -561,31 +566,28 @@ $OTHER_RELEASE_NOTE"
 spec_ready() { grep -qx 'status: ready' "$SPECS/$1.md" 2>/dev/null; }
 READY_SPECS=$(grep -lx 'status: ready' "$SPECS"/*.md 2>/dev/null | xargs -n1 basename 2>/dev/null | sed 's/\.md$//')
 
-merged_tasks() { "$STATE" list merged | cut -d' ' -f1 | sort; }
-quiet_key() { { echo "$TODAY $MERGE_BACK_PENDING"; cat "$LOOP_DIR/workspace.md" 2>/dev/null; merged_tasks; } | cksum; }
-unhandled_spec() {
-  local task
-  for task in $READY_SPECS; do "$STATE" get "$task" >/dev/null || return 0; done
-  return 1
+save_cards() {
+  local cards="$LOOP_DIR/state/cards" new
+  new=$(printf '%s\n' "$OUT" | sed -n 's/^CARD: *//p')
+  [ -n "$new" ] || return 0
+  if [ -n "${ONLY_TASK:-}" ]; then
+    new=$(grep -v "^$ONLY_TASK|" "$cards" 2>/dev/null; printf '%s\n' "$new" | grep "^$ONLY_TASK|")
+  fi
+  printf '%s\n' "$new" > "$cards.tmp" && mv "$cards.tmp" "$cards"
 }
-startable_design() { "$SPEC" list | cut -d' ' -f2 | grep -qxE 'none|redo|blocked'; }
-nothing_to_triage() {
-  [ "${LOOP_CHAINED:-0}" = 1 ] && [ -z "${ONLY_TASK:-}" ] && [ "${TRIAGE_ONLY:-0}" != 1 ] || return 1
-  [ "$(cat "$QUIET" 2>/dev/null)" = "$(quiet_key)" ] || return 1
-  ! unhandled_spec && ! startable_design
+save_round() {
+  printf '%s\n' "at=$TODAY $NOW" "wip=$WIP" "wip_cap=$WIP_CAP" "merge_back=$MERGE_BACK_PENDING" \
+    "release_repo=$RELEASE_REPO" "max_workers=$MAX_WORKERS" "max_designers=$MAX_DESIGNERS" \
+    "wip_unknown=$(tr '\n' ' ' < "$WIP_UNKNOWN")" > "$LOOP_DIR/state/round"
 }
-remember_quiet() {
-  [ -z "${ONLY_TASK:-}" ] || return 0
-  rm -f "$QUIET"
-  [ "$WAITING" = 0 ] && quiet_key > "$QUIET"
-  return 0
+tell_waits() {
+  local waits
+  waits=$("$LOOP_DIR/bin/loop-why" --changed 2>&1) || { log "## $NOW loop-why FAILED: $waits" ""; return; }
+  [ -n "$waits" ] || return 0
+  log "## $NOW waits for the owner" "" "$waits" ""
+  notify "$(printf '%s\n' "$waits" | cut -d'|' -f1 | head -n 3 | paste -sd, -)"
 }
 prune_sync_blocked
-if nothing_to_triage; then
-  log "## $NOW triage skipped — the last round left nothing waiting and nothing to start since"
-  trim_idle_sessions
-  exit 0
-fi
 
 OUT=$(cd "$LOOP_DIR" && claude -p "/jk-loop:triage
 
@@ -645,14 +647,15 @@ rm -f "$ROTA_MERGED_FILE"
 MSG=$(field "$OUT" NOTIFY)
 PICKS=$(printf '%s\n' "$OUT" | grep '^PICK:' | sed 's/^PICK: *//' | grep -v '^none$')
 DESIGN_PICKS=$(printf '%s\n' "$OUT" | grep '^DESIGN:' | sed 's/^DESIGN: *//' | grep -v '^none$')
-WAITING=$(field "$OUT" WAITING)
 CLOSED=$(printf '%s\n' "$OUT" | grep '^CLOSED:' | sed 's/^CLOSED: *//' | grep -v '^none$' | tr '\n' ' ')
 if [ -n "${ONLY_TASK:-}" ]; then
   PICKS=$(printf '%s\n' "$PICKS" | grep "^$ONLY_TASK ")
   DESIGN_PICKS=$(printf '%s\n' "$DESIGN_PICKS" | grep "^$ONLY_TASK ")
 fi
-REPORT=$(printf '%s\n' "$OUT" | tail -n +$((NLINE + 1)) | grep -v -e '^PICK:' -e '^DESIGN:' -e '^CLOSED:' -e '^WAITING:')
+REPORT=$(printf '%s\n' "$OUT" | tail -n +$((NLINE + 1)) | grep -v -e '^PICK:' -e '^DESIGN:' -e '^CLOSED:' -e '^CARD:')
 printf '%s\n' "$REPORT" > "$LAST"
+save_cards
+save_round
 log "## $NOW triage" "" "PICK: ${PICKS:-none}" "WORKERS: $WORKING working · $SLOTS free of $MAX_WORKERS" \
   "DESIGN: ${DESIGN_PICKS:-none}" "DESIGNERS: $DESIGNING designing · $MAX_DESIGNERS per space$(designer_overrides) · full: ${FULL_SPACES:-none}" \
   "RELEASE: ${RELEASE_REPO:+$RELEASE_REPO next $NEXT_WED · merge-back pending commits: $MERGE_BACK_PENDING}" "$REPORT" ""
@@ -662,11 +665,9 @@ if [ -n "${CLOSED// /}" ]; then
   [ -n "$CLEANED" ] && { DID=1; log "## $NOW cleanup (closed outside the Loop)" "" "$CLEANED" ""; }
 fi
 
-remember_quiet
-
 # ---------- Workers ----------
 [ "${TRIAGE_ONLY:-0}" = "1" ] && exit 0
-[ -z "$PICKS" ] && [ -z "$DESIGN_PICKS" ] && exit 0
+[ -z "$PICKS" ] && [ -z "$DESIGN_PICKS" ] && { tell_waits; exit 0; }
 
 STARTED=0
 while read -r TASK REPO RISK EXTRAS; do
@@ -677,6 +678,11 @@ while read -r TASK REPO RISK EXTRAS; do
   fi
   spec_ready "$TASK" || { log "## $NOW worker skipped — $TASK: no ready spec in $SPECS"; continue; }
   [ "$STARTED" -ge "$SLOTS" ] && { log "## $NOW worker skipped — $TASK: no free Worker slot"; continue; }
+  if grep -qxF "$REPO" "$WIP_UNKNOWN"; then
+    log "## $NOW worker skipped — $TASK: the open MRs of $REPO are unknown (glab gave no answer)"
+    notify "อ่าน MR ของ $REPO ไม่ได้ $TASK จึงรอ"
+    continue
+  fi
   if is_rota_repo "$REPO"; then
     read -r _ REPO_BASE < <("$STATE" repo "$REPO")
     PICK_BASE=$("$STATE" base "$REPO" "$(pick_value "$EXTRAS" epic)")
@@ -701,10 +707,14 @@ fi
 
 while read -r TASK REPO RISK; do
   [ -z "$TASK" ] && continue
-  [ "$(designing_in "$(space_of "$TASK")")" -ge "$(max_designers_in "$(space_of "$TASK")")" ] && { rm -f "$QUIET"; log "## $NOW designer skipped — $TASK: no free Designer slot in $(space_of "$TASK")"; continue; }
+  [ "$(designing_in "$(space_of "$TASK")")" -ge "$(max_designers_in "$(space_of "$TASK")")" ] && { log "## $NOW designer skipped — $TASK: no free Designer slot in $(space_of "$TASK")"; continue; }
   start_designer "$TASK" "$REPO" "$RISK"
-  case "$("$SPEC" status "$TASK")" in designing|proposed|approved|split) ;; *) rm -f "$QUIET" ;; esac
   DESIGNING_KEYS=$("$SPEC" list designing | cut -d' ' -f1)
 done <<< "$DESIGN_PICKS"
 trim_idle_sessions
+tell_waits
 exit 0
+}
+
+main "$@"
+exit

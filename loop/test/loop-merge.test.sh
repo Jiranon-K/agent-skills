@@ -278,6 +278,7 @@ mr_into staging
 reviews
 OUT=$(run EX-6)
 eq "a rota repo's base is handed over" "$(printf '%s\n' "$OUT" | tail -n 1)" "ready-for-rota $SELF_URL"
+eq "the hand-over is recorded" "$("$LOOP_DIR/bin/loop-state" get EX-6 rota)" "yes"
 has "the handover removes needs:human-verify" "$(cat "$CALLS")" "mr update 7 -R git.example.com/team/web-app --ready --unlabel needs:human-verify"
 has "the handover posts one note with the head sha" "$(cat "$CALLS")" "mr note create 7 -R git.example.com/team/web-app --resolvable=false -m Ready for the merge rota: verified by the card owner at $HEAD_SHA"
 case "$(cat "$CALLS")" in *"mr merge"*) fail "the handover never merges" ;; *) ok ;; esac

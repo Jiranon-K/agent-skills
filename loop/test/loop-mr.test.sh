@@ -180,6 +180,12 @@ refused "a new MR that changes UI waits for the owner's UX/UI review"
 has "the UI refusal names the changed file" <(run EX-1) "src/app/page.html"
 "$LOOP_DIR/bin/loop-state" set EX-1 working ui_ok=yes
 eq "a UI change opens its MR once the owner passed the UX/UI" "$(run EX-1)" "http://10.0.0.1:3000/team/web-app/-/merge_requests/7"
+"$LOOP_DIR/bin/loop-state" set EX-1 ui-review ui=yes 2>/dev/null && fail "ui-review without a screenshot is refused" || ok
+eq "a refused ui-review changes nothing" "$("$LOOP_DIR/bin/loop-state" get EX-1 status)" "working"
+mkdir -p "$LOOP_DIR/state/e2e-EX-1"
+echo "staging is closed" > "$LOOP_DIR/state/e2e-EX-1/not-run.md"
+"$LOOP_DIR/bin/loop-state" set EX-1 ui-review ui=yes && ok || fail "a written reason stands in for the screenshots"
+rm "$LOOP_DIR/state/e2e-EX-1/not-run.md"; touch "$LOOP_DIR/state/e2e-EX-1/ac1.png"
 "$LOOP_DIR/bin/loop-state" set EX-1 ui-review ui=yes
 eq "loop-state keeps ui-review as a status" "$("$LOOP_DIR/bin/loop-state" get EX-1 status)" "ui-review"
 

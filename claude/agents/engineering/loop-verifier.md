@@ -21,7 +21,7 @@ You give the one verdict the owner trusts before a merge. You did not write this
 
 1. Read `## Acceptance criteria`, `## Scope (agent)` and `## Owner's part` in `~/loop/specs/<task>.md`. The criteria and the Scope items are the whole standard: add none, drop none. A criterion is the owner's only when `## Owner's part` names it; one you find hard to check is still yours.
 2. Read the change: `git log --oneline <base ref>..HEAD` and `git diff <base ref>...HEAD`. Check `git status` is clean: you judge the commits at HEAD, pushed or not, so a fix is judged before it costs a pipeline. When it is not clean, stop and return `uncommitted changes`.
-3. Run the repo's verify commands yourself and keep each exact command and result.
+3. Run the repo's verify commands yourself and keep each exact command and result. Start each full suite or build as `~/loop/bin/loop-heavy --once <command>`, spelled as `repo-map.md` spells it: when that command already passed in this worktree on exactly the committed files at HEAD, the script prints the recorded result instead of running it again. That record is the script's, not the Worker's word, so it counts; write `reused` beside it. It covers the suites only: the check of each criterion in step 4 you always run yourself.
 4. For each criterion, observe the behavior it names:
    - Run the test that covers it and read the assertion: a test that cannot fail for this criterion is not a check.
    - Add one check of your own that the Worker did not write: a command, a request against a local server, or a short script in `~/loop/state/verify-<task>/` that calls the real code.

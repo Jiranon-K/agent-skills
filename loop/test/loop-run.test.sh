@@ -18,7 +18,7 @@ FAKE_HOME="$TMP/home"
 BIN="$FAKE_HOME/.local/bin"
 LOOP="$FAKE_HOME/loop"
 mkdir -p "$BIN" "$LOOP/bin" "$LOOP/specs" "$FAKE_HOME/.claude/plugins/cache/market/pstack/1.0.0/skills"
-for script in loop-run.sh loop-next loop-state loop-spec loop-clean loop-orca; do ln -s "$REPO/loop/bin/$script" "$LOOP/bin/$script"; done
+for script in loop-run.sh loop-next loop-state loop-spec loop-clean loop-orca loop-why; do ln -s "$REPO/loop/bin/$script" "$LOOP/bin/$script"; done
 cp "$REPO/loop/config.example.sh" "$LOOP/config.sh"
 
 git init -q --bare "$TMP/origin.git"
@@ -209,12 +209,11 @@ has "a working session keeps its record" "$RECORDS" "$TMP/web-app/.claude/worktr
 
 for task in EX-30 EX-31; do printf -- '---\ntask: %s\nstatus: ready\n---\n' "$task" > "$LOOP/specs/$task.md"; done
 printf -- '---\ntask: UT-30\nstatus: ready\n---\n' > "$LOOP/specs/UT-30.md"
-printf 'NOTIFY: none\nPICK: EX-30 web-app low\nPICK: EX-31 web-app low\nPICK: UT-30 api low\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+printf 'NOTIFY: none\nPICK: EX-30 web-app low\nPICK: EX-31 web-app low\nPICK: UT-30 api low\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop
 eq "the first pick of a repo starts" "$(state get EX-30 status)" "working"
 eq "a second pick of the same repo starts in the same run" "$(state get EX-31 status)" "working"
 eq "a pick of another repo starts in the same run" "$(state get UT-30 status)" "working"
-lacks "the report keeps no WAITING line" "$LOOP/state/last-triage.md" "WAITING:"
 
 git init -q --bare "$TMP/vb-origin.git"
 git init -q "$TMP/vb"
@@ -226,7 +225,7 @@ git -C "$TMP/vb" push -q origin develop:refs/heads/epic/ex-40-thing
 echo "vb $TMP/vb develop repo:vb" >> "$LOOP/repos"
 echo "EX-40 epic/ex-40-thing" > "$LOOP/epics"
 for task in EX-41 EX-42 EX-43 EX-44; do printf -- '---\ntask: %s\nstatus: ready\n---\n' "$task" > "$LOOP/specs/$task.md"; done
-printf 'NOTIFY: none\nPICK: EX-44 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+printf 'NOTIFY: none\nPICK: EX-44 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop
 eq "a repo whose base has no .epic-branch starts an Epic card on its base" "$(state get EX-44 base)" "develop"
 state set EX-44 merged
@@ -235,7 +234,7 @@ git -C "$TMP/vb" add .epic-branch
 git -C "$TMP/vb" commit -q -m "mark the repo for Epic branches"
 git -C "$TMP/vb" push -q origin develop
 git -C "$TMP/vb" push -q -f origin develop:refs/heads/epic/ex-40-thing
-printf 'NOTIFY: none\nPICK: EX-41 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+printf 'NOTIFY: none\nPICK: EX-41 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop
 eq "a task under a mapped Epic starts on its Epic branch" "$(state get EX-41 base)" "epic/ex-40-thing"
 eq "its worktree is cut from the Epic branch" "$(git -C "$TMP/vb/.claude/worktrees/EX-41" rev-parse HEAD)" "$(git -C "$TMP/vb-origin.git" rev-parse epic/ex-40-thing)"
@@ -263,7 +262,7 @@ fi
 SYNC
 chmod +x "$LOOP/bin/loop-sync-epic"
 printf -- '---\ntask: EX-45\nstatus: ready\n---\n' > "$LOOP/specs/EX-45.md"
-printf 'NOTIFY: none\nPICK: EX-45 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+printf 'NOTIFY: none\nPICK: EX-45 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop
 has "a base that touches no file of the Epic needs no sync" "$LOG" "epic sync not needed — EX-45: epic/ex-40-thing is 1 commit(s) behind develop"
 eq "a card whose Epic needs no sync starts at once" "$(state get EX-45 status)" "working"
@@ -282,7 +281,7 @@ git -C "$TMP/vb" add shared.txt
 git -C "$TMP/vb" commit -q -m "develop change"
 git -C "$TMP/vb" push -q origin develop-next:refs/heads/develop
 git -C "$TMP/vb" switch -q develop
-printf 'NOTIFY: none\nPICK: EX-43 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+printf 'NOTIFY: none\nPICK: EX-43 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop
 has "a card whose Epic shares files with its base waits for the sync" "$LOG" "worker skipped — EX-43: epic/ex-40-thing is 2 commit(s) behind develop and shares files with them; loop-sync-epic --merge vb EX-40 runs in the background"
 errs_state "a card whose Epic waits for a sync starts no Worker" EX-43
@@ -305,7 +304,7 @@ rm -f "$FAKE_HOME/sync-merges" "$LOOP/bin/loop-sync-epic"
 state set EX-43 merged
 rm -f "$LOOP/specs/EX-43.md"
 
-printf 'NOTIFY: none\nPICK: EX-42 vb low\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+printf 'NOTIFY: none\nPICK: EX-42 vb low\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop
 eq "a task with no Epic starts on the repo's base" "$(state get EX-42 base)" "develop"
 eq "its worktree is cut from the repo's base" "$(git -C "$TMP/vb/.claude/worktrees/EX-42" rev-parse HEAD)" "$(git -C "$TMP/vb-origin.git" rev-parse develop)"
@@ -320,7 +319,7 @@ git -C "$TMP/rota" push -q origin develop
 echo "rota $TMP/rota develop repo:rota" >> "$LOOP/repos"
 printf '%s\n' 'LOOP_ROTA_REPOS="rota vb"' 'LOOP_ROTA_AUTHOR="owner.k"' 'LOOP_ROTA_WIP_CAP=3' 'LOOP_GLAB_REPO_rota="git.example.com/team/rota"' >> "$LOOP/config.sh"
 state set EX-42 merged
-none_round() { printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"; run_loop; }
+none_round() { printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"; run_loop; }
 state set EX-50 mr-open repo=rota branch=feat/ex-50 mr=https://git.example.com/team/rota/-/merge_requests/11
 state set EX-51 mr-open repo=rota branch=feat/ex-51 base=epic/ex-60 mr=https://git.example.com/team/rota/-/merge_requests/12
 state set EX-52 mr-open repo=web-app branch=feat/ex-52 mr=https://git.example.com/team/web-app/-/merge_requests/13
@@ -361,7 +360,7 @@ rm -f "$FAKE_HOME/glab-api"
 printf '%s' '[{"iid": 1}, {"iid": 2}]' > "$FAKE_HOME/glab-list-rota"
 state set EX-61 working repo=rota
 for task in EX-54 EX-55 EX-56 EX-58 EX-59; do printf -- '---\ntask: %s\nstatus: ready\n---\n' "$task" > "$LOOP/specs/$task.md"; done
-printf 'NOTIFY: none\nPICK: EX-54 rota low\nPICK: EX-55 rota low urgent=yes\nPICK: EX-58 vb low\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+printf 'NOTIFY: none\nPICK: EX-54 rota low\nPICK: EX-55 rota low urgent=yes\nPICK: EX-58 vb low\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop
 has "triage is told the merge-rota WIP" "$FAKE_HOME/triage-prompt.txt" "Merge-rota WIP: 3 of 3"
 has "the open MRs of the owner into the base are listed with glab" "$FAKE_HOME/glab-list-calls" "mr list --author owner.k --target-branch develop --per-page 100 -F json -R git.example.com/team/rota"
@@ -376,7 +375,7 @@ rm -f "$FAKE_HOME/glab-list-rota"
 state set EX-61 merged
 printf '%s\n' 'LOOP_ROTA_WIP_CAP=2' >> "$LOOP/config.sh"
 git -C "$TMP/vb" push -q -f origin develop-next:refs/heads/epic/ex-40-thing
-printf 'NOTIFY: none\nPICK: EX-56 rota low\nPICK: EX-58 vb low\nPICK: EX-59 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+printf 'NOTIFY: none\nPICK: EX-56 rota low\nPICK: EX-58 vb low\nPICK: EX-59 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop
 has "a Worker's own card counts as WIP" "$FAKE_HOME/triage-prompt.txt" "Merge-rota WIP: 1 of 2"
 eq "a rota Worker under the cap starts" "$(state get EX-56 status)" "working"
@@ -387,37 +386,46 @@ rm -f "$LOOP/specs/EX-54.md" "$LOOP/specs/EX-58.md"
 
 chained() { LOOP_CHAINED=1 run_loop; }
 triaged() { rm -f "$FAKE_HOME/triage-prompt.txt"; "$@"; [ -f "$FAKE_HOME/triage-prompt.txt" ] && echo yes || echo no; }
-quiet_round() { printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\nWAITING: %s\n' "$1" > "$FAKE_HOME/triage-out"; run_loop; }
+quiet_round() { printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"; run_loop; }
 
-quiet_round 0
-eq "a chained run triages while a ready spec has no Worker" "$(triaged chained)" "yes"
+quiet_round
 for task in EX-20 EX-21 EX-31; do state set "$task" working repo=web-app; done
-spec block OT-1 "gone" ; spec block EX-1 "gone"
-quiet_round 0
-eq "a chained run triages while a design can start" "$(triaged chained)" "yes"
 rm -rf "$LOOP/designs"/*
-quiet_round 0
-eq "a chained run with nothing waiting skips triage" "$(triaged chained)" "no"
-has "the skip is logged" "$LOG" "triage skipped — the last round left nothing waiting"
-eq "a run the owner starts always triages" "$(triaged run_loop)" "yes"
-eq "a chained run for one task always triages" "$(ONLY_TASK=EX-1 triaged chained)" "yes"
-quiet_round 2
-eq "a chained run triages while a task waits for a slot" "$(triaged chained)" "yes"
-quiet_round ""
-eq "a chained run triages when triage gave no count" "$(triaged chained)" "yes"
-quiet_round 0
-state set EX-31 merged
-eq "a chained run triages after a merge" "$(triaged chained)" "yes"
-quiet_round 0
-echo changed > "$LOOP/workspace.md"
-eq "a chained run triages after the sprint file changes" "$(triaged chained)" "yes"
-printf 'NOTIFY: none\nPICK: none\nDESIGN: UT-9 nowhere low\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+quiet_round
+eq "a chained run triages also when the last round left nothing, since a card may be new" "$(triaged chained)" "yes"
+
+printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\nCARD: EX-70|Ready|in|human|web-app|||\nCARD: EX-71|Ready|in|agent|web-app|||\n### report\n' > "$FAKE_HOME/triage-out"
+printf '| Space | Product | Pick from | Working | MR open | After merge |\n|---|---|---|---|---|---|\n| EX | app | Ready | In Progress | In Review | Done |\n' > "$LOOP/workspace.md"
 run_loop
-eq "a chained run triages after a design that could not start" "$(triaged chained)" "yes"
+eq "the cards of a round are saved" "$(cut -d'|' -f1 "$LOOP/state/cards" | tr '\n' ' ')" "EX-70 EX-71 "
+lacks "the report keeps no CARD line" "$LOOP/state/last-triage.md" "CARD:"
+has "a card that waits for the owner is logged" "$LOG" "EX-70 route เป็น human"
+eq "the same reason is told once" "$(run_loop; grep -c 'EX-70 route เป็น human' "$LOG")" "1"
+printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\nCARD: EX-70|Ready|in|agent|web-app|||\n' > "$FAKE_HOME/triage-out"
+ONLY_TASK=EX-70 run_loop
+eq "a run for one task keeps the other cards" "$(cut -d'|' -f1,4 "$LOOP/state/cards" | sort | tr '\n' ' ')" "EX-70|agent EX-71|agent "
+
+printf -- '---\ntask: EX-72\nstatus: ready\n---\n' > "$LOOP/specs/EX-72.md"
+for task in $(state list working | cut -d' ' -f1); do state set "$task" merged; done
+cp "$BIN/glab" "$TMP/glab.ok"; fake glab 'exit 1'
+printf 'NOTIFY: none\nPICK: EX-72 rota low\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
+run_loop
+eq "no Worker starts while the open MRs of its repo are unknown" "$(state get EX-72 status)" ""
+has "the log says why" "$LOG" "worker skipped — EX-72: the open MRs of rota are unknown"
+cp "$TMP/glab.ok" "$BIN/glab"
+
+STALE=$(state path rota EX-72)
+git -C "$ROTA_MAIN" worktree add -q --no-track -b stale "$STALE" origin/develop
+git -C "$ROTA_MAIN" worktree lock "$STALE"
+rm -rf "$STALE"
+run_loop
+grep "worker FAILED — EX-72: could not create worktree" "$LOG" | grep -q "locked\|unlock" && ok || fail "the log gives git's reason for a failed worktree"
+git -C "$ROTA_MAIN" worktree unlock "$STALE"; git -C "$ROTA_MAIN" worktree prune
+rm -f "$LOOP/specs/EX-72.md"
 
 next() { HOME="$FAKE_HOME" LOOP_ORCA="$BIN/orca" LOOP_DIR="$LOOP" bash "$LOOP/bin/loop-next" >/dev/null; }
 wait_for() { local n=0; until eval "$1"; do sleep 0.1; n=$((n + 1)); [ "$n" -lt 150 ] || return 1; done; }
-quiet_round 1
+quiet_round
 skips() { grep -c "previous run still active" "$LOG"; }
 started_during_a_run() {
   rm -f "$FAKE_HOME/triages" "$FAKE_HOME/triaging"; touch "$FAKE_HOME/triage-slow"
@@ -447,7 +455,7 @@ ONLY_TASK=EX-1 run_loop
 wait_for '[ "$(grep -c "Only task: (all)" "$FAKE_HOME/triages")" = 1 ]' && ok || fail "a run for one task keeps the request for a full run"
 wait_for '[ ! -d "$LOOP/state/run.lock" ]'; rm -f "$FAKE_HOME/count-triages"
 touch "$LOOP/state/run.again"
-quiet_round 1
+quiet_round
 [ -e "$LOOP/state/run.again" ] && fail "a run takes over a request left by a killed run" || ok
 unset LOOP_MAX_WORKERS
 
@@ -470,7 +478,7 @@ lacks "closing one folder closes no other terminal" "$FAKE_HOME/closed" "EX-22"
 printf '%s\n' 'LOOP_TERMINAL="pty"' >> "$LOOP/config.sh"
 export LOOP_TERMINAL_ADAPTERS="$REPO/loop/test/contract"
 state set EX-2 working
-printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\nWAITING: 0\n' > "$FAKE_HOME/triage-out"
+printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
 mv "$BIN/orca" "$BIN/orca.away"
 touch "$FAKE_HOME/sessions-stay"; touch "$FAKE_HOME/.zshrc"
 run_loop

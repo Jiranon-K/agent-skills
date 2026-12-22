@@ -14,4 +14,4 @@ paths:
 - Test the public API of modules, not internal functions.
 - Prefer real dependencies over mocks. Only mock external services (APIs, databases).
 - Every bug fix must include a regression test that fails without the fix.
-- Run the full test suite before marking any task complete with the repository's own test command.
+- Run only the tests of the part you changed while you work, and the full suite once at the end, with the repository's own test command.

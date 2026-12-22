@@ -33,7 +33,7 @@ The Loop takes the cards assigned to you and turns each one into a merge request
 
 <p align="center"><img src="docs/assets/flow-2.png" alt="Step 2. A card without a spec goes to jk-loop:design, which sends a package to /jk-loop:design-review, where you approve the design." width="100%"></p>
 
-**A card without a spec goes to a Designer.** `jk-loop:design` opens in its own terminal tab, in the repo's main checkout, and edits nothing there. It traces the code, lets two agents draft competing designs, asks a model from another vendor to judge them, and writes a spec. You read the package with `/jk-loop:design-review`. Nothing is built until you approve it.
+**A card without a spec goes to a Designer.** `jk-loop:design` opens in its own terminal tab, in the repo's main checkout, and edits nothing there. It traces the code, lets two agents draft competing designs for `risk:high`, and writes a spec. At every risk a model from another vendor judges the design, and the Designer checks each finding against the code. You read the package with `/jk-loop:design-review`. Nothing is built until you approve it.
 
 <p align="center"><img src="docs/assets/flow-3.png" alt="Step 3. A card with an approved spec goes to jk-loop:work, which opens the MR. loop-verifier gives PASS or FAIL per criterion. A FAIL goes back to jk-loop:work. A pass goes to /jk-loop:merge-approved, where you merge." width="100%"></p>
 
@@ -230,7 +230,7 @@ The plugin carries the example values. The Loop still needs the scripts under `l
 <details>
 <summary><b>Which models does the Loop use?</b></summary>
 
-Sonnet by default. Triage and the Worker run Sonnet at medium effort, and the Designer runs Sonnet at high effort. Every session starts with `CLAUDE_CODE_SUBAGENT_MODEL=sonnet`, so a subagent that names no model runs on Sonnet too. The design judge comes from another vendor through `loop-ask`, with Claude Opus as the second judge. Change a session's model in `open_session` in `loop/bin/loop-run.sh`.
+Sonnet by default. Triage and the Worker run Sonnet at medium effort, and the Designer runs Sonnet at high effort. Every session starts with `CLAUDE_CODE_SUBAGENT_MODEL=sonnet`, so a subagent that names no model runs on Sonnet too. The design judge runs at every risk and comes from another vendor through `loop-ask`, with Claude Opus as the second judge for `risk:high` and as the fallback below it. Change a session's model in `open_session` in `loop/bin/loop-run.sh`.
 
 </details>
 

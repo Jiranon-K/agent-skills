@@ -124,7 +124,7 @@ has "the cleanup is logged" "$LOG" "cleanup: archived 1"
 
 has "triage is told the Designer slots of each space" "$FAKE_HOME/triage-prompt.txt" "Designer slots: 1 per space"
 has "no space is full before the first design" "$FAKE_HOME/triage-prompt.txt" "Spaces with no free Designer slot: (none)"
-has "triage runs on Sonnet high" "$FAKE_HOME/triage-prompt.txt" "--model sonnet --effort high"
+has "triage runs on Sonnet medium" "$FAKE_HOME/triage-prompt.txt" "--model sonnet --effort medium"
 has "triage is told the ready specs" "$FAKE_HOME/triage-prompt.txt" "EX-2"
 has "triage tools use the configured MCP server" "$FAKE_HOME/triage-prompt.txt" "mcp__workspace__query_view"
 has "triage can look up the running sprint" "$FAKE_HOME/triage-prompt.txt" "mcp__workspace__list_sprints"

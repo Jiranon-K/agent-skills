@@ -230,7 +230,7 @@ The plugin carries the example values. The Loop still needs the scripts under `l
 <details>
 <summary><b>Which models does the Loop use?</b></summary>
 
-Sonnet by default. Triage and the Worker run Sonnet at medium effort, and the Designer runs Sonnet at high effort. Every session starts with `CLAUDE_CODE_SUBAGENT_MODEL=sonnet`, so a subagent that names no model runs on Sonnet too. The design judge runs at every risk and comes from another vendor through `loop-ask`, with Claude Opus as the second judge for `risk:high` and as the fallback below it. Change a session's model in `open_session` in `loop/bin/loop-run.sh`.
+The Designer and the Worker run Opus at medium effort, and triage runs Sonnet at medium effort. Both sessions start with `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` and `CLAUDE_CODE_SUBAGENT_EFFORT=high`, so a subagent that names no model or effort runs on Sonnet at high effort. The design judge runs at every risk and comes from another vendor through `loop-ask`, with Claude Opus as the second judge for `risk:high` and as the fallback below it. Change a session's model in `loop/bin/loop-run.sh`: `SESSION_MODEL` in `start_designer` for the Designer, the default in `open_session` for the Worker.
 
 </details>
 

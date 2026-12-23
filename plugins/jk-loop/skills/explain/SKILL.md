@@ -27,7 +27,7 @@ Dispatch one `Agent` per task, all in one message: `subagent_type: "Explore"`, `
 6. Commits: `git -C <main checkout> log --oneline origin/<base>..origin/<branch>` (checkout and base from `loop-state repo <repo>`); after a merge, `git -C <main checkout> log --oneline --grep <task> -20 origin/<base>`.
 7. `~/loop/summaries/*.md` sections that name the task.
 
-The brief also says: do not edit, create or delete any file; do not run any write command (`loop-state set`, `loop-spec` writes, `glab mr update`, `git` writes, Workspace writes); never read `.env*` or credentials. Return facts only, each with its source (`file:line`, comment date and author, MR note, commit sha), grouped under the six headings below, plus a list of sources that were missing or failed. Mark anything the subagent concluded rather than read as `inference`.
+The brief also says: do not edit, create or delete any file; do not run any write command (`loop-state set`, `loop-spec` writes, `glab mr update`, `git` writes, Workspace writes); never read `.env*` or credentials. Return facts only, each with its source (`file:line`, comment date and author, MR note, commit sha), grouped under the six headings below, plus a list of sources that were missing or failed. Mark anything the subagent concluded rather than read as `inference`. Before stating a task's stage, run `~/loop/bin/loop-state get <task>` and `glab mr view <mr>` and quote what they print; never state a stage from a comment or an earlier note.
 
 Afterwards check `git -C <main checkout> status --short` is unchanged.
 

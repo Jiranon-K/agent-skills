@@ -44,10 +44,36 @@ def refuse(reason):
     print(json.dumps({"hookSpecificOutput": output}))
 
 
+def own_folder_flag(command, project):
+    if "/.claude/worktrees/" not in project:
+        return None
+    for flag in re.finditer(r"""\bgit\s+-C\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))""", command):
+        folder = next(filter(None, flag.groups()))
+        if os.path.realpath(os.path.join(project, os.path.expanduser(folder))) == os.path.realpath(project):
+            return flag.group(0)
+    return None
+
+
+def refuse_own_folder(command, flag):
+    output = {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "`git -C` is refused here, and this session already stands in that folder. "
+        f"Nothing ran. Send it again without the folder: {command.replace(flag, 'git')}",
+    }
+    print(json.dumps({"hookSpecificOutput": output}))
+
+
 def main():
     project = os.environ["CLAUDE_PROJECT_DIR"]
     payload = sys.stdin.read()
-    tool = json.loads(payload)["tool_name"]
+    call = json.loads(payload)
+    tool = call["tool_name"]
+    command = call.get("tool_input", {}).get("command", "")
+    flag = own_folder_flag(command, project)
+    if flag:
+        refuse_own_folder(command, flag)
+        return
     for group in project_hooks(project):
         if not matches(group.get("matcher"), tool):
             continue

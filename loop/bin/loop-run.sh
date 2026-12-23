@@ -208,6 +208,15 @@ open_session() {
 
 new_session_id() { python3 -I -c 'import uuid; print(uuid.uuid4())'; }
 
+resume_prompt() {
+  local returned="$LOOP_DIR/state/owner-test-$1.md"
+  if [ -f "$returned" ]; then
+    echo "The owner tested the MR of $1 and it did not pass. Read $returned, then follow 'Sent back by the owner' under 'After the handoff' of the jk-loop:work skill ($HOME/.claude/skills/jk-loop/skills/work/SKILL.md)."
+    return
+  fi
+  echo "The session was closed before the task ended. Continue the task from where you stopped."
+}
+
 resume_dead_workers() {
   local task repo wt session where
   while read -r task _; do
@@ -219,7 +228,7 @@ resume_dead_workers() {
     "$ORCA_BIN" alive "$wt" >/dev/null 2>&1 && continue
     DID=1
     SESSION_DENY=("${WORKER_DENY[@]}")
-    if where=$(open_session "loop $task" "$wt" "$session" "The session was closed before the task ended. Continue the task from where you stopped." --resume); then
+    if where=$(open_session "loop $task" "$wt" "$session" "$(resume_prompt "$task")" --resume); then
       log "## $NOW worker resumed $task — $where" ""
     else
       log "## $NOW worker resume FAILED — $task: $where" ""

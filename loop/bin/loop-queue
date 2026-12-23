@@ -1,0 +1,97 @@
+#!/bin/bash
+set -u
+
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+BIN="$LOOP_DIR/bin"
+[ -f "$LOOP_DIR/config.sh" ] && . "$LOOP_DIR/config.sh"
+STATE="$BIN/loop-state"
+SSH="${LOOP_SSH:-ssh}"
+SSH_OPTIONS="-o BatchMode=yes -o ConnectTimeout=5"
+
+usage() {
+  cat >&2 <<'USAGE'
+loop-queue holds the tasks whose open MR waits for the owner's own test. It merges and approves nothing.
+
+  loop-queue list                  one line per task, the longest wait first:
+                                   "<task> repo=<repo> ui=<yes|no> host=<helper or here> mr=<url> gate=<line of loop-watch>"
+                                   A task already handed to the merge rota is left out.
+  loop-queue back <task> <file>    the owner's test failed: <file> says what (- reads it from stdin). The task goes back to
+                                   working with no verdict, and its own Worker session opens again and reads the text, on
+                                   the machine that works the task.
+
+A Worker that is busy, or a task with no session or no worktree, is refused and nothing changes.
+USAGE
+  exit 2
+}
+
+die() { echo "loop-queue: $*" >&2; exit 1; }
+of_task() { "$STATE" get "$TASK" "$1" 2>/dev/null; }
+
+waiting_tasks() {
+  local task rest
+  while read -r task rest; do
+    case " $rest " in *" rota=yes "*) continue ;; esac
+    [ -n "$task" ] && echo "$(stat -c %Y "$LOOP_DIR/state/tickets/$task" 2>/dev/null || stat -f %m "$LOOP_DIR/state/tickets/$task") $task"
+  done < <("$STATE" list mr-open) | sort -n | cut -d' ' -f2
+}
+
+line_of() {
+  TASK="$1"
+  local ui host
+  ui=$(of_task ui) host=$(of_task host)
+  echo "$TASK repo=$(of_task repo) ui=${ui:-no} host=${host:-here} mr=$(of_task mr) gate=$("$BIN/loop-watch" "$TASK" 2>/dev/null | tail -n 1)"
+}
+
+cmd_list() {
+  local task tasks lines
+  [ -z "${LOOP_HELPERS:-}" ] || "$BIN/loop-remote" pull || true
+  tasks=$(waiting_tasks)
+  lines=$(mktemp -d) || die "no temporary folder"
+  for task in $tasks; do line_of "$task" > "$lines/$task" & done
+  wait
+  for task in $tasks; do cat "$lines/$task"; done
+  rm -rf "$lines"
+}
+
+target_of() {
+  local pair
+  for pair in ${LOOP_HELPERS:-}; do [ "${pair%%=*}" != "$1" ] || echo "${pair#*=}"; done
+}
+
+back_on_helper() {
+  local host="$1" text="$2" target
+  target=$(target_of "$host")
+  [ -n "$target" ] || die "no helper '$host' in LOOP_HELPERS"
+  "$SSH" $SSH_OPTIONS "$target" "bash -lc '\$HOME/loop/bin/loop-queue back $TASK -'" <<< "$text" || die "$host did not take $TASK back"
+  "$BIN/loop-remote" pull || echo "loop-queue: $host has $TASK, but its new state did not arrive here yet" >&2
+}
+
+back_here() {
+  local text="$1" folder agent
+  [ "$(of_task status)" = mr-open ] || die "$TASK is $(of_task status), not mr-open"
+  [ -n "$(of_task session)" ] || die "$TASK has no Worker session: fix it in your own session"
+  folder=$("$STATE" path "$(of_task repo)" "$TASK") && [ -d "$folder" ] || die "the worktree of $TASK is gone"
+  agent=$("$BIN/loop-orca" agent "loop $TASK") || die "cannot tell whether the Worker of $TASK is busy"
+  case "$agent" in working*) die "the Worker of $TASK is busy: tell it in its own session" ;; esac
+  printf '%s\n' "$text" > "$LOOP_DIR/state/owner-test-$TASK.md" || die "could not write the result of the test"
+  "$BIN/loop-orca" close "$folder" || die "could not close the idle session of $TASK"
+  "$STATE" set "$TASK" working rota= verdict= verdict_patch= verdict_notes= || die "could not set $TASK to working"
+  echo "$TASK is back with its Worker"
+  "$BIN/loop-next"
+}
+
+cmd_back() {
+  local text host
+  case "$TASK" in ""|*[!A-Za-z0-9_-]*|-*) die "bad task key '$TASK'" ;; esac
+  text=$(cat -- "$1") || die "cannot read $1"
+  [ -n "${text//[[:space:]]/}" ] || die "say what failed: $1 is empty"
+  of_task status >/dev/null || die "$TASK has no loop-state"
+  host=$(of_task host)
+  if [ -n "$host" ]; then back_on_helper "$host" "$text"; else back_here "$text"; fi
+}
+
+case "${1:-} $#" in
+  "list 1") cmd_list ;;
+  "back 3") TASK="$2"; cmd_back "$3" ;;
+  *) usage ;;
+esac

@@ -108,7 +108,7 @@ sweep_merged() {
   for task in $("$STATE" list merged | cut -d' ' -f1); do
     archive_task "$task"
     remove_merged_worktree "$task"
-    for file in "$LOOP_DIR/state/mr-draft-$task.md" "$LOOP_DIR/state/mr-body-$task.md"; do
+    for file in "$LOOP_DIR/state/mr-draft-$task.md" "$LOOP_DIR/state/mr-body-$task.md" "$LOOP_DIR/state/owner-test-$task.md"; do
       [ -f "$file" ] && remove "$file" "MR text of a merged task"
     done
     if older_than "$TICKETS/$task" "$TICKET_DAYS"; then

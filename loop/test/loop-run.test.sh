@@ -186,6 +186,11 @@ run_loop
 eq "a Worker whose session is gone is opened again" "$(grep -c '"loop EX-2"' "$FAKE_HOME/sessions.json")" "2"
 has "the Worker is resumed under its session id" "$FAKE_HOME/sessions.json" "[\"--resume\", \"$(state get EX-2 session)\""
 has "the resume is logged" "$LOG" "worker resumed EX-2"
+eq "it is told to go on" "$(session_field "loop EX-2" command | tail -n 1)" "The session was closed before the task ended. Continue the task from where you stopped."
+echo "the total is wrong" > "$LOOP/state/owner-test-EX-2.md"
+grep -v "loop EX-2" "$FAKE_HOME/terminals.tsv" > "$FAKE_HOME/terminals.tmp"; mv "$FAKE_HOME/terminals.tmp" "$FAKE_HOME/terminals.tsv"
+run_loop
+case "$(session_field "loop EX-2" command | tail -n 1)" in *"did not pass. Read $LOOP/state/owner-test-EX-2.md"*) ok ;; *) fail "a Worker the owner sent back reads what failed" ;; esac
 
 state set EX-2 mr-open
 has "a task's status is shown in the title of its terminal" "$FAKE_HOME/marks" "$(printf 'term_%s\tloop EX-2 · รอ verify' "$(grep "loop EX-2" "$FAKE_HOME/terminals.tsv" | cut -f3)")"
@@ -517,7 +522,7 @@ printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/tr
 mv "$BIN/orca" "$BIN/orca.away"
 touch "$FAKE_HOME/sessions-stay"; touch "$FAKE_HOME/.zshrc"
 run_loop
-eq "a Worker opens again in the terminal config.sh names" "$(grep -c '"loop EX-2"' "$FAKE_HOME/sessions.json")" "3"
+eq "a Worker opens again in the terminal config.sh names" "$(grep -c '"loop EX-2"' "$FAKE_HOME/sessions.json")" "4"
 has "the log names the terminal" "$LOG" "worker resumed EX-2 — pty session 'loop EX-2'"
 touch "$LOOP/state/terminals/pty/no-gui"
 run_loop

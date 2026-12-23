@@ -55,6 +55,7 @@ Each session opens as a tab in [Orca](https://orca.dev), or in the terminal `LOO
 | Pause or resume the chain | `/jk-loop:start stop`, then `/jk-loop:start resume` |
 | See every card by stage | `/jk-loop:board` |
 | Review a design | `/jk-loop:design-review <task>` |
+| Test the waiting MRs one by one | `/jk-loop:verify-next` |
 | Merge a verified MR | `/jk-loop:merge-approved <task>` |
 | Explain a card from its record | `/jk-loop:explain <task>` |
 
@@ -126,7 +127,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | Folder | Count | Holds |
 | :--- | :--- | :--- |
 | [skills/](skills) | 5 | Skills in three buckets: productivity, design, personal |
-| [plugins/jk-loop/](plugins/jk-loop) | 15 | The `jk-loop` plugin: the Loop skills, called as `/jk-loop:<name>` |
+| [plugins/jk-loop/](plugins/jk-loop) | 17 | The `jk-loop` plugin: the Loop skills, called as `/jk-loop:<name>` |
 | [claude/agents/](claude/agents) | 14 | Subagents, one folder per category |
 | [claude/rules/](claude/rules) | 7 | Code style, testing, explanation style, worktree commands, and three pstack rules |
 | [loop/](loop) | 23 | The Loop runner, its scripts, and their tests |
@@ -152,6 +153,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-mr` | Opening and editing the MR |
 | `loop-verdict` | Recording the verifier's verdict and checking that it is current |
 | `loop-watch` | Whether an MR is merge-ready: `READY`, `WAITING` or `BLOCKED` |
+| `loop-queue` | The MRs that wait for your own test, and sending one back to its Worker when it fails |
 | `loop-stalled` | Which tasks stand still, read-only |
 | `loop-why` | Why each card is not moving, who acts and what to do, by fixed rules and with no model |
 | `loop-merge` | The gates and the merge behind `/jk-loop:merge-approved` |
@@ -189,7 +191,7 @@ Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
 | jk-loop plugin | `jk-loop:setup` | Interviews you to set the Loop up on a new macOS, Linux or WSL2 machine |
 | jk-loop plugin | `jk-loop:start` | Starts a round or one task, and pauses or resumes the chain |
 | jk-loop plugin | `jk-loop:triage`, `jk-loop:design`, `jk-loop:work`, `jk-loop:review` | The Coordinator, the Designer, the Worker, and the Reviewer |
-| jk-loop plugin | `jk-loop:design-review`, `jk-loop:merge-approved`, `jk-loop:epic-mr`, `jk-loop:e2e` | Your gates: approve the design, merge the MR, send a finished Epic branch to the base, run browser e2e by hand |
+| jk-loop plugin | `jk-loop:design-review`, `jk-loop:verify-next`, `jk-loop:merge-approved`, `jk-loop:epic-mr`, `jk-loop:e2e` | Your gates: approve the design, merge the MR, send a finished Epic branch to the base, run browser e2e by hand |
 | jk-loop plugin | `jk-loop:summary`, `jk-loop:board`, `jk-loop:explain` | Read-only views: what ran, every task by stage, one task explained from its record |
 | jk-loop plugin | `jk-loop:sprint-test` | Tests the sprint's cards with headless Playwright, with a checklist and a result per card |
 | jk-loop plugin | `jk-loop:test-login` | Tests a page in a browser with Playwright, logged in to a local, dev or staging site with a stored test account, without showing the password |

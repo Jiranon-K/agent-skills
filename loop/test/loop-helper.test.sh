@@ -20,7 +20,7 @@ git init -q --bare "$TMP/web-app.git"
 make_machine() {
   local home="$TMP/$1" script
   mkdir -p "$home/loop/bin" "$home/loop/specs" "$home/loop/designs" "$home/.local/bin" "$home/.claude/hooks" "$home/.claude/projects"
-  for script in loop-run.sh loop-next loop-epic loop-state loop-spec loop-clean loop-why loop-claim loop-remote loop-push; do ln -s "$REPO/loop/bin/$script" "$home/loop/bin/$script"; done
+  for script in loop-run.sh loop-next loop-epic loop-state loop-spec loop-clean loop-why loop-claim loop-remote loop-push loop-queue; do ln -s "$REPO/loop/bin/$script" "$home/loop/bin/$script"; done
   git clone -q "$TMP/web-app.git" "$home/web-app" 2>/dev/null
   echo "web-app $home/web-app develop repo:web-app" > "$home/loop/repos"
   cp "$REPO/loop/config.example.sh" "$home/loop/config.sh"
@@ -30,6 +30,7 @@ make_machine() {
 tabs="$HOME/tabs"
 case "$1" in
   terminal) echo tmux ;;
+  agent) echo "done 5" ;;
   launch) echo "$3" >> "$tabs" ;;
   alive) grep -qxF -- "$2" "$tabs" 2>/dev/null ;;
   close) grep -vxF -- "$2" "$tabs" > "$tabs.new"; mv "$tabs.new" "$tabs" ;;
@@ -119,6 +120,17 @@ HERE="$TMP/main/.claude/projects/-book-web-app--claude-worktrees-EX-2/s1/subagen
 state main set EX-2 mr-open rota=yes
 on main "$TMP/main/loop/bin/loop-remote" pull
 eq "an unchanged ticket keeps what the main machine wrote" "$(state main get EX-2 rota)" "yes"
+echo "the button does nothing; it isn't \"saved\"" > "$TMP/failed.md"
+touch "$TMP/offline"
+on main "$TMP/main/loop/bin/loop-queue" back EX-2 "$TMP/failed.md" >/dev/null 2>&1; eq "a helper that does not answer takes nothing back" "$? $(state main get EX-2 status)" "1 mr-open"
+rm "$TMP/offline"
+touch "$TMP/book/loop/state/paused"
+on main "$TMP/main/loop/bin/loop-queue" back EX-2 "$TMP/failed.md" >/dev/null 2>&1; eq "a failed test goes back to the helper" "$? $(state book get EX-2 status)" "0 working"
+eq "the owner's words arrive unchanged" "$(cat "$TMP/book/loop/state/owner-test-EX-2.md")" "$(cat "$TMP/failed.md")"
+eq "the main machine sees it at work again, no longer with the rota" "$(state main get EX-2 host) $(state main get EX-2 status)$(state main get EX-2 rota)" "book working"
+round book
+has "the helper opens the Worker with the owner's words" "$TMP/book/loop/state/launch-loop-EX-2.sh" "owner-test-EX-2.md"
+rm "$TMP/book/loop/state/paused"
 state main set EX-2 merged
 state book set EX-2 mr-open mr=https://gitlab.example.com/t/web-app/-/merge_requests/8
 on main "$TMP/main/loop/bin/loop-remote" pull

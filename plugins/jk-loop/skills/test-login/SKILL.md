@@ -33,7 +33,7 @@ In a repo whose section of `~/Home/docs/repo-map.md` names `loop-e2e`, the local
 ## Log in (`full`, `test-data`)
 
 1. When the list says `no account`, follow "Add an account" first.
-2. Run `~/loop/bin/loop-login session <site>` as one plain command. A local site must answer first. It prints `session reused` or `logged in, session saved`: both are done. A login drops the account's other session, so this command is the only way to log in. When it fails, report its line and stop: one try only. On a machine without the macOS Keychain, the owner logs in by hand.
+2. Run `~/loop/bin/loop-login session <site>` as one plain command. A local site must answer first. It prints `session reused` or `logged in, session saved`: both are done. A login drops the account's other session, so this command is the only way to log in. When it fails, report its line and stop: one try only. On Linux it reads the account that `loop-login` sealed to that user and machine.
 3. After `logged in, session saved`, call `browser_close`: the next MCP call opens the browser with the new session. After `session reused`, nothing more.
 4. A test that lands on the login page midway means the session ended: run step 2 again.
 
@@ -49,4 +49,4 @@ Screenshots and Bruno output stay under `~/loop/state/`, outside the repo. They 
 
 ## Add an account
 
-Tell the owner in Thai that two windows will ask for the username and the password, and that the values go straight to the Keychain. Run `~/loop/bin/loop-login add <site>` in the background. When it ends, relay its line. Accounts go in through these windows, not through the chat.
+Tell the owner in Thai that two windows will ask for the username and the password, and that the values go straight to the Keychain. Run `~/loop/bin/loop-login add <site>` in the background. When it ends, relay its line. Accounts go in through these windows, not through the chat. On Linux there are no windows: the owner runs `loop-login add <site>` in their own terminal on that machine.

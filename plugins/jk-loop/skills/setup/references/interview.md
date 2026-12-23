@@ -46,7 +46,7 @@ Say what each one does before the yes. `wt-setup` brings local-only files into a
 | `glab-<host>` | `glab auth login --hostname <host>` | Once per host. When the account is shared, say that the owner label is what tells the MRs apart |
 | Playwright | `LOOP_PLAYWRIGHT` in `config.sh`: a checkout with Playwright and its Chromium installed (`npx playwright install chromium` there, after a yes), and one `LOOP_LOGIN_<site>` line per test site | Browser tests need it. Playwright MCP runs through `~/loop/bin/loop-mcp-browser`, registered at user scope as `playwright` (headless) and `playwright-window` |
 | Claude in Chrome | The extension in Chrome, signed in to the same Claude account | Optional: only a CAPTCHA and production with the owner logged in. Offer once |
-| test accounts | `~/loop/bin/loop-login add <site>` on macOS | Linux and WSL have no Keychain: the owner logs in by hand during a browser test |
+| test accounts | `~/loop/bin/loop-login add <site>` on macOS | the same command on Linux seals it with `systemd-creds`; on WSL the owner logs in by hand during a browser test |
 
 ## config
 

@@ -8,7 +8,7 @@
 | Ghostty | contract test passed (1.4) | no: it has no AppleScript there | no |
 | foot | no | contract test passed under headless sway (1.16); a real desktop not tried | not tried |
 | Notifications | Notification Center | `notify-send` when installed | none; read `/jk-loop:summary` |
-| Test accounts (`loop-login`) | Keychain | the owner logs in by hand | the owner logs in by hand |
+| Test accounts (`loop-login`) | Keychain | files sealed by `systemd-creds` | the owner logs in by hand |
 | Browser tests (Playwright) | yes | headless not tried with the Loop; a window needs a desktop | not tried |
 
 The scripts and their tests run on macOS and Ubuntu. A real Orca on Linux and on WSL has not been tried with the Loop yet: proof 3 of the skill decides, not this table.

@@ -32,7 +32,7 @@ Every terminal opens in the Orca workspace LOOP_ORCA_WORKSPACE (default ~/Home);
 All three can be set in $LOOP_DIR/config.sh. Without LOOP_ORCA the CLI is the one in the macOS app, then ORCA_CLI_COMMAND,
 then orca-ide: on Linux a bare `orca` is the GNOME screen reader.
 
-  loop-orca up                                    open Orca and wait until it answers
+  loop-orca up                                    open Orca and wait until it answers; an Orca server with no window counts
   loop-orca launch <name> <folder> <script>       open a terminal named <name> that runs <script>, recorded for <folder>
   loop-orca alive <folder>                        exit 0 and print the newest update time when an agent runs in a terminal of <folder>
   loop-orca agent <name>                          print "<state> <minutes since it changed>" of the agent in the newest terminal <name>, or "none"
@@ -49,9 +49,12 @@ die() { echo "loop-orca: $*" >&2; exit 1; }
 succeeded() { python3 -I -c 'import json, sys
 sys.exit(0 if json.load(sys.stdin).get("ok") else 1)' 2>/dev/null; }
 
+runs_headless() { "$ORCA" status --json 2>/dev/null | python3 -I -c 'import json, sys
+sys.exit(0 if json.load(sys.stdin)["result"]["runtime"]["reachable"] else 1)' 2>/dev/null; }
+
 cmd_up() {
   [ $# -eq 0 ] || usage
-  "$ORCA" open --json 2>/dev/null | succeeded || die "Orca did not start"
+  "$ORCA" open --json 2>/dev/null | succeeded || runs_headless || die "Orca did not start"
 }
 
 created_pane() { python3 -I -c 'import json, sys

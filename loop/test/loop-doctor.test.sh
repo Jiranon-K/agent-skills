@@ -103,6 +103,9 @@ has "an unknown release repo" "$("$DOCTOR" config)" "need config release-repo: '
 echo "gone $HOME/Home/gone main repo:gone" >> "$LOOP_DIR/repos"
 has "a repo with no checkout" "$("$DOCTOR" config)" "need config repo-gone: no git checkout"
 echo '{}' > "$HOME/.claude.json"
+echo '{"claudeAiMcpEverConnected": ["claude.ai Acme"]}' > "$HOME/.claude.json"
+has "a tracker that is a claude.ai connector" "$(sed 's/^WORKSPACE_MCP=.*/WORKSPACE_MCP="claude_ai_Acme"/' "$LOOP_DIR/config.sh" > "$LOOP_DIR/config.new"; cp "$LOOP_DIR/config.sh" "$LOOP_DIR/config.old"; mv "$LOOP_DIR/config.new" "$LOOP_DIR/config.sh"; "$DOCTOR" accounts; mv "$LOOP_DIR/config.old" "$LOOP_DIR/config.sh")" "ok   accounts tracker: MCP server claude_ai_Acme"
+echo '{}' > "$HOME/.claude.json"
 has "a tracker that is not added" "$("$DOCTOR" accounts)" "need accounts tracker: no MCP server 'acme-tracker'"
 has "a workspace Orca does not know" "$(LOOP_ORCA_WORKSPACE="$HOME/other" "$DOCTOR" orca)" "need orca workspace: Orca has no project"
 

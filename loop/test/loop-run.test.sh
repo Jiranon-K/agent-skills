@@ -467,6 +467,9 @@ lacks "no merge-back without a release repo" "$FAKE_HOME/triage-prompt.txt" "mer
 
 printf 'true\n' > "$TMP/probe.sh"
 orca() { HOME="$FAKE_HOME" LOOP_ORCA="$BIN/orca" "$LOOP/bin/loop-orca" "$@"; }
+printf '#!/bin/bash\ncase "$1" in status) echo "{\\"result\\": {\\"runtime\\": {\\"reachable\\": $(cat "%s/reachable")}}}" ;; *) echo "{\\"ok\\": false}" ;; esac\n' "$TMP" > "$TMP/headless"; chmod +x "$TMP/headless"
+echo true > "$TMP/reachable"; HOME="$FAKE_HOME" LOOP_ORCA="$TMP/headless" "$LOOP/bin/loop-orca" up 2>/dev/null && ok || fail "an Orca server with no window counts as up"
+echo false > "$TMP/reachable"; HOME="$FAKE_HOME" LOOP_ORCA="$TMP/headless" "$LOOP/bin/loop-orca" up 2>/dev/null && fail "an Orca that does not answer is not up" || ok
 LOOP_ORCA_WORKSPACE="$TMP/elsewhere" orca launch "probe" "$TMP/outside" "$TMP/probe.sh"
 has "LOOP_ORCA_WORKSPACE names the Orca workspace" "$FAKE_HOME/terminals.tsv" "probe"$'\t'"$TMP/elsewhere"$'\t'
 orca alive "$TMP/outside" > /dev/null && ok || fail "a launched folder is alive"

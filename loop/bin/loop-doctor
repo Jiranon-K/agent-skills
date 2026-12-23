@@ -216,9 +216,11 @@ check_tracker() {
   local name
   name=$(setting WORKSPACE_MCP)
   [ -n "$name" ] || { say need tracker "WORKSPACE_MCP is empty in config.sh"; return; }
-  if python3 -I -c 'import json, sys
-sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1])).get("mcpServers", {}) else 1)' "$HOME/.claude.json" "$name" 2>/dev/null; then
-    say ok tracker "MCP server $name at user scope"
+  if python3 -I -c 'import json, re, sys
+settings = json.load(open(sys.argv[1]))
+connectors = [re.sub(r"[^A-Za-z0-9_-]", "_", name) for name in settings.get("claudeAiMcpEverConnected", [])]
+sys.exit(0 if sys.argv[2] in settings.get("mcpServers", {}) or sys.argv[2] in connectors else 1)' "$HOME/.claude.json" "$name" 2>/dev/null; then
+    say ok tracker "MCP server $name"
     return
   fi
   say need tracker "no MCP server '$name' at user scope"

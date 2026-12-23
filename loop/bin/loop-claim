@@ -46,12 +46,15 @@ git_store() {
 }
 
 load() {
-  local answer
-  answer=$(git_store ls-remote "$REMOTE" "$REFS/$TASK" 2>/dev/null) || unknown
-  OLD="${answer%%$'\t'*}" STATE="" OWNER="" UNTIL=0
-  [ -n "$OLD" ] || return 0
-  git_store cat-file -e "$OLD^{tree}" 2>/dev/null || git_store fetch -q --no-write-fetch-head "$REMOTE" "$REFS/$TASK" 2>/dev/null
-  git_store cat-file -e "$OLD^{tree}" 2>/dev/null || unknown
+  local answer try
+  for try in 1 2 3; do
+    answer=$(git_store ls-remote "$REMOTE" "$REFS/$TASK" 2>/dev/null) || unknown
+    OLD="${answer%%$'\t'*}" STATE="" OWNER="" UNTIL=0
+    [ -n "$OLD" ] || return 0
+    git_store cat-file -e "$OLD^{tree}" 2>/dev/null || git_store fetch -q --no-write-fetch-head "$REMOTE" "$REFS/$TASK" 2>/dev/null
+    git_store cat-file -e "$OLD^{tree}" 2>/dev/null && break
+    [ "$try" -lt 3 ] || unknown
+  done
   read -r STATE OWNER UNTIL _ < <(git_store log -1 --format=%s "$OLD")
 }
 

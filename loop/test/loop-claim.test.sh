@@ -70,6 +70,14 @@ for round in 1 2 3 4 5 6 7 8; do
   for host in alpha beta; do [ -e "$TMP/won-$host" ] && on "$host" free EX-3; done
 done
 
+mkdir -p "$TMP/bin"
+printf '#!/bin/bash\ncase " $* " in *" fetch "*) [ -e "%s/raced" ] || { touch "%s/raced"; exit 1; } ;; esac\nexec "%s" "$@"\n' "$TMP" "$TMP" "$(command -v git)" > "$TMP/bin/git"
+chmod +x "$TMP/bin/git"
+exits 0 "a card is offered again" on main offer EX-5 web-app low
+PATH="$TMP/bin:$PATH" exits 0 "a ref that changed while it was read is read again" on alpha take EX-5
+[ -e "$TMP/raced" ] && ok || fail "the changed ref was not reached"
+on alpha free EX-5
+
 mv "$LOOP_CLAIM_REMOTE" "$TMP/away.git"
 for verb in take check renew withdraw free; do exits 3 "$verb says when the store gives no answer" on alpha "$verb" EX-3; done
 exits 3 "list says when the store gives no answer" on alpha list

@@ -76,6 +76,22 @@ preview EX-1 >/dev/null
 preview stop EX-1 >/dev/null
 eq "an existing worktree is reused" "$(grep -c . "$FAKE_HOME/wt-setup-calls")" "1"
 
+git init -q --bare "$TMP/origin.git"
+git -C "$MAIN" remote add origin "$TMP/origin.git"
+git -C "$MAIN" branch fix/EX-3
+git -C "$MAIN" push -q origin fix/EX-3
+state set EX-3 mr-open host=helper repo=web-app branch=fix/EX-3
+echo 'LOOP_DEV_web_app="git log -1 --format=%s"' > "$LOOP/config.sh"
+eq "a helper's card opens on its branch" "$(preview here EX-3)" "init"
+git clone -q -b fix/EX-3 "$TMP/origin.git" "$TMP/helper"
+git -C "$TMP/helper" commit -q --allow-empty -m "fixed on the helper"
+git -C "$TMP/helper" push -q origin fix/EX-3
+eq "a helper's card follows a later push" "$(preview here EX-3)" "fixed on the helper"
+git -C "$TMP/helper" commit -q --amend --allow-empty -m rewritten
+git -C "$TMP/helper" push -q --force origin fix/EX-3
+preview here EX-3 >/dev/null && fail "old code of a helper's card is not shown" || ok
+echo 'LOOP_DEV_web_app="sleep 60"' > "$LOOP/config.sh"
+
 state set EX-2 mr-open repo=web-app branch=fix/EX-2-gone
 preview EX-2 >/dev/null && fail "a branch that exists nowhere is refused" || ok
 

@@ -18,7 +18,7 @@ task's Worker can check the change in a browser.
 
 It reads the task's repo and branch from loop-state, recreates the worktree at
 `loop-state path <repo> <task>` if it was removed, links the
-local files with wt-setup, and runs the repo's dev command there. The dev command is LOOP_DEV_<repo key> in $LOOP_DIR/config.sh,
+local files with wt-setup, brings a card of a helper machine up to origin, and runs the repo's dev command there. The dev command is LOOP_DEV_<repo key> in $LOOP_DIR/config.sh,
 with every character of the key that is not a letter or digit written as "_".
 
 A session runs "here" as a background command to keep the server inside itself.
@@ -38,6 +38,12 @@ ensure_worktree() {
   git -C "$MAIN" worktree add "$WT" "$BRANCH" >/dev/null 2>&1 || die "could not create $WT on $BRANCH"
   "$HOME/.claude/hooks/wt-setup" "$WT" >/dev/null 2>&1 \
     || echo "loop-preview: wt-setup failed for $WT (local files not linked)" >&2
+}
+
+follow_helper() {
+  [ -n "$("$STATE" get "$TASK" host 2>/dev/null)" ] || return 0
+  git -C "$WT" fetch -q origin "$BRANCH" >/dev/null 2>&1 || die "could not fetch $BRANCH, so the newest commits of the helper are unknown"
+  git -C "$WT" merge -q --ff-only FETCH_HEAD >/dev/null 2>&1 || die "$WT cannot fast-forward to origin/$BRANCH"
 }
 
 start_detached() {
@@ -100,11 +106,12 @@ DEV="${!DEV_VAR:-}"
 [ -n "$DEV" ] || die "no dev command for $REPO (set $DEV_VAR in $CONFIG)"
 WT=$("$STATE" path "$REPO" "$TASK") || die "no worktree path for $TASK"
 
+ensure_worktree
+follow_helper
 if server_pid >/dev/null; then
   echo "dev server of $TASK is already running: $DEV in $WT"
   exit 0
 fi
-ensure_worktree
 [ "$ACTION" = here ] && run_here
 mkdir -p "$(dirname "$PID_FILE")"
 start_detached || die "the dev server did not start (see $LOG_FILE)"

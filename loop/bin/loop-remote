@@ -13,6 +13,7 @@ usage() {
 loop-remote brings the results of the helper machines to the main one, over SSH.
 
   loop-remote pull            copy each helper's ticket states, screenshots and verifier transcripts here
+  loop-remote awake           exit 0 when a helper answers now
   loop-remote status          what each helper has: its tickets and its live sessions
   loop-remote attach <host>   watch and type in the sessions of a helper (tmux; leave with Ctrl-b d)
   loop-remote export          helper side: write that evidence to stdout as a tar
@@ -88,6 +89,12 @@ cmd_pull() {
   return "$status"
 }
 
+cmd_awake() {
+  local host target
+  while read -r host target; do "$SSH" $SSH_OPTIONS "$target" true < /dev/null > /dev/null 2>&1 && return 0; done < <(targets)
+  return 1
+}
+
 cmd_status() {
   local host target status=0
   while read -r host target; do
@@ -107,6 +114,7 @@ cmd_attach() {
 
 case "${1:-} $#" in
   "pull 1") cmd_pull ;;
+  "awake 1") cmd_awake ;;
   "status 1") cmd_status ;;
   "attach 2") cmd_attach "$2" ;;
   "export 1") export_evidence ;;

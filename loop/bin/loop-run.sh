@@ -554,9 +554,14 @@ take_offers() {
 on_origin() { git -C "$1" ls-remote --exit-code --heads origin "loop/$(echo "$2" | tr '[:upper:]' '[:lower:]')" >/dev/null 2>&1; }
 
 read_offers() {
-  OFFERS="" OFFERS_KNOWN=no
+  OFFERS="" OFFERS_KNOWN=no HELPER_AWAKE=no
   [ -n "$HELPERS" ] || return 0
-  WHY=$("$LOOP_DIR/bin/loop-remote" pull 2>&1) || log "## $NOW helpers: $WHY"
+  if "$LOOP_DIR/bin/loop-remote" awake; then
+    HELPER_AWAKE=yes
+    WHY=$("$LOOP_DIR/bin/loop-remote" pull 2>&1) || log "## $NOW helpers: $WHY"
+  else
+    log "## $NOW helpers: none answers, so every card is worked here"
+  fi
   if OFFERS=$("$CLAIM" list 2>&1); then OFFERS_KNOWN=yes; return; fi
   log "## $NOW helpers: ${OFFERS#loop-claim: }; no card is offered this round"
   OFFERS=""
@@ -565,7 +570,8 @@ read_offers() {
 take_back_lapsed() {
   local task state holder left repo risk epics repo_dir
   while read -r task state holder left repo risk epics; do
-    [ -n "$task" ] && [ "$left" -le 0 ] || continue
+    [ -n "$task" ] || continue
+    [ "$left" -le 0 ] || { [ "$state" = offered ] && [ "$HELPER_AWAKE" = no ]; } || continue
     case "$("$STATE" get "$task" status 2>/dev/null)" in ""|working) ;; *) continue ;; esac
     read -r repo_dir _ < <("$STATE" repo "$repo" 2>/dev/null) || continue
     if on_origin "$repo_dir" "$task"; then
@@ -576,7 +582,7 @@ take_back_lapsed() {
     "$CLAIM" withdraw "$task" >/dev/null 2>&1 || continue
     [ -z "$("$STATE" get "$task" host 2>/dev/null)" ] || "$STATE" drop "$task"
     OFFERS=$(printf '%s\n' "$OFFERS" | grep -v "^$task ")
-    log "## $NOW $task taken back from the helpers ($state by $holder, lapsed)"
+    log "## $NOW $task taken back from the helpers ($state by $holder)"
     [ "$epics" = - ] && epics=""
     start_worker "$task" "$repo" "$risk" "$epics"
     [ "$("$STATE" get "$task" status 2>/dev/null)" = working ] && SLOTS=$((SLOTS - 1))
@@ -586,7 +592,7 @@ take_back_lapsed() {
 count_helper_free() {
   local task repo busy=0
   HELPER_FREE=0
-  [ "$OFFERS_KNOWN" = yes ] && [ "${TRIAGE_ONLY:-0}" != 1 ] || return 0
+  [ "$OFFERS_KNOWN" = yes ] && [ "$HELPER_AWAKE" = yes ] && [ "${TRIAGE_ONLY:-0}" != 1 ] || return 0
   while read -r task _ _ _ repo _; do
     [ -n "$task" ] || continue
     case "$("$STATE" get "$task" status 2>/dev/null)" in

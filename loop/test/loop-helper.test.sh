@@ -160,6 +160,20 @@ round main
 eq "a card whose branch is on origin is not started again" "$(state main get EX-6 host)" "book"
 has "and the log says why" "$MAIN_LOG" "EX-6 stays with book"
 
+on book "$TMP/book/loop/bin/loop-claim" free EX-6
+state main set EX-6 mr-open 2>/dev/null
+approve EX-20; approve EX-21; approve EX-22; picks EX-20 EX-21
+round main
+eq "a helper that answers is offered the next card" "$(claims)" "EX-21 offered main"
+touch "$TMP/offline"
+state main set EX-20 mr-open
+picks EX-22
+round main
+eq "an offer nobody took comes back at once when no helper answers" "$(state main get EX-21 status) $(claims)" "working "
+has "a card is not offered to a helper that does not answer" "$MAIN_LOG" "worker skipped — EX-22: no free Worker slot"
+has "the log says no helper answers" "$MAIN_LOG" "helpers: none answers, so every card is worked here"
+rm "$TMP/offline"
+state main set EX-21 mr-open
 mv "$TMP/claims.git" "$TMP/away.git"
 approve EX-7; picks EX-7
 round main

@@ -301,6 +301,32 @@ OUT=$(run EX-5)
 eq "an Epic merge names the merge commit" "$(printf '%s\n' "$OUT" | tail -n 1)" "merged abc123 $SELF_URL"
 has "an Epic merge is a squash through glab" "$(cat "$CALLS")" "mr merge 7 -R git.example.com/team/web-app --squash --remove-source-branch"
 eq "an Epic merge pushes nothing to the Epic branch" "$(git -C "$ORIGIN" rev-parse epic/ex-1-thing)" "$(git -C "$ORIGIN" rev-parse staging)"
+cp "$TMP/bin/glab" "$TMP/glab.plain"
+cat > "$TMP/bin/glab" <<GLAB
+#!/bin/bash
+case "\$*" in
+  *"/pipelines/55/jobs"*) echo '[{"id": 8, "name": "deploy-preview"}, {"id": 9, "name": "review-gate"}]' ;;
+  *"/jobs/9/play"*) printf '%s\n' "\$*" >> "$CALLS"; sed -i.bak "s/\"manual\"/\"\$(cat "$TMP/after-play")\"/" "$MR_JSON" ;;
+  *) exec "$TMP/glab.plain" "\$@" ;;
+esac
+GLAB
+export LOOP_MERGE_GATE_POLL=0
+manual_mr() {
+  rm -f "$MR_JSON.merged"
+  mr_into epic/ex-1-thing
+  python3 -I -c 'import json,sys; m=json.load(open(sys.argv[1])); m["head_pipeline"]={"id": 55, "status": sys.argv[2]}; json.dump(m, open(sys.argv[1],"w"))' "$MR_JSON" "$1"
+  reviews
+}
+manual_mr manual
+echo success > "$TMP/after-play"
+eq "an Epic merge plays the review gate and merges once it is green" "$(run EX-5 | tail -n 1)" "merged abc123 $SELF_URL"
+has "the gate is played on the MR's pipeline" "$(cat "$CALLS")" "projects/1/jobs/9/play"
+manual_mr manual
+echo failed > "$TMP/after-play"
+has "a gate that fails refuses the merge" "$(run EX-5)" "refused: the head pipeline of MR !7 is failed"
+case "$(cat "$CALLS")" in *"mr merge"*|*"mr update"*) fail "a failed gate leaves the MR as it was" ;; *) ok ;; esac
+manual_mr running
+has "a pipeline that does not end refuses the merge" "$(LOOP_MERGE_GATE_WAIT=0 run EX-5)" "refused: the head pipeline of MR !7 is still running"
 unset LOOP_ROTA_REPOS
 
 echo "pass $PASS fail $FAIL"

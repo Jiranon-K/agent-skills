@@ -7,6 +7,9 @@ STATE="$LOOP_DIR/bin/loop-state"
 LOCAL_MERGE_HOST="${LOOP_LOCAL_MERGE_HOST:-gitlab.com}"
 WAIT_SECONDS="${LOOP_MERGE_WAIT:-60}"
 ROTA_REPOS=" ${LOOP_ROTA_REPOS:-} "
+GATE_JOB="${LOOP_SYNC_GATE_JOB:-review-gate}"
+GATE_WAIT="${LOOP_MERGE_GATE_WAIT:-540}"
+GATE_POLL="${LOOP_MERGE_GATE_POLL:-15}"
 OWNER_LABEL=$(printf '%s\n' "${LOOP_MR_LABELS:-}" | tr ',' '\n' | grep -m1 '^owner:')
 
 usage() {
@@ -19,6 +22,7 @@ loop-merge merges the open MR of one Loop task the way /jk-loop:merge-approved d
 It reads repo, branch and MR from loop-state and needs status=mr-open.
 A repo in LOOP_ROTA_REPOS also needs the two review notes at the MR head, and an MR into the repo's
 base is handed to the team's merge rota instead of merged: needs:human-verify goes, one note is posted.
+Into an Epic branch of such a repo it plays the manual review-gate job and waits up to 9 minutes for a green pipeline.
 The last line is "merged <merge sha> <MR URL>", "ready-for-rota <MR URL>" or "refused: <reason>".
 USAGE
   exit 2
@@ -176,6 +180,34 @@ hand_to_rota() {
   echo "ready-for-rota $MR_URL"
 }
 
+play_review_gate() {
+  local jobs job
+  jobs="projects/$(mr_field project_id)/pipelines/$1/jobs"
+  job=$(glab api "$jobs?scope[]=manual" --hostname "$HOST" 2>/dev/null | python3 -I -c '
+import json, sys
+print(next((job["id"] for job in json.load(sys.stdin) if job.get("name") == sys.argv[1]), ""))' "$GATE_JOB" 2>/dev/null)
+  [ -n "$job" ] || refuse "the pipeline of MR !$IID waits for a manual job other than $GATE_JOB"
+  glab api "projects/$(mr_field project_id)/jobs/$job/play" --hostname "$HOST" --method POST >/dev/null 2>&1 || refuse "could not play $GATE_JOB of MR !$IID"
+}
+
+wait_green() {
+  local deadline=$(( $(date +%s) + GATE_WAIT )) head played="" pipeline
+  is_rota_repo || return 0
+  head=$(mr_field sha)
+  while :; do
+    [ "$(mr_field sha)" = "$head" ] || refuse "MR !$IID got a new commit while its pipeline ran: run loop-merge $TASK again"
+    pipeline=$(mr_field head_pipeline.id)
+    case "$(mr_field head_pipeline.status)" in
+      success|"") return 0 ;;
+      failed|canceled|skipped) refuse "the head pipeline of MR !$IID is $(mr_field head_pipeline.status)" ;;
+      manual) [ "$played" = "$pipeline" ] || { play_review_gate "$pipeline"; played="$pipeline"; } ;;
+    esac
+    [ "$(date +%s)" -lt "$deadline" ] || refuse "the head pipeline of MR !$IID is still running: run loop-merge $TASK again when it is green"
+    sleep "$GATE_POLL"
+    load_mr
+  done
+}
+
 wait_merged() {
   local waited=0
   while :; do
@@ -279,5 +311,6 @@ if [ "$dry" -eq 1 ]; then
   exit 0
 fi
 hands_to_rota && { hand_to_rota; exit 0; }
+wait_green
 mark_ready
 if [ "$HOST" = "$LOCAL_MERGE_HOST" ]; then merge_locally; else merge_on_gitlab; fi

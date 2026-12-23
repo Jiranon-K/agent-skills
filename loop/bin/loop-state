@@ -3,7 +3,7 @@
 # loop-run.sh and the loop skills call this instead of reading ~/loop/state/tickets/ themselves.
 #
 #   loop-state repo <repo>                           "<main checkout> <base branch>" from $LOOP_DIR/repos
-#   loop-state base <repo> [<key>[,<key>...]]        the branch a task cuts from and merges into: the Epic branch that $LOOP_DIR/epics maps one of the keys to, origin has, and only when origin/<repo base> holds a file .epic-branch and that Epic branch has not landed; else the repo's base branch
+#   loop-state base <repo> [<key>[,<key>...]]        the branch a task cuts from and merges into: the first Epic branch of one of the keys that origin has and that has not landed ($LOOP_DIR/epics may name it, else any epic/<key>-*), only for a repo in LOOP_EPIC_REPOS or whose base holds a file .epic-branch; else the repo's base branch. Exit 1 when origin gives no answer
 #   loop-state landed <ticket>                       "yes" when the ticket's Epic branch is merged into the repo's base at the tip it has now, else "no"
 #   loop-state target <ticket>                       the base a ticket was started on (its base key), else its repo's base branch
 #   loop-state path <repo> <ticket>                  worktree path for a ticket: <main checkout>/.claude/worktrees/<ticket> (or its old wt= slot)
@@ -40,6 +40,20 @@ cmd_repo() {
   echo "$line"
 }
 
+collects_epics() {
+  local repos
+  repos=$([ -f "$LOOP_DIR/config.sh" ] && . "$LOOP_DIR/config.sh" && echo "${LOOP_EPIC_REPOS:-}")
+  is_one_of "$1" "$repos" || has_epic_marker "$2" "$3"
+}
+
+epic_branches_of() {
+  local key="$1" heads="$2" prefix
+  prefix="epic/$(echo "$key" | tr '[:upper:]' '[:lower:]')-"
+  { [ -f "$EPICS" ] && awk -v key="$key" '$1 == key && $2 ~ /^epic\// { print $2 }' "$EPICS"
+    printf '%s\n' "$heads" | awk -v prefix="$prefix" 'index($0, prefix) == 1' | sort -V
+  } | awk 'NR == FNR { on_origin[$0] = 1; next } on_origin[$0] && !seen[$0]++' <(printf '%s\n' "$heads") -
+}
+
 has_epic_marker() {
   git -C "$1" fetch -q origin "$2" >/dev/null 2>&1
   git -C "$1" cat-file -e "origin/$2:.epic-branch" >/dev/null 2>&1
@@ -70,16 +84,17 @@ cmd_landed() {
 
 cmd_base() {
   [ $# -ge 1 ] && [ $# -le 2 ] || die "usage: base <repo> [<key>[,<key>...]]"
-  local dir key branch keys="${2:-}"
+  local dir key branch heads keys="${2:-}"
   dir=$(cmd_repo "$1") || exit 1
-  [ -z "$keys" ] || has_epic_marker "${dir% *}" "${dir#* }" || keys=""
+  [ -z "$keys" ] || collects_epics "$1" "${dir% *}" "${dir#* }" || keys=""
+  [ -z "$keys" ] || heads=$(git -C "${dir% *}" ls-remote --heads origin 'refs/heads/epic/*' 2>/dev/null) || die "origin of $1 gave no answer, so its Epic branches are unknown"
+  heads=$(printf '%s\n' "${heads:-}" | sed -n 's|^.*refs/heads/||p')
   for key in ${keys//,/ }; do
-    branch=$([ -f "$EPICS" ] && awk -v key="${key}" '$1 == key && $2 ~ /^epic\// { print $2; exit }' "$EPICS")
-    [ -n "$branch" ] || continue
-    git -C "${dir% *}" ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1 || continue
-    epic_landed "${dir% *}" "$1" "$branch" "${dir#* }" && continue
-    echo "$branch"
-    return
+    for branch in $(epic_branches_of "$key" "$heads"); do
+      epic_landed "${dir% *}" "$1" "$branch" "${dir#* }" && continue
+      echo "$branch"
+      return
+    done
   done
   echo "${dir#* }"
 }

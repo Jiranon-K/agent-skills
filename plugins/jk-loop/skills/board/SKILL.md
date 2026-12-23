@@ -73,12 +73,12 @@ Add one mismatch line per case, saying what each source says and the command to 
 
 ## 3b. Epic promotion
 
-For each line `<epic key> <epic branch>` of `~/loop/epics` whose key is a sprint key or the `part-of:` target of a sprint task, find out whether the Epic branch is ready to merge into the base. Skip the section when no Epic qualifies.
+For each Epic branch that is the `base=` of a `loop-state` task or a line `<epic key> <epic branch>` of `~/loop/epics` (the key is the start of the branch name: `epic/pb-26-…` is `PB-26`), and that has a sprint task, find out whether the Epic branch is ready to merge into the base. Skip the section when no Epic qualifies.
 
 - **Bill of materials**: the Epic's cards are the `loop-state` tasks with `base=<epic branch>`, plus the sprint tasks labelled `part-of:<epic key>` or `part-of:<a key labelled part-of:<epic key>>`. Its repos are those cards' repos plus the `repo:` labels of the Epic card. Keep each card's Workspace status and, from step 1, its `loop-state` status and MR state.
 - **Integration drift**, per repo, in one message: `git -C <main checkout> fetch origin <base> <epic branch>`, then `git -C <main checkout> cherry origin/<base> origin/<epic branch>` and count the `+` lines (commits not yet in the base), and `git -C <main checkout> rev-list --count origin/<epic branch>..origin/<base>` (commits the base has that the Epic lacks). A repo with no Epic branch on origin shows `ไม่มี branch`. A failed call is a mismatch line, never a guess.
 - **Promotion readiness**, one of:
-  - `ready`: every card is in the space's "After merge" status or `loop-state` `merged`, no MR into the Epic branch is open, and at least one repo has drift above 0. Next: say which repos need an MR `<epic branch> → <base>`, and that the merge rota merges it, never the owner.
+  - `ready`: every card is in the space's "After merge" status or `loop-state` `merged`, no MR into the Epic branch is open, and at least one repo has drift above 0. Next: `/jk-loop:epic-mr <epic key>` opens the MR `<epic branch> → <base>` in the repos that need one, and the merge rota merges it, never the owner.
   - `blocked`: some card is not finished. List the **critical path**: the unfinished cards, backend parts before the website parts that need them, then by stage from step 2 (the furthest along first).
   - `เข้าแล้ว`: every repo has drift 0. Nothing to do.
 

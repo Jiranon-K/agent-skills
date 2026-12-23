@@ -309,12 +309,21 @@ rota_wip() {
   echo "$total"
 }
 
+on_another_epic() {
+  local target
+  target=$("$STATE" target "$1" 2>/dev/null)
+  case "$target" in epic/*) ;; *) return 1 ;; esac
+  case ",$(echo "$2" | tr '[:upper:]' '[:lower:]')," in *",$(echo "$target" | sed -E 's|^epic/([a-z]+-[0-9]+).*|\1|'),"*) return 1 ;; esac
+  [ "$("$STATE" landed "$1" 2>/dev/null)" != yes ]
+}
+
 blocker_unfinished() {
   local blocker status
   for blocker in ${1//,/ }; do
     status=$("$STATE" get "$blocker" status 2>/dev/null)
     if [ -n "$status" ] && [ "$status" != merged ]; then echo "$blocker"; return 0; fi
     if printf '%s\n' "$PICKS" | grep -q "^$blocker "; then echo "$blocker"; return 0; fi
+    if [ "$status" = merged ] && on_another_epic "$blocker" "${2:-}"; then echo "$blocker (on another Epic branch)"; return 0; fi
   done
   return 1
 }
@@ -418,6 +427,14 @@ background_sync() {
   case "$out" in merged*|"up to date"*) "$LOOP_DIR/bin/loop-next" >/dev/null ;; esac
 }
 
+epic_key_of() {
+  local key
+  for key in ${2//,/ }; do
+    case "$1" in "epic/$(echo "$key" | tr '[:upper:]' '[:lower:]')-"*) echo "$key"; return ;; esac
+  done
+  echo "${2%%,*}"
+}
+
 sync_epic() {
   local task="$1" repo="$2" repo_dir="$3" base="$4" repo_base="$5" epic="$6" behind running
   [ "$base" != "$repo_base" ] || return 0
@@ -463,13 +480,17 @@ start_worker() {
     return
   fi
 
-  base=$("$STATE" base "$repo" "$epic_keys")
+  if ! base=$("$STATE" base "$repo" "$epic_keys" 2>&1); then
+    log "## $NOW worker skipped — $task: ${base#loop-state: }"
+    DID=1
+    return
+  fi
   if ! git -C "$repo_dir" fetch -q origin "$base" "$repo_base" 2>/dev/null; then
     log "## $NOW worker FAILED — $task: could not fetch $base of $repo"
     DID=1
     return
   fi
-  if ! sync_epic "$task" "$repo" "$repo_dir" "$base" "$repo_base" "${epic_keys%%,*}"; then
+  if ! sync_epic "$task" "$repo" "$repo_dir" "$base" "$repo_base" "$(epic_key_of "$base" "$epic_keys")"; then
     return
   fi
 
@@ -803,7 +824,7 @@ fi
 STARTED=0
 while read -r TASK REPO RISK EXTRAS; do
   [ -z "$TASK" ] && continue
-  if BLOCKER=$(blocker_unfinished "$(pick_value "$EXTRAS" after)"); then
+  if BLOCKER=$(blocker_unfinished "$(pick_value "$EXTRAS" after)" "$(pick_value "$EXTRAS" epic)"); then
     log "## $NOW worker skipped — $TASK: its blocker $BLOCKER is not merged"
     continue
   fi
@@ -815,6 +836,13 @@ while read -r TASK REPO RISK EXTRAS; do
     notify "อ่าน MR ของ $REPO ไม่ได้ $TASK จึงรอ"
     continue
   fi
+  if ! WHY=$("$LOOP_DIR/bin/loop-epic" ensure "$REPO" "$(pick_value "$EXTRAS" epic)" "$(pick_value "$EXTRAS" epic-name)" 2>&1); then
+    DID=1
+    log "## $NOW worker skipped — $TASK: ${WHY#loop-epic: }"
+    notify "$TASK ยังไม่มี Epic branch"
+    continue
+  fi
+  case "$WHY" in created*) DID=1; log "## $NOW Epic branch — $TASK: $WHY" ;; esac
   if is_rota_repo "$REPO"; then
     read -r _ REPO_BASE < <("$STATE" repo "$REPO")
     PICK_BASE=$("$STATE" base "$REPO" "$(pick_value "$EXTRAS" epic)")

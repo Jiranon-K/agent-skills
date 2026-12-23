@@ -155,6 +155,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-stalled` | Which tasks stand still, read-only |
 | `loop-why` | Why each card is not moving, who acts and what to do, by fixed rules and with no model |
 | `loop-merge` | The gates and the merge behind `/jk-loop:merge-approved` |
+| `loop-epic` | Finding or making the Epic branch of a card, and opening the MR that takes a finished Epic branch to the base |
 | `loop-duty` | Telling the person on merge duty: sets them as the MR's reviewer and says when the MR needs the label `dev-ready` |
 | `loop-sync-epic` | The MR that brings the base branch into an Epic branch before the next card; `--merge` waits for a green pipeline and merges it |
 | `loop-sync-base` | Merges the base into a task's own branch so a Worker resolves its conflict, in merge-rota repos only; never pushes |
@@ -188,7 +189,7 @@ Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
 | jk-loop plugin | `jk-loop:setup` | Interviews you to set the Loop up on a new macOS, Linux or WSL2 machine |
 | jk-loop plugin | `jk-loop:start` | Starts a round or one task, and pauses or resumes the chain |
 | jk-loop plugin | `jk-loop:triage`, `jk-loop:design`, `jk-loop:work`, `jk-loop:review` | The Coordinator, the Designer, the Worker, and the Reviewer |
-| jk-loop plugin | `jk-loop:design-review`, `jk-loop:merge-approved`, `jk-loop:e2e` | Your gates: approve the design, merge the MR, run browser e2e by hand |
+| jk-loop plugin | `jk-loop:design-review`, `jk-loop:merge-approved`, `jk-loop:epic-mr`, `jk-loop:e2e` | Your gates: approve the design, merge the MR, send a finished Epic branch to the base, run browser e2e by hand |
 | jk-loop plugin | `jk-loop:summary`, `jk-loop:board`, `jk-loop:explain` | Read-only views: what ran, every task by stage, one task explained from its record |
 | jk-loop plugin | `jk-loop:sprint-test` | Tests the sprint's cards with headless Playwright, with a checklist and a result per card |
 | jk-loop plugin | `jk-loop:test-login` | Tests a page in a browser with Playwright, logged in to a local, dev or staging site with a stored test account, without showing the password |

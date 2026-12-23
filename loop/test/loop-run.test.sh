@@ -18,7 +18,7 @@ FAKE_HOME="$TMP/home"
 BIN="$FAKE_HOME/.local/bin"
 LOOP="$FAKE_HOME/loop"
 mkdir -p "$BIN" "$LOOP/bin" "$LOOP/specs" "$FAKE_HOME/.claude/plugins/cache/market/pstack/1.0.0/skills"
-for script in loop-run.sh loop-next loop-state loop-spec loop-clean loop-orca loop-why; do ln -s "$REPO/loop/bin/$script" "$LOOP/bin/$script"; done
+for script in loop-run.sh loop-next loop-state loop-spec loop-clean loop-orca loop-why loop-epic; do ln -s "$REPO/loop/bin/$script" "$LOOP/bin/$script"; done
 cp "$REPO/loop/config.example.sh" "$LOOP/config.sh"
 
 git init -q --bare "$TMP/origin.git"
@@ -303,6 +303,27 @@ eq "a card whose sync merged starts on the synced Epic branch" "$(git -C "$TMP/v
 rm -f "$FAKE_HOME/sync-merges" "$LOOP/bin/loop-sync-epic"
 state set EX-43 merged
 rm -f "$LOOP/specs/EX-43.md"
+
+cp "$BIN/glab" "$TMP/glab.before-epic"; cp "$LOOP/config.sh" "$TMP/config.before-epic"
+printf '%s\n' 'LOOP_EPIC_REPOS="vb"' 'LOOP_GLAB_REPO_vb="git.example.com/team/vb"' >> "$LOOP/config.sh"
+fake glab 'case "$*" in *repository/branches*) [ -e "$HOME/no-branch" ] || git -C "'"$TMP"'/vb-origin.git" branch "$(printf "%s" "$*" | sed -n "s/.*branch=\([^ ]*\) .*/\1/p")" develop ;; *) echo "[]" ;; esac'
+for task in EX-46 EX-47 EX-48; do printf -- '---\ntask: %s\nstatus: ready\n---\n' "$task" > "$LOOP/specs/$task.md"; done
+touch "$FAKE_HOME/no-branch"
+printf 'NOTIFY: none\nPICK: EX-46 vb low epic=EX-90,EX-60 epic-name=ex-60-shop\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
+LOOP_MAX_WORKERS=9 run_loop
+errs_state "a card whose Epic branch cannot be made starts no Worker" EX-46
+has "the log says why the Epic branch is missing" "$LOG" "worker skipped — EX-46: could not create epic/ex-60-shop in vb"
+rm "$FAKE_HOME/no-branch"
+LOOP_MAX_WORKERS=9 run_loop
+eq "a card whose Epic has no branch gets one" "$(state get EX-46 base)" "epic/ex-60-shop"
+state set EX-46 merged
+printf 'NOTIFY: none\nPICK: EX-47 vb low after=EX-46 epic=EX-61 epic-name=ex-61-other\nPICK: EX-48 vb low after=EX-46 epic=EX-60 epic-name=ex-60-shop\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
+LOOP_MAX_WORKERS=9 run_loop
+errs_state "a card waits for a blocker that sits on another Epic branch" EX-47
+eq "a card of the same Epic goes on from its blocker" "$(state get EX-48 base)" "epic/ex-60-shop"
+state set EX-48 merged
+rm -f "$LOOP/specs/EX-46.md" "$LOOP/specs/EX-47.md" "$LOOP/specs/EX-48.md"
+cp "$TMP/glab.before-epic" "$BIN/glab"; cp "$TMP/config.before-epic" "$LOOP/config.sh"
 
 printf 'NOTIFY: none\nPICK: EX-42 vb low\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop

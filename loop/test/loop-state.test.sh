@@ -133,6 +133,12 @@ eq "a mapped Epic branch missing on origin gives the repo's base" "$("$LS" base 
 eq "a branch that is not under epic/ gives the repo's base" "$("$LS" base main-repo EX-32)" "main"
 eq "the first key that has a branch on origin wins" "$("$LS" base main-repo EX-99,EX-31,EX-30)" "epic/ex-30-thing"
 errs "base of an unknown repo" base nope EX-30
+git -C "$TMP/main" push -q origin HEAD:refs/heads/epic/ex-35-unlisted HEAD:refs/heads/epic/ex-350-other
+eq "an Epic branch on origin needs no line in the epics file" "$("$LS" base main-repo EX-35)" "epic/ex-35-unlisted"
+eq "the parent card's key is asked first" "$("$LS" base main-repo EX-30,EX-35)" "epic/ex-30-thing"
+mv "$TMP/origin.git" "$TMP/origin.away"
+errs "an origin that gives no answer is an error, never the repo's base" base main-repo EX-35
+mv "$TMP/origin.away" "$TMP/origin.git"
 "$LS" set EX-40 working repo=main-repo
 eq "target falls back to the repo's base" "$("$LS" target EX-40)" "main"
 "$LS" set EX-40 working base=epic/ex-30-thing

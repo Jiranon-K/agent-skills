@@ -20,7 +20,7 @@ git init -q --bare "$TMP/web-app.git"
 make_machine() {
   local home="$TMP/$1" script
   mkdir -p "$home/loop/bin" "$home/loop/specs" "$home/loop/designs" "$home/.local/bin" "$home/.claude/hooks" "$home/.claude/projects"
-  for script in loop-run.sh loop-next loop-state loop-spec loop-clean loop-why loop-claim loop-remote loop-push; do ln -s "$REPO/loop/bin/$script" "$home/loop/bin/$script"; done
+  for script in loop-run.sh loop-next loop-epic loop-state loop-spec loop-clean loop-why loop-claim loop-remote loop-push; do ln -s "$REPO/loop/bin/$script" "$home/loop/bin/$script"; done
   git clone -q "$TMP/web-app.git" "$home/web-app" 2>/dev/null
   echo "web-app $home/web-app develop repo:web-app" > "$home/loop/repos"
   cp "$REPO/loop/config.example.sh" "$home/loop/config.sh"

@@ -76,11 +76,11 @@ Add one mismatch line per case, saying what each source says and the command to 
 For each Epic branch that is the `base=` of a `loop-state` task or a line `<epic key> <epic branch>` of `~/loop/epics` (the key is the start of the branch name: `epic/pb-26-…` is `PB-26`), and that has a sprint task, find out whether the Epic branch is ready to merge into the base. Skip the section when no Epic qualifies.
 
 - **Bill of materials**: the Epic's cards are the `loop-state` tasks with `base=<epic branch>`, plus the sprint tasks labelled `part-of:<epic key>` or `part-of:<a key labelled part-of:<epic key>>`. Its repos are those cards' repos plus the `repo:` labels of the Epic card. Keep each card's Workspace status and, from step 1, its `loop-state` status and MR state.
-- **Integration drift**, per repo, in one message: `git -C <main checkout> fetch origin <base> <epic branch>`, then `git -C <main checkout> cherry origin/<base> origin/<epic branch>` and count the `+` lines (commits not yet in the base), and `git -C <main checkout> rev-list --count origin/<epic branch>..origin/<base>` (commits the base has that the Epic lacks). A repo with no Epic branch on origin shows `ไม่มี branch`. A failed call is a mismatch line, never a guess.
+- **Integration drift**, per repo, in one message: `git -C <main checkout> fetch origin <base> <epic branch>`, then `git -C <main checkout> cherry origin/<base> origin/<epic branch>` and count the `+` lines (commits not yet in the base), and `git -C <main checkout> rev-list --count origin/<epic branch>..origin/<base>` (commits the base has that the Epic lacks). A squash merge leaves `+` lines behind, so where a repo has any, run `glab mr list -R <host>/<path> --source-branch <epic branch> --target-branch <base> --merged -F json`: when a merged MR's `sha` is the head of `origin/<epic branch>`, the drift is 0. A repo with no Epic branch on origin shows `ไม่มี branch`. A failed call is a mismatch line, never a guess.
 - **Promotion readiness**, one of:
   - `ready`: every card is in the space's "After merge" status or `loop-state` `merged`, no MR into the Epic branch is open, and at least one repo has drift above 0. Next: `/jk-loop:epic-mr <epic key>` opens the MR `<epic branch> → <base>` in the repos that need one, and the merge rota merges it, never the owner.
   - `blocked`: some card is not finished. List the **critical path**: the unfinished cards, backend parts before the website parts that need them, then by stage from step 2 (the furthest along first).
-  - `เข้าแล้ว`: every repo has drift 0. Nothing to do.
+  - `เข้าแล้ว`: every repo that has the Epic branch has drift 0 and no card is unfinished. Leave the Epic off the board: no box and no line.
 
 ## 4. Reply in the chat
 
@@ -102,7 +102,7 @@ A `★` stage marks its header. When any ★ stage has tasks, the first line of 
 
 Column labels may be shortened to fit (`เปิด MR รอ verify`, `merge แล้ว`). For a grill task the first line is the key and `ถาม <who>`, the second the topic. A merged task is one line: key, repo, MR number.
 
-Below the board, one more box per Epic from step 3b, 106 cells wide: the header names the Epic key, its branch and readiness; one line per repo with its drift (`+<n> ยังไม่เข้า <base>`, `ตามหลัง <m>`); then for `blocked` the critical path cards, one per line with repo and stage, or for `ready` the repos that need an MR and that the merge rota merges it.
+Below the board, one more box per `ready` or `blocked` Epic from step 3b, 106 cells wide: the header names the Epic key, its branch and readiness; one line per repo with its drift (`+<n> ยังไม่เข้า <base>`, `ตามหลัง <m>`); then for `blocked` the critical path cards, one per line with repo and stage, or for `ready` the repos that need an MR and that the merge rota merges it.
 
 ```
 ┌ Epic APP-5  epic/app-5-search  blocked ────────────────────────────────────────────────────────────────┐

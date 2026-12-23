@@ -26,7 +26,7 @@ pass_file() {
   local tree changes
   tree=$(git rev-parse --verify -q 'HEAD^{tree}') || return 1
   changes=$(git status --porcelain) && [ -z "$changes" ] || return 1
-  echo "$PASSES/$(printf '%s\n' "$PWD" "$tree" "$@" | shasum | cut -c1-40)"
+  echo "$PASSES/$(printf '%s\n' "$PWD" "$tree" "$@" | git hash-object --stdin)"
 }
 reuse_pass() {
   [ -n "$PASS_FILE" ] && [ -n "$(find "$PASS_FILE" -mmin -720 2>/dev/null)" ] || return 1

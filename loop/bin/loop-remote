@@ -92,7 +92,7 @@ cmd_status() {
   local host target status=0
   while read -r host target; do
     echo "$host"
-    "$SSH" $SSH_OPTIONS "$target" 'bash -lc "$HOME/loop/bin/loop-state list; tmux -S $HOME/loop/state/terminals/tmux list-windows -t loop -F \"session: #W\" 2>/dev/null; true"' < /dev/null | sed 's/^/  /'
+    "$SSH" $SSH_OPTIONS "$target" 'bash -lc "$HOME/loop/bin/loop-state list; tmux -u -S $HOME/loop/state/terminals/tmux list-windows -t loop -F \"session: #W\" 2>/dev/null; true"' < /dev/null | sed 's/^/  /'
     [ "${PIPESTATUS[0]}" -eq 0 ] || { say "$host gave no answer"; status=1; }
   done < <(targets)
   return "$status"
@@ -102,7 +102,7 @@ cmd_attach() {
   local target
   target=$(target_of "$1")
   [ -n "$target" ] || { say "no helper '$1' in LOOP_HELPERS"; exit 1; }
-  exec "$SSH" -t "$target" 'tmux -S "$HOME/loop/state/terminals/tmux" attach -t loop'
+  exec "$SSH" -t "$target" 'tmux -u -S "$HOME/loop/state/terminals/tmux" attach -t loop'
 }
 
 case "${1:-} $#" in

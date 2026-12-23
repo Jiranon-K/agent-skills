@@ -69,7 +69,7 @@ sys.exit(0 if any(sys.argv[1] in t["title"] and any(w["pid"] == int(sys.argv[2])
     decoy() { foot bash -c "echo \$\$ > '$TMP/decoy.pid'; sleep 300" > /dev/null 2>&1 & sleep 2; }
     ;;
   tmux)
-    tmux_do() { tmux -S "$TABS/tmux" "$@"; }
+    tmux_do() { tmux -u -S "$TABS/tmux" "$@"; }
     window_of() { tmux_do list-panes -a -F '#{pane_pid} #{window_id}' | awk -v pid="$1" '$1 == pid { print $2 }'; }
     shows() { tmux_do list-windows -a -F '#{window_name}' | grep -qF -- "$1"; }
     close_tab() { tmux_do kill-window -t "$(window_of "$1")"; }

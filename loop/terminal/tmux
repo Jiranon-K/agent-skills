@@ -6,7 +6,7 @@ SOCKET="$dir/tmux"
 START_LOCK="$dir/.tmux-start"
 
 fail() { echo "$*"; exit 1; }
-server() { tmux -S "$SOCKET" "$@"; }
+server() { tmux -u -S "$SOCKET" "$@"; }
 
 check() {
   command -v tmux >/dev/null || fail "tmux is not installed"

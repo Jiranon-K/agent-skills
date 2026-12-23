@@ -471,6 +471,7 @@ LOOP_ORCA_WORKSPACE="$TMP/elsewhere" orca launch "probe" "$TMP/outside" "$TMP/pr
 has "LOOP_ORCA_WORKSPACE names the Orca workspace" "$FAKE_HOME/terminals.tsv" "probe"$'\t'"$TMP/elsewhere"$'\t'
 orca alive "$TMP/outside" > /dev/null && ok || fail "a launched folder is alive"
 orca alive "$TMP/outside-other" > /dev/null && fail "a folder with no terminal is not alive" || ok
+rm -f "$FAKE_HOME/closed"
 orca close "$TMP/outside"
 orca alive "$TMP/outside" > /dev/null && fail "a closed folder is not alive" || ok
 lacks "closing one folder closes no other terminal" "$FAKE_HOME/closed" "EX-22"

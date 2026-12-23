@@ -43,7 +43,7 @@ The Loop takes the cards assigned to you and turns each one into a merge request
 
 **Every session ends by starting the next round.** A Designer or Worker calls `loop-next` when it ends, and `loop-next` runs the next round. Nothing runs on a timer. One `/jk-loop:start` keeps the Loop going until no card is left, or until you type `/jk-loop:start stop`.
 
-Each session opens as a tab in [Orca](https://orca.dev), or in the terminal `LOOP_TERMINAL` names in `~/loop/config.sh` (`kitty`, `ghostty` or `foot`). You can watch any session and type into it.
+Each session opens as a tab in [Orca](https://orca.dev), or in the terminal `LOOP_TERMINAL` names in `~/loop/config.sh` (`kitty`, `ghostty`, `foot` or `tmux`). You can watch any session and type into it.
 
 <details>
 <summary><b>The commands you use</b></summary>
@@ -162,7 +162,9 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-upload` | Uploading e2e screenshots, video and the trace to the MR, after `loop-scrub` |
 | `loop-scrub` | Taking passwords and session tokens out of traces and logs |
 | `loop-mcp-browser` | Starts Playwright MCP signed in to every saved test site, headless or as a window |
-| `loop-login` | Test accounts in the macOS Keychain, pasted through the clipboard |
+| `loop-login` | Test accounts in the macOS Keychain, pasted through the clipboard; on Linux sealed with `systemd-creds` |
+| `loop-claim` | Offers an approved card to a second machine; a compare-and-swap ref in git lets one machine hold it, and the claim lapses by itself |
+| `loop-remote` | Brings a helper machine's ticket states, screenshots and verifier transcripts to the main one; `attach` opens its sessions |
 | `loop-preview` | The dev server of a task's branch |
 | `loop-learn` | Rules proposed from your own corrections, each with evidence, a diff and a replay. Nothing is written before you approve it |
 | `loop-doctor` | What this machine still needs before the Loop can run, read-only |

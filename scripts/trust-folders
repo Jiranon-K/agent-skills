@@ -11,14 +11,16 @@ HOME = Path.home()
 CONFIG = Path(os.environ.get("CLAUDE_CONFIG_FILE", HOME / ".claude.json"))
 REPO_ROOTS = os.environ.get("TRUST_REPO_ROOTS", str(HOME / "Home")).split(":")
 BOT_ROOTS = os.environ.get("TRUST_BOT_ROOTS", str(HOME / ".orca/bots")).split(":")
+FOLDERS = os.environ.get("TRUST_FOLDERS", str(HOME / "loop")).split(":")
 USAGE = """trust-folders marks your own folders as trusted in Claude Code.
 
   trust-folders --dry-run   show the folders it would trust
   trust-folders             trust them
   trust-folders --hook      same, silent: for a SessionStart hook
 
-Folders: every git repo under TRUST_REPO_ROOTS (default ~/Home) and every folder in
-TRUST_BOT_ROOTS (default ~/.orca/bots). Both take several paths split by a colon.
+Folders: every git repo under TRUST_REPO_ROOTS (default ~/Home), every folder in
+TRUST_BOT_ROOTS (default ~/.orca/bots) and each folder of TRUST_FOLDERS (default ~/loop).
+All three take several paths split by a colon.
 """
 
 
@@ -33,7 +35,8 @@ def git_repos(root):
 def folders_to_trust():
     repos = [repo for root in REPO_ROOTS if Path(root).is_dir() for repo in git_repos(root)]
     bots = [str(bot.resolve()) for root in BOT_ROOTS if Path(root).is_dir() for bot in Path(root).iterdir() if bot.is_dir()]
-    return sorted(set(repos + bots))
+    named = [str(Path(folder).resolve()) for folder in FOLDERS if Path(folder).is_dir()]
+    return sorted(set(repos + bots + named))
 
 
 def untrusted(config):

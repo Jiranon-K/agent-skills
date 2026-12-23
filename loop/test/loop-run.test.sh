@@ -373,7 +373,7 @@ has "a started Worker is counted" "$LOG" "worker skipped — EX-58: 4 open MRs i
 
 rm -f "$FAKE_HOME/glab-list-rota"
 state set EX-61 merged
-printf '%s\n' 'LOOP_ROTA_WIP_CAP=2' >> "$LOOP/config.sh"
+printf '%s\n' 'LOOP_ROTA_WIP_CAP=2' 'LOOP_REMOTE_CONTROL=0' >> "$LOOP/config.sh"
 git -C "$TMP/vb" push -q -f origin develop-next:refs/heads/epic/ex-40-thing
 printf 'NOTIFY: none\nPICK: EX-56 rota low\nPICK: EX-58 vb low\nPICK: EX-59 vb low epic=EX-40\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
 LOOP_MAX_WORKERS=9 run_loop
@@ -382,6 +382,16 @@ eq "a rota Worker under the cap starts" "$(state get EX-56 status)" "working"
 errs_state "a second rota repo waits once the first Worker filled the cap" EX-58
 has "the skip names the cap" "$LOG" "worker skipped — EX-58: 2 open MRs into develop reach the cap of 2"
 eq "an Epic-branch card is not capped" "$(state get EX-59 base)" "epic/ex-40-thing"
+printf '%s\n' 'LOOP_ROTA_WIP_CAP=""' 'LOOP_REMOTE_CONTROL=1' >> "$LOOP/config.sh"
+printf '[{"iid": 1}, {"iid": 2}, {"iid": 3}]' > "$FAKE_HOME/glab-list-rota"
+printf 'NOTIFY: none\nPICK: EX-54 rota low\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
+LOOP_MAX_WORKERS=9 run_loop
+has "LOOP_REMOTE_CONTROL shows a session in the Claude app" "$FAKE_HOME/sessions.json" '"--remote-control", "loop EX-54"'
+lacks "and no session does without it" "$FAKE_HOME/sessions.json" '"--remote-control", "loop EX-56"'
+has "triage is told there is no cap" "$FAKE_HOME/triage-prompt.txt" "Merge-rota WIP: no cap"
+eq "with no cap a rota Worker starts at any number of open MRs" "$(state get EX-54 status)" "working"
+rm -f "$FAKE_HOME/glab-list-rota"
+printf '%s\n' 'LOOP_ROTA_WIP_CAP=2' 'LOOP_REMOTE_CONTROL=0' >> "$LOOP/config.sh"
 rm -f "$LOOP/specs/EX-54.md" "$LOOP/specs/EX-58.md"
 
 chained() { LOOP_CHAINED=1 run_loop; }

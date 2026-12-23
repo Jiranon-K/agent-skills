@@ -10,7 +10,8 @@ LOOP_MR_LABELS="owner:you,needs:human-verify"
 LOOP_MR_WARN_LINES=400
 LOOP_ROTA_REPOS="project-b-web"
 LOOP_ROTA_AUTHOR="you"
-LOOP_ROTA_WIP_CAP=3
+LOOP_ROTA_WIP_CAP=""
+LOOP_REMOTE_CONTROL=0
 LOOP_QUEUE_REPOS="project-b-web"
 LOOP_DEV_READY_FILES='(^db/.*\.sql|(^|/)\.env\.example)$'
 LOOP_MR_SECTIONS='Env=(^|/)(\.env\.example|env-contract\.yaml)$ Schema=^db/schema/ Data=^db/data/'

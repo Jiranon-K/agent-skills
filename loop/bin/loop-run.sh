@@ -32,7 +32,7 @@ REFUSED_MINUTES=60
 MAX_DESIGNERS="${LOOP_MAX_DESIGNERS:-1}"
 ROTA_REPOS=" ${LOOP_ROTA_REPOS:-} "
 ROTA_AUTHOR="${LOOP_ROTA_AUTHOR:-}"
-WIP_CAP="${LOOP_ROTA_WIP_CAP:-3}"
+WIP_CAP="${LOOP_ROTA_WIP_CAP:-}"
 ROTA_MERGED_FILE="$LOOP_DIR/state/rota-merged"
 RELEASE_LINE=""
 [ -n "$RELEASE_REPO" ] && RELEASE_LINE="🚦 release $RELEASE_REPO: <วัน DD/MM> · merge-back <✅ หรือ ⛔ รอ N commits>"
@@ -196,11 +196,12 @@ write_launcher() {
 }
 
 open_session() {
-  local name="$1" folder="$2" session="$3" command="$4" how="${5:---session-id}" dirs=("$LOOP_DIR") line script
+  local name="$1" folder="$2" session="$3" command="$4" how="${5:---session-id}" dirs=("$LOOP_DIR") remote=() line script
+  [ "${LOOP_REMOTE_CONTROL:-0}" != 1 ] || remote=(--remote-control "$name")
   while IFS= read -r line; do [ -n "$line" ] && dirs+=("$line"); done <<< "${SESSION_DIRS:-}"
   script="$LOOP_DIR/state/launch-${name// /-}.sh"
   write_launcher "$script" "$folder" env CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_SUBAGENT_EFFORT=high claude "$how" "$session" -n "$name" --model "${SESSION_MODEL:-sonnet}" --effort "${SESSION_EFFORT:-medium}" \
-    --permission-mode bypassPermissions --settings "$(session_settings)" --add-dir "${dirs[@]}" --disallowedTools "${SESSION_DENY[@]}" -- "$command"
+    --permission-mode bypassPermissions --settings "$(session_settings)" --add-dir "${dirs[@]}" ${remote[@]+"${remote[@]}"} --disallowedTools "${SESSION_DENY[@]}" -- "$command"
   "$ORCA_BIN" launch "$name" "$folder" "$script" 2>&1 || return 1
   echo "$(terminal_label) session '$name' (claude --resume $session)"
 }
@@ -292,6 +293,7 @@ rota_open_mrs() {
 
 rota_wip() {
   : > "$WIP_UNKNOWN"
+  [ -n "$WIP_CAP" ] || { echo 0; return; }
   local total=0 repo dir base task
   while read -r repo dir base _; do
     is_rota_repo "$repo" || continue
@@ -640,6 +642,7 @@ PREV="(none)"
 ROTA_MERGED=$(sed 's/^/- /' "$ROTA_MERGED_FILE" 2>/dev/null)
 LANDED=$(landed_epic_tasks)
 WIP=$(rota_wip)
+if [ -n "$WIP_CAP" ]; then WIP_LINE="$WIP of $WIP_CAP"; else WIP_LINE="no cap"; fi
 WORKING=$(working_here | grep -c .)
 SLOTS=$(( MAX_WORKERS - WORKING ))
 [ "$SLOTS" -lt 0 ] && SLOTS=0
@@ -726,7 +729,7 @@ ${HANDLED:-(none)}
 Ready specs (only these may be picked):
 ${READY_SPECS:-(none)}
 
-Merge-rota WIP: $WIP of $WIP_CAP
+Merge-rota WIP: $WIP_LINE
 
 Epic branches whose sync with develop is running or has conflicts (<repo> <epic key> <epic branch>; pick no task of that repo under that epic):
 $(cat "$SYNC_BLOCKED" 2>/dev/null || echo "(none)")
@@ -809,7 +812,7 @@ while read -r TASK REPO RISK EXTRAS; do
   if is_rota_repo "$REPO"; then
     read -r _ REPO_BASE < <("$STATE" repo "$REPO")
     PICK_BASE=$("$STATE" base "$REPO" "$(pick_value "$EXTRAS" epic)")
-    if [ "$PICK_BASE" = "$REPO_BASE" ] && [ "$WIP" -ge "$WIP_CAP" ] && [ "$(pick_value "$EXTRAS" urgent)" != yes ]; then
+    if [ -n "$WIP_CAP" ] && [ "$PICK_BASE" = "$REPO_BASE" ] && [ "$WIP" -ge "$WIP_CAP" ] && [ "$(pick_value "$EXTRAS" urgent)" != yes ]; then
       log "## $NOW worker skipped — $TASK: $WIP open MRs into $PICK_BASE reach the cap of $WIP_CAP"
       continue
     fi

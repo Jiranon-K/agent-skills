@@ -115,7 +115,7 @@ The prompt gives `Worker slots: N`. Pick up to N tasks (0 → none) that have `r
 
 Never pick a task of a repo listed under "Epic branches whose sync with develop has conflicts" when its `epic=` names that epic key: the runner cannot start it until a person merges that sync, so give the slot to another task. Never pick a `web-app` task while the release context says merge-back is pending (>0). Never pick a task whose design in the "Designs" list names several repos (`repo=a,b`) or is `split`: a Worker builds one repo, so each part is picked as its own task once the owner has handed it out.
 
-A task of an AI-SDLC space is picked only when it carries that space's ready label. The prompt gives `Merge-rota WIP: <n> of <cap>`: the runner holds a Worker for a merge-rota repo at the cap, so do not pick around it. Add `urgent=yes` to the `PICK` line of a task whose priority is URGENT; the runner then starts it at the cap.
+A task of an AI-SDLC space is picked only when it carries that space's ready label. The prompt gives `Merge-rota WIP: <n> of <cap>`, or `no cap`: with a cap the runner holds a Worker for a merge-rota repo that reached it, so do not pick around it. Add `urgent=yes` to the `PICK` line of a task whose priority is URGENT; the runner then starts it at the cap.
 
 A **ready spec** is `~/loop/specs/<task key>.md` with the line `status: ready`: the owner approved the Designer's package with `/jk-loop:design-review`, or wrote the spec by hand. Never write or edit a spec. A `route=agent` task without one is not picked: it goes to design (below).
 

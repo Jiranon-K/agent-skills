@@ -27,6 +27,7 @@ description: Generate today's Daily Standup report (Discord format) from today's
 ## Step 2 — รวบรวมงานรายการ์ด
 การ์ดคือแกนของรายงาน ห้ามไล่อ่าน digest ทุกไฟล์ (วันที่มี Loop มีได้เป็นร้อยไฟล์ อ่านไม่ครบ แล้วงานหาย) ให้ script รวมหลักฐานรายการ์ดให้ก่อน
 1. อัปเดต session digest: `~/.claude/scheduled-tasks/daily-standup/session-digest.sh --sweep`
+   แล้วดึงหลักฐานของเครื่องอื่นมาที่เครื่องนี้: `~/.claude/scheduled-tasks/daily-standup/host-pull.sh` (รายชื่อเครื่องอยู่ในไฟล์ `hosts` ข้าง script) ถ้าเครื่องไหนไม่ตอบ ให้ทำต่อด้วยหลักฐานที่ดึงไว้ล่าสุด
 2. รวมหลักฐานรายการ์ด แล้วเก็บผลไว้:
    ```
    mkdir -p "$STANDUP_OUT_DIR/cards"
@@ -39,8 +40,10 @@ description: Generate today's Daily Standup report (Discord format) from today's
    - git: `commit` ของเราในทุก branch และ `merge` ที่เรา merge เอง เลขการ์ดมาจาก commit message หรือชื่อ branch
    - GitLab: `mr` ที่มี label `$STANDUP_MR_LABEL` เปิดหรือ merge ในช่วงเวลา รวม MR ที่คนอื่นกด merge ให้
    - session: session ที่ชื่อ, branch หรือข้อความใดก็ได้ของผู้ใช้มีเลขการ์ด รวม slash command ที่พิมพ์เอง เช่น `/jk-loop:merge-approved EX-12` (session อัตโนมัติที่ไม่มีข้อความผู้ใช้ถูกข้าม)
-   - ท้ายไฟล์: `Sessions with no card`, `Commits with no card`, `Cards only mentioned inside other sessions`
+   - เครื่องอื่น: commit ที่ยังไม่ push, สถานะ Loop และ session ของเครื่องนั้น นับเป็นงานของเราเท่ากับงานบนเครื่องนี้ การ์ดที่ทำสองเครื่องยังเป็นบรรทัดเดียว และไม่ต้องบอกในรายงานว่าทำที่เครื่องไหน
+   - ท้ายไฟล์: `Other machines`, `Sessions with no card`, `Commits with no card`, `Cards only mentioned inside other sessions`
 3. อ่านผลทั้งไฟล์ ถ้า stderr มี `fetch failed` ให้ใช้ข้อมูลที่มีต่อ และบอกใต้ code block ว่า repo ไหนดึงล่าสุดไม่ได้
+   ถ้า `## Other machines` บอก `NOT REACHED NOW` ให้เขียนใต้ code block ว่าเครื่องไหนดึงไม่ได้และข้อมูลล่าสุดเมื่อไร งานช่วงที่ขาดจะเข้ารายงานรอบถัดไปเอง
 4. ถ้าไฟล์ `$STANDUP_OUT_DIR/sessions/.errors.log` มีบรรทัดที่เวลาหลัง `SINCE` ให้แจ้งใน `ติดอะไร` ว่า digest ของบาง session อาจไม่ครบ
 
 ## Step 3 — อ่านการ์ดจาก tracker
@@ -48,7 +51,7 @@ description: Generate today's Daily Standup report (Discord format) from today's
 1. ทุกการ์ดในหัวข้อ `## KEY`: `get_task` (ชื่อ, สถานะ, `parentCard`) และ `get_task_history` เอาเฉพาะแถวหลัง `SINCE` (ย้ายสถานะ, comment ของเรา, แถว `merged`) เลขที่ไม่มีการ์ดจริง (เช่น `UTF-8`) ให้ทิ้ง
 2. การ์ดใน `Cards only mentioned inside other sessions`: เปิด `get_task_history` ทีละใบ เก็บเฉพาะใบที่เรามีความเคลื่อนไหวหลัง `SINCE` (comment ผลทดสอบ, ย้ายสถานะ) ที่เหลือทิ้ง
 3. **การ์ดย่อยแต่ละใบมีบรรทัดของตัวเอง** ห้ามรวมการ์ดย่อยเข้าการ์ดแม่ เพราะแต่ละใบคืองานที่ทำจริง (ทำ, รีวิว, merge, deploy) และ PO ต้องเห็นว่าทำไปกี่ใบ ชื่องานของการ์ดย่อยบอกส่วนที่ทำ เช่น `ข้อความตอน pause ส่วนรับข้อความ` การ์ดแม่มีบรรทัดเฉพาะเมื่อการ์ดแม่เองมีหลักฐาน (design, ย้ายสถานะ, comment ของเรา) ไม่ใช่เพราะลูกขยับ
-4. อ่าน digest เฉพาะไฟล์ที่ต้องใช้รายละเอียด: session ทดสอบหรือหาสาเหตุ (เพื่อรู้ผล), session ที่จบกลางทางหรือเจอ error, และทุกไฟล์ใน `Sessions with no card` ไฟล์อยู่ที่ `$STANDUP_OUT_DIR/sessions/<วันที่>/<ไฟล์>` ตามที่ script ระบุ ในวันของ `SINCE` นับเฉพาะหัวข้อ `### HH:MM` หลัง `SINCE` บรรทัด `Continues earlier work.` ใช้เข้าใจบริบทเท่านั้น
+4. อ่าน digest เฉพาะไฟล์ที่ต้องใช้รายละเอียด: session ทดสอบหรือหาสาเหตุ (เพื่อรู้ผล), session ที่จบกลางทางหรือเจอ error, และทุกไฟล์ใน `Sessions with no card` ไฟล์อยู่ที่ `$STANDUP_OUT_DIR/sessions/<วันที่>/<ไฟล์>` ตามที่ script ระบุ (path ที่ขึ้นต้นด้วย `hosts/` อยู่ใต้ `$STANDUP_OUT_DIR/`) ในวันของ `SINCE` นับเฉพาะหัวข้อ `### HH:MM` หลัง `SINCE` บรรทัด `Continues earlier work.` ใช้เข้าใจบริบทเท่านั้น
 5. ข้าม session ที่ไม่ใช่งาน เช่น แค่เปิด tool, ถามความรู้ทั่วไป, ปรับ config/memory ส่วนตัวของ Claude
 6. งานที่ไม่มีการ์ด (`Sessions with no card` ที่เป็นงาน และ `Commits with no card`) รวมเป็นงานตามเรื่อง หนึ่งเรื่องต่อหนึ่งบรรทัด
 
@@ -149,7 +152,7 @@ Template (ใช้หัวข้อและลำดับนี้ทุก�
 ไม่มี webhook ผู้ใช้ copy รายงานจาก chat ไปโพสต์ Discord เอง ห้ามโพสต์ไปที่ไหนเอง
 1. นับความยาวจริงก่อน (เช่น `python3 -c "import sys;print(len(open(sys.argv[1]).read()))" <file>`) ถ้าเกิน 2000 ให้กลับไปตัดตาม Step 5
 2. บันทึกไฟล์ที่ `$STANDUP_OUT_DIR/YYYY-MM-DD.md` (วันที่ของ `NOW`) เขียนทับได้ถ้ารันซ้ำวันเดียวกัน
-3. บันทึกเวลารอบนี้: `printf '%s\n' "$NOW" > "$STANDUP_OUT_DIR/.last-run"` ถ้ารอบนี้ล้มเหลวกลางทาง ห้ามเขียนไฟล์นี้ เพื่อให้รอบถัดไปเก็บงานช่วงนี้ซ้ำ
+3. บันทึกเวลารอบนี้: `printf '%s\n' "$NOW" > "$STANDUP_OUT_DIR/.last-run"` แล้วรัน `~/.claude/scheduled-tasks/daily-standup/host-pull.sh --covered "$SINCE"` ถ้ารอบนี้ล้มเหลวกลางทาง ห้ามเขียนไฟล์นี้ เพื่อให้รอบถัดไปเก็บงานช่วงนี้ซ้ำ
 4. **ข้อความสุดท้ายของ session ต้องมีรายงานฉบับเต็มอยู่ในตัวข้อความ** ใน code block เดียว (```` ``` ````) ให้ copy ไปวาง Discord ได้ทันที
    - ผล `cat` ใน Bash หรือไฟล์ที่ส่งแนบ ผู้ใช้มองไม่เห็นใน chat ไม่นับว่าแสดงแล้ว ต้องพิมพ์รายงานลงในข้อความตอบเอง
    - ถ้าใช้ tool ปิดรอบ (เช่น wrap_up) ให้เรียกก่อน แล้วค่อยเขียนข้อความสุดท้ายที่มีรายงาน

@@ -107,6 +107,15 @@ def project: sub("/\\.claude/worktrees/.*$"; "") | split("/") | last | ltrimstr(
   end
 JQ
 
+file_times() {
+  if stat -c %Y / > /dev/null 2>&1; then xargs -0 -r stat -c '%Y %n'; else xargs -0 stat -f '%m %N' 2> /dev/null; fi
+}
+
+pull_other_machines() {
+  local puller="$(cd "$(dirname "$0")" && pwd)/host-pull.sh"
+  [ -x "$puller" ] && nohup "$puller" --if-older 10 > /dev/null 2>&1 < /dev/null &
+}
+
 digest_file() {
   local src="$1" sid norm errf dates d rendered name daydir dest tmp
   [ -f "$src" ] || return 0
@@ -151,12 +160,13 @@ case "${1:-}" in
   --hook)
     src="$(jq -r '.transcript_path // empty' 2>/dev/null)"
     [ -n "$src" ] && nohup "$0" "$src" > /dev/null 2>&1 &
+    pull_other_machines
     exit 0
     ;;
   --sweep)
     if [ -f "$OUT_ROOT/.last-run" ]; then newer=(-newer "$OUT_ROOT/.last-run"); else newer=(-mtime -2); fi
     # Oldest first, so an original session owns its messages before a fork of it.
-    find "$PROJECTS" -mindepth 2 -maxdepth 2 -name '*.jsonl' "${newer[@]}" -exec stat -f '%m %N' {} + 2>/dev/null \
+    find "$PROJECTS" -mindepth 2 -maxdepth 2 -name '*.jsonl' "${newer[@]}" -print0 2>/dev/null | file_times \
       | sort -n | cut -d' ' -f2- | while IFS= read -r f; do digest_file "$f"; done
     ;;
   "")

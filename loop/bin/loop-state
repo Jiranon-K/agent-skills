@@ -11,9 +11,11 @@
 #   loop-state set <ticket> <status> [key=value...]  write state; keys not given are kept
 #   loop-state list [status]                         one line per ticket: "<ticket> status=... repo=..."
 #   loop-state reset <ticket>                        remove state, and the worktree if it is clean and pushed
+#   loop-state import <ticket> <host> <file>         take over the state a helper machine wrote for its ticket, when it changed
+#   loop-state drop <ticket>                         forget a ticket of a helper machine
 #   loop-state unlock <ticket>                       remove the worktree's stale git index.lock: empty, older than 5 minutes, no git running
 #
-# Statuses: working blocked ui-review ready-to-ship mr-open merged. ui-review: the branch changes UI and waits for the owner before its MR opens. Keys: repo branch base mr ui (yes|no) ui_ok (yes: the owner passed the UX/UI) rota (yes: handed to the merge rota) wt (old slot path) session (Worker session id) verdict, verdict_patch and verdict_notes (written by loop-verdict).
+# Statuses: working blocked ui-review ready-to-ship mr-open merged. ui-review: the branch changes UI and waits for the owner before its MR opens. Keys: host (the helper machine that works the ticket; empty for this one) repo branch base mr ui (yes|no) ui_ok (yes: the owner passed the UX/UI) rota (yes: handed to the merge rota) wt (old slot path) session (Worker session id) verdict, verdict_patch and verdict_notes (written by loop-verdict).
 set -u
 
 LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
@@ -22,7 +24,7 @@ REPOS="$LOOP_DIR/repos"                          # local only: "<repo> <main che
 EPICS="$LOOP_DIR/epics"
 TICKETS="$LOOP_DIR/state/tickets"
 STATUSES="working blocked ui-review ready-to-ship mr-open merged"
-KEYS="repo branch base mr ui ui_ok rota wt session verdict verdict_patch verdict_notes"
+KEYS="host repo branch base mr ui ui_ok rota wt session verdict verdict_patch verdict_notes"
 ORCA_BIN="${LOOP_ORCA_BIN:-$(dirname "$0")/loop-orca}"
 NEXT_BIN="${LOOP_NEXT_BIN:-$(dirname "$0")/loop-next}"
 
@@ -193,6 +195,34 @@ cmd_reset() {
   rm "$TICKETS/$1"
 }
 
+cmd_import() {
+  [ $# -eq 3 ] || die "usage: import <ticket> <host> <file>"
+  local ticket="$1" host="$2" file="$3" seen="$LOOP_DIR/state/helpers/$2.$1" sum key status out
+  sum=$(cksum < "$file")
+  [ "$(cat "$seen" 2>/dev/null)" = "$sum" ] && [ -f "$TICKETS/$ticket" ] && return 0
+  [ "$(value "$ticket" status)" != merged ] || return 0
+  status=$(sed -n 's/^status=//p' "$file" | head -n 1)
+  is_one_of "$status" "$STATUSES" || die "$host sent an unknown status for $ticket"
+  mkdir -p "$TICKETS"
+  out="status=$status
+host=$host"
+  for key in $KEYS; do
+    [ "$key" != host ] && grep -m1 "^$key=." "$file" > "$TICKETS/$ticket.tmp" && out="$out
+$(cat "$TICKETS/$ticket.tmp")"
+  done
+  printf '%s\n' "$out" > "$TICKETS/$ticket.tmp" && mv "$TICKETS/$ticket.tmp" "$TICKETS/$ticket" || die "could not write $ticket"
+  mkdir -p "$(dirname "$seen")"
+  echo "$sum" > "$seen"
+}
+
+cmd_drop() {
+  [ $# -eq 1 ] || die "usage: drop <ticket>"
+  local host
+  host=$(value "$1" host)
+  [ -n "$host" ] || die "$1 is not a ticket of a helper machine"
+  rm -f "$TICKETS/$1" "$LOOP_DIR/state/helpers/$host.$1"
+}
+
 cmd_unlock() {
   [ $# -eq 1 ] || die "usage: unlock <ticket>"
   [ -f "$TICKETS/$1" ] || die "no state for $1"
@@ -210,6 +240,6 @@ cmd_unlock() {
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
 case "$cmd" in
-  repo|base|target|landed|path|get|set|list|reset|unlock) "cmd_$cmd" "$@" ;;
-  *) sed -n 5,15p "$0" >&2; exit 2 ;;
+  repo|base|target|landed|path|get|set|list|import|drop|reset|unlock) "cmd_$cmd" "$@" ;;
+  *) sed -n 5,17p "$0" >&2; exit 2 ;;
 esac

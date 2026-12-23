@@ -6,6 +6,7 @@ CONFIG="${LOOP_DIR:-$HOME/loop}/config.sh"
 SELF="$0"
 [ -L "$SELF" ] && SELF=$(readlink "$SELF")
 BROWSER_DIR="$(cd "$(dirname "$SELF")/../browser" && pwd)"
+ACCOUNTS="${LOOP_DIR:-$HOME/loop}/state/accounts"
 SITES="${LOOP_DIR:-$HOME/loop}/test-sites"
 CLEAR_SECONDS="${LOOP_LOGIN_CLEAR_SECONDS:-30}"
 TEST_LABEL='^(.*-)?(dev|staging|stg|test|qa|sandbox|preview)(-.*)?$'
@@ -38,10 +39,10 @@ end run'
 
 usage() {
   cat >&2 <<'USAGE'
-loop-login keeps test accounts in the macOS Keychain and puts one value on the clipboard, never on the screen.
+loop-login keeps test accounts in the macOS Keychain, or on Linux in files systemd-creds seals to this user and machine, and puts one value on the clipboard, never on the screen.
 
   loop-login list                             each site: name, host, access, and whether an account is stored
-  loop-login add <site>                       ask the owner for the account in two macOS windows and store it
+  loop-login add <site>                       ask the owner for the account (two macOS windows, or this terminal on Linux) and store it
   loop-login session <site>                   log in with a headless browser, or reuse the saved session
   loop-login copy <site> username|password    copy one value; the clipboard clears itself after 30 seconds
 
@@ -73,8 +74,20 @@ is_test_host() {
   return 1
 }
 
+has_keychain() { command -v security >/dev/null 2>&1 && command -v osascript >/dev/null 2>&1; }
+sealed_file() { echo "$ACCOUNTS/$(printf '%s' "$1.$2" | tr -c 'A-Za-z0-9.-' '_').cred"; }
+
+seal() {
+  local file
+  file=$(sealed_file "$HOST" "$1")
+  mkdir -p "$ACCOUNTS" && chmod 700 "$ACCOUNTS" || die "no folder $ACCOUNTS"
+  (umask 077; printf '%s' "$2" | systemd-creds encrypt --user --name="loop-login" - "$file.new" 2>/dev/null) && mv "$file.new" "$file" \
+    || { rm -f "$file.new"; die "systemd-creds could not store the $1"; }
+}
+
 store() {
-  printf 'add-generic-password -U -s "loop-login:%s" -a "%s" -X %s\n' "$HOST" "$1" "$(printf '%s' "$2" | xxd -p | tr -d '\n')" \
+  has_keychain || { seal "$1" "$2"; return; }
+  printf 'add-generic-password -U -s "loop-login:%s" -a "%s" -X %s\n' "$HOST" "$1" "$(printf '%s' "$2" | od -An -v -tx1 | tr -d ' \n')" \
     | security -i >/dev/null || die "the Keychain refused the $1"
 }
 
@@ -103,6 +116,7 @@ require_stored_login() {
 }
 
 has_account() {
+  has_keychain || { [ -s "$(sealed_file "$1" password)" ]; return; }
   security find-generic-password -s "loop-login:$1" -a password >/dev/null 2>&1
 }
 
@@ -121,6 +135,14 @@ list_sites() {
 }
 
 ask() {
+  local answer
+  if ! has_keychain; then
+    [ -t 0 ] || return 1
+    printf '%s: ' "$1" >&2
+    if [ "$2" = hidden ]; then IFS= read -rs answer; echo >&2; else IFS= read -r answer; fi
+    printf '%s' "$answer"
+    return
+  fi
   osascript -e "$ASK_SCRIPT" "$1" "$2" 2>/dev/null
 }
 
@@ -142,12 +164,13 @@ open_session() {
   [ -n "${LOOP_PLAYWRIGHT:-}" ] || die "no LOOP_PLAYWRIGHT in $CONFIG"
   has_account "$HOST" || die "no account stored for $ASKED_SITE; run: loop-login add $ASKED_SITE"
   LOGIN_SITE="$ASKED_SITE" LOGIN_HOST="$ASKED_HOST" LOGIN_ACCOUNT_HOST="$HOST" LOGIN_PATHS="$paths" \
-    LOGIN_AUTH_DIR="${LOOP_DIR:-$HOME/loop}/state/auth" LOGIN_PLAYWRIGHT="$LOOP_PLAYWRIGHT" node "$BROWSER_DIR/session.mjs" || exit 1
+    LOGIN_ACCOUNTS="$(has_keychain || echo "$ACCOUNTS")" LOGIN_AUTH_DIR="${LOOP_DIR:-$HOME/loop}/state/auth" LOGIN_PLAYWRIGHT="$LOOP_PLAYWRIGHT" node "$BROWSER_DIR/session.mjs" || exit 1
   "$(dirname "$BROWSER_DIR")/bin/loop-mcp-browser" merge || die "the session was saved, but mcp.json was not rebuilt"
 }
 
 copy_field() {
   local value count
+  has_keychain || die "copy needs the macOS clipboard; use: loop-login session $SITE"
   value=$(security find-generic-password -s "loop-login:$HOST" -a "$FIELD" -w 2>/dev/null) \
     || die "no $FIELD stored for $SITE; run: loop-login add $SITE"
   count=$(printf '%s' "$value" | osascript -l JavaScript -e "$COPY_JS") || die "could not write the clipboard"
@@ -164,7 +187,7 @@ case "$COMMAND $FIELD" in
   "add "|"session "|"copy username"|"copy password") ;;
   *) usage ;;
 esac
-command -v osascript >/dev/null 2>&1 || die "there is no macOS Keychain on this machine: the owner logs in to $2 by hand"
+has_keychain || command -v systemd-creds >/dev/null 2>&1 || die "this machine has neither the macOS Keychain nor systemd-creds: the owner logs in to $2 by hand"
 resolve_site "$2"
 case "$COMMAND" in
   add) add_account ;;

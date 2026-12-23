@@ -162,6 +162,11 @@ cmd_feedback() {
   text=$(cat)
   [ -n "$text" ] || die "feedback is empty (pass it on stdin)"
   printf '## %s\n\n%s\n\n' "$(date '+%Y-%m-%d %H:%M')" "$text" >> "$dir/feedback.md"
+  local claim
+  claim="$(dirname "$0")/loop-claim"
+  if [ -x "$claim" ] && "$claim" was-offered "$1"; then
+    "$claim" withdraw "$1" || echo "loop-spec: a helper machine holds $1: stop it with loop-remote attach" >&2
+  fi
   rm -f "$SPECS/$1.md"
 }
 

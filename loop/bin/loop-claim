@@ -1,0 +1,181 @@
+#!/bin/bash
+set -u
+
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+from_config() { (unset "$1"; . "$LOOP_DIR/config.sh" >/dev/null 2>&1; printf '%s' "${!1:-}") 2>/dev/null; }
+REMOTE="${LOOP_CLAIM_REMOTE:-$(from_config LOOP_CLAIM_REMOTE)}"
+HOST="${LOOP_HOST:-$(from_config LOOP_HOST)}"
+TTL="${LOOP_CLAIM_TTL:-$(from_config LOOP_CLAIM_TTL)}"
+TTL="${TTL:-7200}"
+OFFER_WAIT="${LOOP_OFFER_WAIT:-$(from_config LOOP_OFFER_WAIT)}"
+OFFER_WAIT="${OFFER_WAIT:-1800}"
+STORE="$LOOP_DIR/state/claims.git"
+OFFERED="$LOOP_DIR/state/offered"
+REFS="refs/loop/tasks"
+
+usage() {
+  cat >&2 <<'USAGE'
+loop-claim hands an approved card to another machine, and makes sure one machine works on it.
+
+  loop-claim offer <task> <repo> <risk> [<epic keys>]   main: put the card's ready spec and design up for a helper
+  loop-claim list                                       "<task> offered|taken <host> <seconds left> <repo> <risk> <epic keys|->"
+  loop-claim take <task>                                helper: claim an offered or lapsed card and write its spec here
+  loop-claim release <task>                             helper: give a claimed card back as an offer
+  loop-claim renew <task>                               the holder: extend the claim
+  loop-claim check <task>                               exit 0 when this machine holds the card
+  loop-claim free <task>                                the holder: drop the claim, the card is finished
+  loop-claim withdraw <task>                            main: take the card back; refused while a helper's claim holds
+  loop-claim was-offered <task>                         exit 0 when this machine offered it and has not taken it back
+
+A claim is the ref refs/loop/tasks/<task> in LOOP_CLAIM_REMOTE. Every change is a compare-and-swap, so of two
+machines one wins. A claim lapses LOOP_CLAIM_TTL seconds (7200) after its last renewal, an offer LOOP_OFFER_WAIT
+(1800) after it was made: then the main machine may take the card back.
+Exit 0 done, 1 another machine has it or it is not there, 3 the store gave no answer.
+USAGE
+  exit 2
+}
+
+die() { echo "loop-claim: $*" >&2; exit 1; }
+unknown() { echo "loop-claim: no answer from the claim store" >&2; exit 3; }
+now() { date +%s; }
+
+git_store() {
+  GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=10}" \
+  GIT_AUTHOR_NAME=loop GIT_AUTHOR_EMAIL=loop@localhost GIT_COMMITTER_NAME=loop GIT_COMMITTER_EMAIL=loop@localhost \
+    git --git-dir="$STORE" -c gc.auto=0 -c commit.gpgsign=false -c http.lowSpeedLimit=1 -c http.lowSpeedTime=15 "$@"
+}
+
+load() {
+  local answer
+  answer=$(git_store ls-remote "$REMOTE" "$REFS/$TASK" 2>/dev/null) || unknown
+  OLD="${answer%%$'\t'*}" STATE="" OWNER="" UNTIL=0
+  [ -n "$OLD" ] || return 0
+  git_store cat-file -e "$OLD^{tree}" 2>/dev/null || git_store fetch -q --no-write-fetch-head "$REMOTE" "$REFS/$TASK" 2>/dev/null
+  git_store cat-file -e "$OLD^{tree}" 2>/dev/null || unknown
+  read -r STATE OWNER UNTIL _ < <(git_store log -1 --format=%s "$OLD")
+}
+
+put() {
+  local out
+  out=$(git_store push --porcelain --force-with-lease="$REFS/$TASK:$OLD" "$REMOTE" "$1:$REFS/$TASK" 2>&1) && return 0
+  case "$out" in *"[rejected]"*|*"[remote rejected]"*) return 1 ;; esac
+  unknown
+}
+
+commit_of() { git_store commit-tree "$1" -m "$2 $HOST $(( $(now) + $3 )) $$-$RANDOM"; }
+rewrite() { put "$(commit_of "$OLD^{tree}" "$1" "$2")"; }
+is_mine() { [ "$STATE" = taken ] && [ "$OWNER" = "$HOST" ]; }
+has_lapsed() { [ "$UNTIL" -le "$(now)" ]; }
+
+package_tree() {
+  local work spec="$LOOP_DIR/specs/$TASK.md" key
+  work=$(mktemp -d) || return 1
+  cp "$spec" "$work/spec.md"
+  printf '%s %s %s\n' "$1" "$2" "$3" > "$work/offer"
+  for key in $( (echo "$TASK"; grep -oE 'designs/[A-Za-z0-9-]+' "$spec" | cut -d/ -f2) | sort -u); do
+    [ -d "$LOOP_DIR/designs/$key" ] || continue
+    mkdir -p "$work/designs"
+    cp -R "$LOOP_DIR/designs/$key" "$work/designs/$key"
+    rm -rf "$work/designs/$key/candidates" "$work/designs/$key/slices.old" "$work/designs/$key/.designing"
+  done
+  GIT_INDEX_FILE="$work.index" git_store --work-tree="$work" add -A -f . && GIT_INDEX_FILE="$work.index" git_store write-tree
+  local status=$?
+  rm -rf "$work" "$work.index"
+  return "$status"
+}
+
+cmd_offer() {
+  [ $# -ge 2 ] && [ $# -le 3 ] || usage
+  grep -qx 'status: ready' "$LOOP_DIR/specs/$TASK.md" 2>/dev/null || die "$TASK has no ready spec"
+  local tree
+  load
+  [ -z "$OLD" ] || die "$TASK is already $STATE by $OWNER"
+  tree=$(package_tree "$1" "$2" "${3:--}") || die "could not pack the spec of $TASK"
+  mkdir -p "$OFFERED"
+  touch "$OFFERED/$TASK"
+  put "$(commit_of "$tree" offered "$OFFER_WAIT")" || die "$TASK was offered by another machine"
+}
+
+cmd_list() {
+  local scratch="refs/list/$$-$RANDOM" ref subject state owner until
+  git_store fetch -q --no-write-fetch-head "$REMOTE" "+$REFS/*:$scratch/*" 2>/dev/null || unknown
+  while read -r ref subject; do
+    [ -n "$ref" ] || continue
+    read -r state owner until _ <<< "$subject"
+    echo "${ref##*/} $state $owner $((until - $(now))) $(git_store show "$ref:offer")"
+    git_store update-ref -d "$ref"
+  done < <(git_store for-each-ref --format='%(refname) %(contents:subject)' "$scratch")
+}
+
+unpack() {
+  local work path
+  work=$(mktemp -d) || return 1
+  git_store archive "$OLD" | tar -x -C "$work" || { rm -rf "$work"; return 1; }
+  mkdir -p "$LOOP_DIR/specs" "$LOOP_DIR/designs"
+  for path in "$work"/designs/*; do
+    [ -d "$path" ] || continue
+    rm -rf "$LOOP_DIR/designs/${path##*/}"
+    mv "$path" "$LOOP_DIR/designs/"
+  done
+  mv "$work/spec.md" "$LOOP_DIR/specs/$TASK.md"
+  rm -rf "$work"
+}
+
+cmd_take() {
+  load
+  [ -n "$OLD" ] || die "$TASK is not offered"
+  [ "$STATE" = offered ] || is_mine || has_lapsed || die "$TASK is held by $OWNER"
+  rewrite taken "$TTL" || die "another machine took $TASK first"
+  unpack || die "$TASK is claimed, but its spec could not be written here"
+  echo "taken $TASK"
+}
+
+cmd_renew() {
+  load
+  is_mine || die "$TASK is not held by $HOST (${STATE:-not there} ${OWNER:-})"
+  rewrite taken "$TTL" || die "another machine took $TASK"
+}
+
+cmd_check() {
+  load
+  is_mine || die "$TASK is not held by $HOST (${STATE:-not there} ${OWNER:-})"
+}
+
+cmd_release() {
+  load
+  is_mine || die "$TASK is not held by $HOST"
+  rewrite offered "$OFFER_WAIT" || die "another machine took $TASK"
+}
+
+cmd_free() {
+  load
+  [ -n "$OLD" ] || return 0
+  is_mine || die "$TASK is held by $OWNER"
+  put "" || die "another machine took $TASK"
+}
+
+cmd_withdraw() {
+  load
+  if [ -n "$OLD" ]; then
+    [ "$STATE" = offered ] || has_lapsed || die "$TASK is held by $OWNER"
+    put "" || die "another machine took $TASK first"
+  fi
+  rm -f "$OFFERED/$TASK"
+}
+
+cmd="${1:-}"
+[ $# -gt 0 ] && shift
+case "$cmd" in
+  offer|take|release|renew|check|free|withdraw|was-offered)
+    TASK="${1:-}"
+    [ $# -gt 0 ] && shift
+    [[ "$TASK" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || die "bad task key '$TASK'" ;;
+  list) [ $# -eq 0 ] || usage ;;
+  *) usage ;;
+esac
+if [ "$cmd" = was-offered ]; then [ -e "$OFFERED/$TASK" ]; exit; fi
+[ "$cmd" = offer ] || [ $# -eq 0 ] || usage
+[ -n "$REMOTE" ] || die "no LOOP_CLAIM_REMOTE in $LOOP_DIR/config.sh"
+[[ "$HOST" =~ ^[A-Za-z0-9-]+$ ]] || die "no LOOP_HOST in $LOOP_DIR/config.sh"
+[ -d "$STORE" ] || git init -q --bare "$STORE" || die "could not make $STORE"
+"cmd_$cmd" "$@"

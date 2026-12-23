@@ -68,6 +68,15 @@ sys.exit(0 if any(sys.argv[1] in t["title"] and any(w["pid"] == int(sys.argv[2])
     show_gui() { export WAYLAND_DISPLAY="$HIDDEN"; }
     decoy() { foot bash -c "echo \$\$ > '$TMP/decoy.pid'; sleep 300" > /dev/null 2>&1 & sleep 2; }
     ;;
+  tmux)
+    tmux_do() { tmux -S "$TABS/tmux" "$@"; }
+    window_of() { tmux_do list-panes -a -F '#{pane_pid} #{window_id}' | awk -v pid="$1" '$1 == pid { print $2 }'; }
+    shows() { tmux_do list-windows -a -F '#{window_name}' | grep -qF -- "$1"; }
+    close_tab() { tmux_do kill-window -t "$(window_of "$1")"; }
+    kill_terminal() { kill -9 "$(tmux_do display-message -p '#{pid}')"; }
+    quit_terminal() { tmux_do kill-server; }
+    decoy() { tmux_do new-window -d -t loop: bash -c "echo \$\$ > '$TMP/decoy.pid'; sleep 300"; sleep 1; }
+    ;;
   orca)
     unset LOOP_TERMINAL
     can_kill_terminal() { false; }

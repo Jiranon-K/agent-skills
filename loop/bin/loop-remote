@@ -1,0 +1,114 @@
+#!/bin/bash
+set -u
+
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+[ -f "$LOOP_DIR/config.sh" ] && . "$LOOP_DIR/config.sh"
+STATE="$LOOP_DIR/bin/loop-state"
+PROJECTS="$HOME/.claude/projects"
+SSH="${LOOP_SSH:-ssh}"
+SSH_OPTIONS="-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=3"
+
+usage() {
+  cat >&2 <<'USAGE'
+loop-remote brings the results of the helper machines to the main one, over SSH.
+
+  loop-remote pull            copy each helper's ticket states, screenshots and verifier transcripts here
+  loop-remote status          what each helper has: its tickets and its live sessions
+  loop-remote attach <host>   watch and type in the sessions of a helper (tmux; leave with Ctrl-b d)
+  loop-remote export          helper side: write that evidence to stdout as a tar
+
+LOOP_HELPERS in config.sh holds "<host>=<ssh target>", space separated. Exit 1 when a helper gave no answer.
+USAGE
+  exit 2
+}
+
+say() { echo "loop-remote: $*" >&2; }
+targets() { local pair; for pair in ${LOOP_HELPERS:-}; do echo "${pair%%=*} ${pair#*=}"; done; }
+target_of() { targets | awk -v host="$1" '$1 == host { print $2; exit }'; }
+
+evidence_of() {
+  local task="$1" meta
+  echo "loop/state/tickets/$task"
+  [ -d "$LOOP_DIR/state/e2e-$task" ] && echo "loop/state/e2e-$task"
+  for meta in "$PROJECTS"/*-worktrees-"$task"/*/subagents/*.meta.json; do
+    [ -f "$meta" ] && grep -qE '"agentType": *"loop-verifier"' "$meta" || continue
+    echo "${meta#"$HOME"/}"
+    echo "$(sed 's/\.meta\.json$/.jsonl/' <<< "${meta#"$HOME"/}")"
+  done
+}
+
+export_evidence() {
+  local task list
+  list=$(mktemp)
+  while read -r task _; do [ -n "$task" ] && evidence_of "$task" >> "$list"; done < <("$STATE" list)
+  tar -C "$HOME" -czf - -T "$list" 2>/dev/null
+  rm -f "$list"
+}
+
+is_ours() { [ -f "$LOOP_DIR/state/tickets/$1" ] && [ "$("$STATE" get "$1" host)" != "$2" ]; }
+
+import_task() {
+  local host="$1" from="$2" task="$3" file relative
+  if is_ours "$task" "$host"; then say "$task is worked here, the copy of $host is left out"; return; fi
+  for file in "$from"/.claude/projects/*-worktrees-"$task"/*/subagents/*; do
+    [ -f "$file" ] && [ ! -L "$file" ] || continue
+    relative="${file#"$from"/.claude/projects/}"
+    mkdir -p "$PROJECTS/${relative%/*}"
+    cp -p "$file" "$PROJECTS/$relative"
+  done
+  if [ -d "$from/loop/state/e2e-$task" ]; then
+    mkdir -p "$LOOP_DIR/state/e2e-$task"
+    cp -Rp "$from/loop/state/e2e-$task/." "$LOOP_DIR/state/e2e-$task/"
+  fi
+  "$STATE" import "$task" "$host" "$from/loop/state/tickets/$task"
+}
+
+pull_host() {
+  local host="$1" target="$2" from file status=0
+  from=$(mktemp -d)
+  if "$SSH" $SSH_OPTIONS "$target" 'bash -lc "$HOME/loop/bin/loop-remote export"' < /dev/null > "$from/evidence.tgz" 2>/dev/null \
+    && mkdir "$from/files" && tar -xzf "$from/evidence.tgz" -C "$from/files" 2>/dev/null; then
+    for file in "$from"/files/loop/state/tickets/*; do
+      [ -f "$file" ] && [[ "${file##*/}" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || continue
+      import_task "$host" "$from/files" "${file##*/}" || status=1
+    done
+    mkdir -p "$LOOP_DIR/state/helpers"
+    date "+%Y-%m-%d %H:%M" > "$LOOP_DIR/state/helpers/$host"
+  else
+    say "$host gave no answer (last heard: $(cat "$LOOP_DIR/state/helpers/$host" 2>/dev/null || echo never))"
+    status=1
+  fi
+  rm -rf "$from"
+  return "$status"
+}
+
+cmd_pull() {
+  local host target status=0
+  while read -r host target; do pull_host "$host" "$target" || status=1; done < <(targets)
+  return "$status"
+}
+
+cmd_status() {
+  local host target status=0
+  while read -r host target; do
+    echo "$host"
+    "$SSH" $SSH_OPTIONS "$target" 'bash -lc "$HOME/loop/bin/loop-state list; tmux -S $HOME/loop/state/terminals/tmux list-windows -t loop -F \"session: #W\" 2>/dev/null; true"' < /dev/null | sed 's/^/  /'
+    [ "${PIPESTATUS[0]}" -eq 0 ] || { say "$host gave no answer"; status=1; }
+  done < <(targets)
+  return "$status"
+}
+
+cmd_attach() {
+  local target
+  target=$(target_of "$1")
+  [ -n "$target" ] || { say "no helper '$1' in LOOP_HELPERS"; exit 1; }
+  exec "$SSH" -t "$target" 'tmux -S "$HOME/loop/state/terminals/tmux" attach -t loop'
+}
+
+case "${1:-} $#" in
+  "pull 1") cmd_pull ;;
+  "status 1") cmd_status ;;
+  "attach 2") cmd_attach "$2" ;;
+  "export 1") export_evidence ;;
+  *) usage ;;
+esac

@@ -28,7 +28,7 @@ USAGE
 }
 
 die() { echo "session: $*" >&2; exit 1; }
-known() { case "$1" in kitty|ghostty|foot) [ -x "$ADAPTERS/$1" ] ;; *) [ -n "${LOOP_TERMINAL_ADAPTERS:-}" ] && [ -x "$ADAPTERS/$1" ] ;; esac; }
+known() { case "$1" in kitty|ghostty|foot|tmux) [ -x "$ADAPTERS/$1" ] ;; *) [ -n "${LOOP_TERMINAL_ADAPTERS:-}" ] && [ -x "$ADAPTERS/$1" ] ;; esac; }
 started_at() {
   if [ -r "/proc/$1/stat" ]; then sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | awk '$1 != "Z" { print $20 }'; return; fi
   LC_ALL=C ps -o stat=,lstart= -p "$1" 2>/dev/null | awk '$1 !~ /^Z/ { sub(/^[^ ]+ +/, ""); sub(/ +$/, ""); print }'

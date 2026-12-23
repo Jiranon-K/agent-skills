@@ -13,6 +13,7 @@ set -u
 main() {
 
 LOOP_DIR="$HOME/loop"
+CLAIM="$LOOP_DIR/bin/loop-claim"
 STATE="$LOOP_DIR/bin/loop-state"   # owns task state and worktree paths
 SPEC="$LOOP_DIR/bin/loop-spec"
 ORCA_BIN="$LOOP_DIR/bin/loop-orca"
@@ -23,6 +24,11 @@ CONFIG="$LOOP_DIR/config.sh"
 [ -f "$CONFIG" ] || { echo "loop-run: missing $CONFIG (copy loop/config.example.sh and fill it in)" >&2; exit 1; }
 . "$CONFIG"
 MAX_WORKERS="${LOOP_MAX_WORKERS:-2}"
+ROLE="${LOOP_ROLE:-main}"
+HELPERS="${LOOP_HELPERS:-}"
+HELPER_REPOS=" ${LOOP_HELPER_REPOS:-} "
+HELPER_SLOTS="${LOOP_HELPER_SLOTS:-1}"
+REFUSED_MINUTES=60
 MAX_DESIGNERS="${LOOP_MAX_DESIGNERS:-1}"
 ROTA_REPOS=" ${LOOP_ROTA_REPOS:-} "
 ROTA_AUTHOR="${LOOP_ROTA_AUTHOR:-}"
@@ -116,7 +122,7 @@ $section" --model sonnet --effort medium --permission-mode default --max-turns 2
 }
 
 on_exit() {
-  [ "$DID" = "1" ] && summarize
+  [ "$DID" = "1" ] && [ "$ROLE" != helper ] && summarize
   rmdir "$LOCK"
   [ -e "$AGAIN" ] && "$LOOP_DIR/bin/loop-next" >/dev/null
 }
@@ -446,6 +452,10 @@ start_worker() {
     log "## $NOW worker skipped — $task: $RELEASE_REPO merge-back master → staging pending ($MERGE_BACK_PENDING commits)"
     return
   fi
+  if [ "$ROLE" != helper ] && "$CLAIM" was-offered "$task" 2>/dev/null && ! WHY=$("$CLAIM" withdraw "$task" 2>&1); then
+    log "## $NOW worker skipped — $task was offered to a helper: ${WHY#loop-claim: }"
+    return
+  fi
   if "$STATE" get "$task" >/dev/null; then
     log "## $NOW worker skipped — $task already handled ($("$STATE" get "$task" status))"
     return
@@ -498,6 +508,107 @@ start_worker() {
   fi
 }
 
+working_here() { "$STATE" list working | grep -v ' host='; }
+
+renew_claims() {
+  local task rest why
+  while read -r task rest; do
+    [ -n "$task" ] || continue
+    if [ "${rest%% *}" = status=merged ]; then "$CLAIM" free "$task" >/dev/null 2>&1; continue; fi
+    why=$("$CLAIM" renew "$task" 2>&1) && continue
+    [ $? -eq 1 ] || { log "## $NOW claim of $task not renewed: ${why#loop-claim: }"; continue; }
+    [ "${rest%% *}" = status=blocked ] && continue
+    DID=1
+    LOOP_NO_NEXT=1 "$STATE" set "$task" blocked
+    "$ORCA_BIN" close "$("$STATE" path "$("$STATE" get "$task" repo)" "$task")" >/dev/null 2>&1
+    log "## $NOW worker stopped — ${why#loop-claim: }; its commits stay in the worktree"
+    notify "หยุด $task: เครื่องอื่นรับไปแล้ว"
+  done < <("$STATE" list)
+}
+
+was_refused() { [ -n "$(find "$LOOP_DIR/state/refused/$1" -maxdepth 0 -mmin -"$REFUSED_MINUTES" 2>/dev/null)" ]; }
+
+take_offers() {
+  local offers task state holder left repo risk epics free why
+  free=$((MAX_WORKERS - $(working_here | grep -c .)))
+  [ "$free" -gt 0 ] || return 0
+  offers=$("$CLAIM" list 2>&1) || { log "## $NOW no offers read: ${offers#loop-claim: }"; return; }
+  while read -r task state holder left repo risk epics; do
+    [ -n "$task" ] && [ "$free" -gt 0 ] || continue
+    [ "$state" = offered ] || continue
+    "$STATE" get "$task" >/dev/null && continue
+    "$STATE" repo "$repo" >/dev/null 2>&1 || continue
+    was_refused "$task" && continue
+    why=$("$CLAIM" take "$task" 2>&1) || { log "## $NOW offer not taken — ${why#loop-claim: }"; continue; }
+    [ "$epics" = - ] && epics=""
+    start_worker "$task" "$repo" "$risk" "$epics"
+    if [ "$("$STATE" get "$task" status 2>/dev/null)" = working ]; then free=$((free - 1)); continue; fi
+    mkdir -p "$LOOP_DIR/state/refused"
+    touch "$LOOP_DIR/state/refused/$task"
+    "$CLAIM" release "$task" >/dev/null 2>&1
+  done <<< "$offers"
+}
+
+on_origin() { git -C "$1" ls-remote --exit-code --heads origin "loop/$(echo "$2" | tr '[:upper:]' '[:lower:]')" >/dev/null 2>&1; }
+
+read_offers() {
+  OFFERS="" OFFERS_KNOWN=no
+  [ -n "$HELPERS" ] || return 0
+  WHY=$("$LOOP_DIR/bin/loop-remote" pull 2>&1) || log "## $NOW helpers: $WHY"
+  if OFFERS=$("$CLAIM" list 2>&1); then OFFERS_KNOWN=yes; return; fi
+  log "## $NOW helpers: ${OFFERS#loop-claim: }; no card is offered this round"
+  OFFERS=""
+}
+
+take_back_lapsed() {
+  local task state holder left repo risk epics repo_dir
+  while read -r task state holder left repo risk epics; do
+    [ -n "$task" ] && [ "$left" -le 0 ] || continue
+    case "$("$STATE" get "$task" status 2>/dev/null)" in ""|working) ;; *) continue ;; esac
+    read -r repo_dir _ < <("$STATE" repo "$repo" 2>/dev/null) || continue
+    if on_origin "$repo_dir" "$task"; then
+      log "## $NOW $task stays with $holder, which stopped answering: its branch is already on origin"
+      continue
+    fi
+    [ "$SLOTS" -gt 0 ] || continue
+    "$CLAIM" withdraw "$task" >/dev/null 2>&1 || continue
+    [ -z "$("$STATE" get "$task" host 2>/dev/null)" ] || "$STATE" drop "$task"
+    OFFERS=$(printf '%s\n' "$OFFERS" | grep -v "^$task ")
+    log "## $NOW $task taken back from the helpers ($state by $holder, lapsed)"
+    [ "$epics" = - ] && epics=""
+    start_worker "$task" "$repo" "$risk" "$epics"
+    [ "$("$STATE" get "$task" status 2>/dev/null)" = working ] && SLOTS=$((SLOTS - 1))
+  done <<< "$OFFERS"
+}
+
+count_helper_free() {
+  local task repo busy=0
+  HELPER_FREE=0
+  [ "$OFFERS_KNOWN" = yes ] && [ "${TRIAGE_ONLY:-0}" != 1 ] || return 0
+  while read -r task _ _ _ repo _; do
+    [ -n "$task" ] || continue
+    case "$("$STATE" get "$task" status 2>/dev/null)" in
+      "") busy=$((busy + 1)); is_rota_repo "$repo" && WIP=$((WIP + 1)) ;;
+      working) busy=$((busy + 1)) ;;
+    esac
+  done <<< "$OFFERS"
+  [ "$busy" -ge "$HELPER_SLOTS" ] || HELPER_FREE=$((HELPER_SLOTS - busy))
+}
+
+offer_to_helper() {
+  local task="$1" repo="$2" risk="$3" epics="$4" why
+  [ "$HELPER_FREE" -gt 0 ] || return 1
+  case "$HELPER_REPOS" in *" $repo "*) ;; *) return 1 ;; esac
+  "$STATE" get "$task" >/dev/null 2>&1 && return 1
+  if ! why=$("$CLAIM" offer "$task" "$repo" "${risk:-?}" ${epics:+"$epics"} 2>&1); then
+    log "## $NOW $task not offered to the helpers: ${why#loop-claim: }"
+    return 1
+  fi
+  HELPER_FREE=$((HELPER_FREE - 1))
+  DID=1
+  log "## $NOW $task offered to the helper machines ($repo, risk:$risk)"
+}
+
 if ! WHY=$("$ORCA_BIN" up 2>&1); then
   DID=1
   if [ "$(terminal_label)" = Orca ]; then WHY="Orca did not start"; fi
@@ -508,21 +619,34 @@ fi
 
 CLEANED=$("$LOOP_DIR/bin/loop-clean" 2>&1)
 [ -n "$CLEANED" ] && { DID=1; log "## $NOW cleanup" "" "$CLEANED" ""; }
+PSTACK=$(ls -dt "$HOME"/.claude/plugins/cache/*/pstack/${LOOP_PSTACK_VERSION:-*}/ 2>/dev/null | head -n 1)
+[ -n "$PSTACK" ] && ln -sfn "${PSTACK%/}" "$LOOP_DIR/pstack"
+if [ "$ROLE" = helper ]; then
+  renew_claims
+  resume_dead_workers
+  record_rota_merges
+  rm -f "$ROTA_MERGED_FILE"
+  [ -e "$LOOP_DIR/state/paused" ] || take_offers
+  exit 0
+fi
 resume_dead_workers
+read_offers
 
 record_rota_merges
 
 # ---------- Coordinator ----------
 PREV="(none)"
 [ -f "$LAST" ] && PREV=$(cat "$LAST")
-HANDLED=$("$STATE" list | sed 's/^/- /')
 ROTA_MERGED=$(sed 's/^/- /' "$ROTA_MERGED_FILE" 2>/dev/null)
 LANDED=$(landed_epic_tasks)
 WIP=$(rota_wip)
-WORKING=$("$STATE" list working | grep -c .)
+WORKING=$(working_here | grep -c .)
 SLOTS=$(( MAX_WORKERS - WORKING ))
 [ "$SLOTS" -lt 0 ] && SLOTS=0
 [ "${TRIAGE_ONLY:-0}" = "1" ] && SLOTS=0
+full_run && take_back_lapsed
+count_helper_free
+HANDLED=$("$STATE" list | sed 's/^/- /'; printf '%s\n' "$OFFERS" | awk 'NF { print "- " $1 " status=" $2 " host=" $3 }')
 DESIGNING_KEYS=$("$SPEC" list designing | cut -d' ' -f1)
 DESIGNING=$(printf '%s\n' "$DESIGNING_KEYS" | grep -c .)
 [ "${TRIAGE_ONLY:-0}" = "1" ] && MAX_DESIGNERS=0
@@ -543,8 +667,6 @@ for DESIGN_SPACE in $(printf '%s\n' "$DESIGNING_KEYS" | grep . | sed 's/-.*//' |
 done
 FULL_SPACES="${FULL_SPACES# }"
 DESIGNS=$("$SPEC" list | sed 's/^/- /')
-PSTACK=$(ls -dt "$HOME"/.claude/plugins/cache/*/pstack/*/ 2>/dev/null | head -n 1)
-[ -n "$PSTACK" ] && ln -sfn "${PSTACK%/}" "$LOOP_DIR/pstack"
 
 # web-app releases every Wednesday: staging → master, semantic-release commits
 # "chore(release): x.y.z" on master, then master is merged back into staging.
@@ -593,7 +715,7 @@ OUT=$(cd "$LOOP_DIR" && claude -p "/jk-loop:triage
 
 Only task: ${ONLY_TASK:-(all)}
 
-Worker slots: $SLOTS
+Worker slots: $((SLOTS + HELPER_FREE))
 
 Release context:
 $RELEASE_CTX
@@ -677,7 +799,8 @@ while read -r TASK REPO RISK EXTRAS; do
     continue
   fi
   spec_ready "$TASK" || { log "## $NOW worker skipped — $TASK: no ready spec in $SPECS"; continue; }
-  [ "$STARTED" -ge "$SLOTS" ] && { log "## $NOW worker skipped — $TASK: no free Worker slot"; continue; }
+  if [ "$STARTED" -lt "$SLOTS" ]; then HERE=1; else HERE=0; fi
+  [ "$HERE" = 1 ] || [ "$HELPER_FREE" -gt 0 ] || { log "## $NOW worker skipped — $TASK: no free Worker slot"; continue; }
   if grep -qxF "$REPO" "$WIP_UNKNOWN"; then
     log "## $NOW worker skipped — $TASK: the open MRs of $REPO are unknown (glab gave no answer)"
     notify "อ่าน MR ของ $REPO ไม่ได้ $TASK จึงรอ"
@@ -690,6 +813,14 @@ while read -r TASK REPO RISK EXTRAS; do
       log "## $NOW worker skipped — $TASK: $WIP open MRs into $PICK_BASE reach the cap of $WIP_CAP"
       continue
     fi
+  fi
+  if [ "$HERE" = 0 ]; then
+    if offer_to_helper "$TASK" "$REPO" "$RISK" "$(pick_value "$EXTRAS" epic)"; then
+      is_rota_repo "$REPO" && [ "$PICK_BASE" = "$REPO_BASE" ] && WIP=$((WIP + 1))
+    else
+      log "## $NOW worker skipped — $TASK: no free Worker slot"
+    fi
+    continue
   fi
   "$STATE" get "$TASK" >/dev/null 2>&1 && KNOWN=1 || KNOWN=0
   start_worker "$TASK" "$REPO" "$RISK" "$(pick_value "$EXTRAS" epic)"

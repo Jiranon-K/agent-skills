@@ -121,6 +121,9 @@ link loop/bin/loop-ask "$HOME/loop/bin/loop-ask"
 link loop/bin/loop-clean "$HOME/loop/bin/loop-clean"
 link loop/bin/loop-env-example "$HOME/loop/bin/loop-env-example"
 link loop/bin/loop-orca "$HOME/loop/bin/loop-orca"
+# loop-claim and loop-remote share approved cards with a second machine; without LOOP_CLAIM_REMOTE they do nothing.
+link loop/bin/loop-claim "$HOME/loop/bin/loop-claim"
+link loop/bin/loop-remote "$HOME/loop/bin/loop-remote"
 link loop/bin/loop-doctor "$HOME/loop/bin/loop-doctor"
 link loop/bin/loop-learn "$HOME/loop/bin/loop-learn"
 

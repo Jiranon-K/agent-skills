@@ -268,6 +268,7 @@ case "$TASK" in ""|*/*|.*|-*) refuse "bad task key '$TASK'" ;; esac
 
 TMP=$(mktemp -d) || refuse "could not make a temporary folder"
 trap cleanup EXIT
+[ -z "$("$STATE" get "$TASK" host)" ] || "$LOOP_DIR/bin/loop-remote" pull || say "the helper machine did not answer; judging what it sent last"
 read_state
 parse_mr_url
 load_mr

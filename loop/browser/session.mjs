@@ -23,6 +23,10 @@ function writePrivate(file, text) {
 }
 
 function readField(field) {
+  if (process.env.LOGIN_ACCOUNTS) {
+    const file = join(process.env.LOGIN_ACCOUNTS, `${`${accountHost}.${field}`.replace(/[^A-Za-z0-9.-]/g, '_')}.cred`);
+    return execFileSync('systemd-creds', ['decrypt', '--user', '--name=loop-login', file, '-'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  }
   const args = ['find-generic-password', '-s', `loop-login:${accountHost}`, '-a', field, '-w'];
   return execFileSync('security', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\n$/, '');
 }

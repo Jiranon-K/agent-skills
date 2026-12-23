@@ -12,6 +12,15 @@ case "$branch" in
     echo "loop-push: refusing to push '${branch:-detached HEAD}'" >&2
     exit 1 ;;
 esac
+loop="${LOOP_DIR:-$HOME/loop}"
+from_config() { (. "$loop/config.sh" >/dev/null 2>&1; printf '%s' "${!1:-}") 2>/dev/null; }
+if [ "${LOOP_ROLE:-$(from_config LOOP_ROLE)}" = helper ]; then
+  while read -r held _; do
+    [ "$("$loop/bin/loop-state" get "$held" branch)" = "$branch" ] || continue
+    "$loop/bin/loop-claim" check "$held" && claimed=yes
+  done < <("$loop/bin/loop-state" list)
+  [ "${claimed:-no}" = yes ] || { echo "loop-push: this machine does not hold the card of $branch now, so nothing is pushed. The commits stay here. Stop and set the task blocked" >&2; exit 1; }
+fi
 git push -u origin "refs/heads/$branch:refs/heads/$branch" || exit $?
 state="${LOOP_DIR:-$HOME/loop}/bin/loop-state"
 [ -x "$state" ] || exit 0

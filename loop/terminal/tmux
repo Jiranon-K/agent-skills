@@ -1,0 +1,40 @@
+#!/bin/bash
+set -u
+
+cmd="${1:-}" dir="${2:-}"
+SOCKET="$dir/tmux"
+START_LOCK="$dir/.tmux-start"
+
+fail() { echo "$*"; exit 1; }
+server() { tmux -S "$SOCKET" "$@"; }
+
+check() {
+  command -v tmux >/dev/null || fail "tmux is not installed"
+  [ "${#SOCKET}" -le 100 ] || fail "the socket path $SOCKET is too long"
+}
+
+take_lock() {
+  local tick
+  [ -z "$(find "$START_LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ] || rmdir "$START_LOCK"
+  for tick in $(seq 1 100); do mkdir "$START_LOCK" 2>/dev/null && return 0; sleep 0.1; done
+  return 1
+}
+
+open_window() {
+  check
+  take_lock || fail "another tab is opening"
+  trap 'rmdir "$START_LOCK"' EXIT
+  if server has-session -t =loop 2>/dev/null; then
+    server new-window -d -P -F '#{window_id}' -t loop: -n "$1" bash "$2"
+    return
+  fi
+  server new-session -d -P -F '#{window_id}' -s loop -n "$1" -x 200 -y 50 bash "$2"
+}
+
+case "$cmd" in
+  up) check ;;
+  open) open_window "$3" "$4" ;;
+  title) server rename-window -t "$3" "$5" ;;
+  close) server kill-window -t "$3" 2>/dev/null; true ;;
+  *) fail "tmux: up, open, title or close" ;;
+esac

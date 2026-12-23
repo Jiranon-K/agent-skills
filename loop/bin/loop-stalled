@@ -59,6 +59,7 @@ old_line() {
 task_lines() {
   local task rest
   while read -r task rest; do
+    case " $rest " in *" host="*) case "$rest" in status=working*) continue ;; esac ;; esac
     case "$rest" in
       status=working*) session_line "$task" "loop $task" ;;
       status=blocked*) echo "$task blocked Worker" ;;

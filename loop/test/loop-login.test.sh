@@ -35,7 +35,7 @@ name() { printf "%s" "$1" | tr -c "A-Za-z0-9.-" "_"; }
 if [ "$1" = "-i" ]; then
   while read -r _ _ _ service _ account _ hex; do
     service=${service//\"/} account=${account//\"/}
-    printf "%s" "$hex" | xxd -r -p > "$STORE/$(name "$service $account")"
+    python3 -I -c "import sys; sys.stdout.buffer.write(bytes.fromhex(sys.argv[1]))" "$hex" > "$STORE/$(name "$service $account")"
   done
   exit 0
 fi
@@ -167,6 +167,53 @@ eq "list shows a stored account" "$(grep -c "^app-dev .*account stored" <<< "$OU
 eq "list shows a missing account" "$(grep -c "^app-stg .*no account" <<< "$OUT")" 1
 eq "list shows a shared account and its target" "$(grep -c "^app-shared .*account stored (app-staging) *bot 000 TEST BOT" <<< "$OUT")" 1
 eq "list shows production" "$(grep -c "^app-prod .*owner logs in" <<< "$OUT")" 1
+
+mkdir -p "$TMP/linux"
+for tool in bash awk tr cat mkdir chmod mv rm grep node python3 dirname readlink printf env ls date sleep base64; do
+  found=$(command -v "$tool") && [ -x "$found" ] && ln -sf "$found" "$TMP/linux/$tool"
+done
+cat > "$TMP/linux/systemd-creds" <<"CREDS"
+#!/bin/bash
+[ "$2 $3" = "--user --name=loop-login" ] || exit 1
+case "$1" in encrypt) { echo sealed; base64; } > "$5" ;; decrypt) awk "NR > 1" "$4" | base64 -d ;; esac
+CREDS
+chmod +x "$TMP/linux/systemd-creds"
+typed_add() {
+  python3 -I -c 'import os, pty, sys, time
+answers = [part.encode() + b"\n" for part in sys.argv[2:4]]
+pid, terminal = pty.fork()
+if pid == 0:
+    os.execve(sys.argv[1], [sys.argv[1], "add", sys.argv[4]], dict(os.environ, PATH=sys.argv[5]))
+seen, sent = b"", 0
+while True:
+    try:
+        chunk = os.read(terminal, 1024)
+    except OSError:
+        break
+    if not chunk:
+        break
+    seen += chunk
+    if sent < 2 and seen.rstrip().endswith((b"email:", b"password:")[sent]):
+        time.sleep(0.2)
+        os.write(terminal, answers[sent])
+        sent += 1
+sys.stdout.write(seen.decode(errors="replace"))
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) if hasattr(os, "waitstatus_to_exitcode") else os.waitpid(pid, 0)[1] >> 8)' "$LOGIN" "$1" "$2" "$3" "$TMP/linux"
+}
+on_linux() { PATH="$TMP/linux" "$LOGIN" "$@"; }
+on_linux add app-dev < /dev/null >/dev/null 2>&1; eq "Linux: add needs a terminal" "$?" 1
+OUT=$(typed_add tester 'l!nux "p$1' app-dev); eq "Linux: add exits 0 ($OUT)" "$?" 0
+lacks "Linux: add hides the password" "$OUT" 'l!nux'
+SEALED="$LOOP_DIR/state/accounts"
+eq "Linux: the folder is private" "$(mode "$SEALED")" 0o700
+eq "Linux: the file is private" "$(mode "$SEALED/app-dev.example.com.password.cred")" 0o600
+eq "Linux: no file holds the password" "$(grep -rlF 'l!nux' "$SEALED" | wc -l | tr -d ' ')" 0
+rm -f "$AUTH"/app-dev.*; : > "$TYPED"
+OUT=$(on_linux session app-dev 2>&1); eq "Linux: session exits 0 ($OUT)" "$?" 0
+eq "Linux: session typed the stored password" "$(tail -1 "$TYPED")" 'l!nux "p$1'
+eq "Linux: list shows the account" "$(on_linux list | grep -c "^app-dev .*account stored")" 1
+eq "Linux: list shows a missing account" "$(on_linux list | grep -c "^app-stg .*no account")" 1
+on_linux copy app-dev password >/dev/null 2>&1; eq "Linux: copy is refused" "$?" 1
 
 echo "loop-login: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

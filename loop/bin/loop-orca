@@ -26,7 +26,7 @@ TABS_OWNER="$(cd "$(dirname "$SELF")/../terminal" 2>/dev/null && pwd)/session"
 usage() {
   cat >&2 <<'USAGE'
 loop-orca is the one place the Loop opens, watches and closes its sessions. LOOP_ORCA=off turns every call into a no-op.
-Sessions open in Orca, or in the terminal LOOP_TERMINAL names: orca (default), kitty, ghostty or foot. Sessions opened
+Sessions open in Orca, or in the terminal LOOP_TERMINAL names: orca (default), kitty, ghostty, foot or tmux. Sessions opened
 in one terminal stay visible and closable after a switch to another.
 Every terminal opens in the Orca workspace LOOP_ORCA_WORKSPACE (default ~/Home); the launch script moves to <folder>.
 All three can be set in $LOOP_DIR/config.sh. Without LOOP_ORCA the CLI is the one in the macOS app, then ORCA_CLI_COMMAND,

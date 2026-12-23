@@ -133,7 +133,7 @@ eq "pstack link points at the plugin" "$(readlink "$LOOP/pstack")" "$FAKE_HOME/.
 eq "worker is started for the ready spec" "$(state get EX-2 status)" "working"
 eq "worker session runs jk-loop:work" "$(session_field "loop EX-2" command)" "/jk-loop:work EX-2 web-app medium"
 eq "worker session asks for no permission" "$(session_field "loop EX-2" mode)" "bypassPermissions"
-eq "worker session runs on Opus medium" "$(session_field "loop EX-2" model)" "opus --effort medium"
+eq "worker session runs on Sonnet medium" "$(session_field "loop EX-2" model)" "sonnet --effort medium"
 eq "worker session opens in a worktree named after its task" "$(session_field "loop EX-2" folder)" "$TMP/web-app/.claude/worktrees/EX-2"
 case "$(session_field "loop EX-2" deny)" in *"loop-spec approve"*) ok ;; *) fail "worker may not approve a spec" ;; esac
 case "$(session_field "loop EX-2" deny)" in *"Bash(git push:*)"*"Read(**/.env*)"*|*"Read(**/.env*)"*"Bash(git push:*)"*) ok ;; *) fail "worker may not push or read .env" ;; esac
@@ -148,8 +148,8 @@ eq "designer claims the design" "$(spec status EX-1)" "designing"
 eq "designer session runs jk-loop:design" "$(session_field "design EX-1" command)" "/jk-loop:design EX-1 web-app low"
 eq "designer session asks for no permission" "$(session_field "design EX-1" mode)" "bypassPermissions"
 eq "designer session may read the loop folder from the shell" "$(session_field "design EX-1" adddir)" "$LOOP"
-eq "a risk:low designer session runs on Opus medium" "$(session_field "design EX-1" model)" "opus --effort medium"
-eq "a risk:high designer session runs on Opus medium" "$(session_field "design OT-1" model)" "opus --effort medium"
+eq "a risk:low designer session runs on Sonnet medium" "$(session_field "design EX-1" model)" "sonnet --effort medium"
+eq "a risk:high designer session runs on Sonnet medium" "$(session_field "design OT-1" model)" "sonnet --effort medium"
 eq "designer session opens in the main checkout" "$(session_field "design EX-1" folder)" "$TMP/web-app"
 case "$(session_field "design EX-1" deny)" in *"loop-spec approve"*"git commit"*|*"git commit"*"loop-spec approve"*) ok ;; *) fail "designer may not approve or commit" ;; esac
 case "$(session_field "design EX-1" deny)" in *"Edit(/$TMP/web-app/**)"*"Write(/$TMP/web-app/**)"*) ok ;; *) fail "designer may not edit the repo" ;; esac

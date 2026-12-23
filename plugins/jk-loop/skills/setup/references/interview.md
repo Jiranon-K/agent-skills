@@ -9,7 +9,7 @@ Per phase: the target as `loop-doctor` names it, how to look the answer up, what
 | `system` | `uname -s`, `uname -r` | nothing | |
 | `git`, `python3`, `claude`, `glab` | the package manager in [platforms.md](platforms.md) | one yes for the list of installs, with the exact commands | the system |
 | `jq`, `gh` | same | offer once | the system |
-| `agy`, `codex` | `command -v` | Does the owner want a seat for a model outside Claude? Without `agy` a Claude Opus agent takes it. Login is theirs: run `agy` or `codex` once | the system |
+| `agy`, `codex` | `command -v` | Does the owner want a seat for a model outside Claude? Without `agy` a Claude Sonnet agent takes it. Login is theirs: run `agy` or `codex` once | the system |
 | memory | `sysctl -n hw.memsize` or `free -g` | How many Workers at once? Recommend 2 up to 16 GB, 3 above | `LOOP_MAX_WORKERS` in `config.sh` |
 
 A tool that is installed where the runner's `PATH` does not look (nvm, asdf, Linuxbrew, snap) goes into `LOOP_PATH="<dir>:<dir>"` in `config.sh`. The runner looks in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, `/bin`. Test with `env -i HOME="$HOME" PATH="<LOOP_PATH>:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" claude --version`, and the same for `glab`, `python3` and `node`.

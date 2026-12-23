@@ -4,7 +4,7 @@ set -u
 MAX_DIFF_BYTES="${LOOP_ASK_MAX_DIFF_BYTES:-200000}"
 GPT_MODEL="${LOOP_ASK_GPT:-gpt-6-luna}"
 GPT_EFFORT="${LOOP_ASK_GPT_EFFORT:-high}"
-GEMINI_MODEL="${LOOP_ASK_GEMINI:-gemini-4-neon-high}"
+GEMINI_MODEL="${LOOP_ASK_GEMINI:-gemini-helium-high}"
 GEMINI_TIMEOUT="${LOOP_ASK_TIMEOUT:-600s}"
 ASK_STATE="${LOOP_DIR:-$HOME/loop}/state"
 BASE_REF=""
@@ -17,7 +17,7 @@ The model reads files under the current directory and edits nothing.
   loop-ask <gpt|gemini> <prompt file> [<diff base ref>]
 
   gpt     GPT-6-Luna (high) through codex, in its read-only sandbox: it may also run read-only commands
-  gemini  Gemini 4 Neon (high) through agy: file reads only, no command
+  gemini  Gemini 4 Helium (high) through agy: file reads only, no command
 
 With a base ref, the output of `git diff <base ref>...HEAD` is appended to the prompt.
 USAGE

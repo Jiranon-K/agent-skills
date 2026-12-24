@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/hero.webp" alt="agent-skills, Loop Engineering. Six anime mascots work along a looping toy railway in a station workshop hung with lanterns: a dispatcher, an architect, an inspector, a builder, a scientist and a captain with a red seal stamp." width="100%">
+  <img src="docs/assets/hero.webp" alt="agent-skills, Loop Engineering. Six muscular manga heroes, three women and three men, crowd above the title in heavy black ink: a dispatcher with ticket cards, an architect, an inspector with a magnifying glass, a captain swinging a stone seal, a builder with a giant wrench and a scientist with a test tube." width="100%">
 </p>
 
 <p align="center">
@@ -322,7 +322,7 @@ These are the steps I run in one session, in order. Step 4 is for big work only.
 <details>
 <summary><b>How are the images made?</b></summary>
 
-The mascots and signboards are generated with the image tool of the Codex CLI. [docs/assets/cast.webp](docs/assets/cast.webp) is the character sheet, passed as the reference image so the six stay the same in every picture. [docs/assets/mascots.md](docs/assets/mascots.md) holds the prompts.
+The mascots and signboards are generated with the image tool of the Codex CLI. [docs/assets/cast.webp](docs/assets/cast.webp) is the character sheet, passed as the reference image so the six stay the same in every picture. They are drawn on flat green, and `scripts/readme-cutout.py` makes that transparent. [docs/assets/mascots.md](docs/assets/mascots.md) holds the prompts.
 
 `scripts/readme-art.py --fonts <folder of the .ttf files>` draws the buttons and the four flow diagrams. It needs Pillow and the Instrument Serif, Instrument Sans and Geist Mono fonts. [docs/assets/design-philosophy.md](docs/assets/design-philosophy.md) describes their style.
 

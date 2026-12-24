@@ -1,6 +1,6 @@
 ---
 name: explain
-description: Explains one or more Loop Engineering tasks to the owner from the record (card, comments, approved spec, design package, decisions, commits, MR) in six plain Thai headings, ปัญหา / วิธีแก้ / เราแก้ / ผลลัพธ์ที่ได้ / ติดไรไหม / step ต่อไป, citing sources and marking inferences. Read-only. Usage `/jk-loop:explain <task> [<task>...]`.
+description: Explains one or more Loop Engineering tasks to the owner from the record (card, comments, approved spec, design package, decisions, commits, MR) in seven plain Thai headings, ปัญหา / วิธีแก้ / เราแก้ / ตัดสินใจแทนคุณ / ผลลัพธ์ที่ได้ / ติดไรไหม / step ต่อไป, so the owner can review its MR, citing sources and marking inferences. Read-only. Usage `/jk-loop:explain <task> [<task>...]`.
 ---
 
 # Loop Explain
@@ -22,12 +22,12 @@ Dispatch one `Agent` per task, all in one message: `subagent_type: "Explore"`, `
 1. Loop state: `~/loop/bin/loop-state get <task>` (status, repo, branch, mr) and `~/loop/bin/loop-spec status <task>`.
 2. The approved spec `~/loop/specs/<task>.md`.
 3. The design package `$(~/loop/bin/loop-spec path <task>)`: `spec.md`, `design.md`, `grounding.md`, `decisions.tsv`, `check.md`, `feedback` if present. When the package is gone, look in `~/Home/docs/loop/archive/*/<task>/`.
-4. Workspace: `get_work_context` and `list_comments` for the task (read tools only). The Worker's handoff comment starts with `🤖 [loop-status]`.
+4. Workspace: `get_work_context` and `list_comments` for the task (read tools only). A comment that starts with `🤖 [loop-status]` is a status line of the Loop: a pointer to the MR, not an account of the work.
 5. The MR from `mr=`: `glab mr view <n> -R <host>/<path> -F json` (from `https://<host>/<path>/-/merge_requests/<n>`) for state, Draft, labels, description; `glab mr view <n> -R <host>/<path> --comments` for discussion.
 6. Commits: `git -C <main checkout> log --oneline origin/<base>..origin/<branch>` (checkout and base from `loop-state repo <repo>`); after a merge, `git -C <main checkout> log --oneline --grep <task> -20 origin/<base>`.
 7. `~/loop/summaries/*.md` sections that name the task.
 
-The brief also says: do not edit, create or delete any file; do not run any write command (`loop-state set`, `loop-spec` writes, `glab mr update`, `git` writes, Workspace writes); never read `.env*` or credentials. Return facts only, each with its source (`file:line`, comment date and author, MR note, commit sha), grouped under the six headings below, plus a list of sources that were missing or failed. Mark anything the subagent concluded rather than read as `inference`. Before stating a task's stage, run `~/loop/bin/loop-state get <task>` and `glab mr view <mr>` and quote what they print; never state a stage from a comment or an earlier note.
+The brief also says: do not edit, create or delete any file; do not run any write command (`loop-state set`, `loop-spec` writes, `glab mr update`, `git` writes, Workspace writes); never read `.env*` or credentials. Return facts only, each with its source (`file:line`, comment date and author, MR note, commit sha), grouped under the seven headings below, plus a list of sources that were missing or failed. Mark anything the subagent concluded rather than read as `inference`. Before stating a task's stage, run `~/loop/bin/loop-state get <task>` and `glab mr view <mr>` and quote what they print; never state a stage from a comment or an earlier note.
 
 Afterwards check `git -C <main checkout> status --short` is unchanged.
 
@@ -40,11 +40,15 @@ One block per task, in Thai, in this exact shape:
 **ปัญหา:** <what was wrong or missing, from the user's side, 1–2 sentences>
 **วิธีแก้:** <the approach the approved design chose, and the one alternative it rejected if the record says why>
 **เราแก้:** <what the change actually does: files or parts touched, 2–4 bullets>
+**ตัดสินใจแทนคุณ:** design อนุมัติโดย <session ตรวจ design | คุณ><, ส่งกลับ n ครั้ง>
+1. <the question> → <what was chosen> · <who: ตรวจ design | Worker> · เพราะ <why> · เปลี่ยนได้โดย <how to undo>
 **ผลลัพธ์ที่ได้:** <what was proven: tests, e2e, review findings, numbers as run>
 **ติดไรไหม:** <blockers, deviations from the design, open review findings, or "ไม่ติด">
 **step ต่อไป:** <who acts next and the exact command or person>
 ```
 
+- `ตัดสินใจแทนคุณ` comes from `## Decided for the owner` in `check.md`, `## Decisions made by the agent` (or `## Tradeoffs`) and **Deviations from the design** in the MR, and the rows of `decisions.tsv` that settle something the card left open. The approver is `approved_by:` in the spec; no such line means the owner. The number of pushbacks is the count of `## … design-check` headings in `feedback.md`. List each decision once, and put first the ones that are hard to undo or that a user would notice, marked `★ ควรดู`. Leave out choices of naming or file place. None: write `ไม่มี`. A source that is missing is named, never read as `ไม่มี`.
+- For an open MR, `ติดไรไหม` also gives the line `~/loop/bin/loop-watch <task>` prints now (it changes nothing).
 - Card link: the task URL base in `~/loop/workspace.md`, as `<base>/tasks/<KEY>`.
 - Cite inline and briefly: `(spec AC 2)`, `(design.md)`, `(decisions.tsv: review)`, `(MR !519)`, `(comment 19 พ.ย. owner)`, `(abc1234)`.
 - An inference gets `น่าจะ` and `(อนุมาน)`. When the record does not answer a heading, write `record ไม่ได้บอก` and name what is missing, rather than filling it in.

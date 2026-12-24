@@ -35,7 +35,7 @@ printf '%s\n' "web-app $TMP/web-app staging repo:web-app" "api $TMP/api staging 
 printf -- '---\ntask: EX-2\nstatus: ready\n---\n' > "$LOOP/specs/EX-2.md"
 
 fake() { printf '#!/bin/bash\n%s\n' "$2" > "$BIN/$1"; chmod +x "$BIN/$1"; }
-fake osascript 'exit 0'
+fake osascript 'printf "%s\n" "$*" >> "$HOME/notified"'
 fake curl 'exit 0'
 fake glab 'case "$1 $2" in
   "mr view") cat "$HOME/glab-view-$3" 2>/dev/null || exit 1 ;;
@@ -430,8 +430,14 @@ rm -rf "$LOOP/designs"/*
 quiet_round
 eq "a chained run triages also when the last round left nothing, since a card may be new" "$(triaged chained)" "yes"
 
-printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\nCARD: EX-70|Ready|in|human|web-app|||\nCARD: EX-71|Ready|in|agent|web-app|||\n### report\n' > "$FAKE_HOME/triage-out"
 printf '| Space | Product | Pick from | Working | MR open | After merge |\n|---|---|---|---|---|---|\n| EX | app | Ready | In Progress | In Review | Done |\n' > "$LOOP/workspace.md"
+{ printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\n'; printf 'CARD: EX-%s|Ready|in|human|web-app|||\n' 80 81 82 83; printf 'CARD: EX-%s|Ready|in|human|web-app|needs:human||\n' 84 85; } > "$FAKE_HOME/triage-out"
+run_loop
+has "every card with an open question is named in its own notification" "$FAKE_HOME/notified" "มีคำถามค้างในการ์ด: EX-84, EX-85"
+has "the other waits keep their notification" "$FAKE_HOME/notified" "EX-80 route เป็น human ,EX-81"
+has "an open question is logged" "$LOG" "EX-84 มีคำถามค้างในการ์ด"
+
+printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\nCARD: EX-70|Ready|in|human|web-app|||\nCARD: EX-71|Ready|in|agent|web-app|||\n### report\n' > "$FAKE_HOME/triage-out"
 run_loop
 eq "the cards of a round are saved" "$(cut -d'|' -f1 "$LOOP/state/cards" | tr '\n' ' ')" "EX-70 EX-71 "
 lacks "the report keeps no CARD line" "$LOOP/state/last-triage.md" "CARD:"

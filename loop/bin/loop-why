@@ -13,7 +13,8 @@ ORDER = [OWNER, ASKED, ROTA, UNKNOWN, LOOP, NOBODY]
 USAGE = """loop-why says why each card is not moving, from files only. It asks no model and changes no card.
 
   loop-why [<task>...]   one line per card: "<task> <reason> | <who acts> | <what to do> | <for how long> | <evidence>"
-  loop-why --changed     only the cards that wait for the owner for a new reason, and remember them
+  loop-why --changed     only the cards that wait for the owner or for an answer
+                         for a new reason, and remember them
 
 Cards come from state/cards, which the last triage wrote as
 "<task>|<status>|<in, or the other sprint>|<route>|<repo keys>|<labels>|<blockers>|<open sub-tasks>";
@@ -264,8 +265,12 @@ def show(key, why):
     print(f"{key} {why['stuck']} | {why['who']} | {why['action']} | {age(why['since'])} | {why['evidence']}")
 
 
+def is_told(why):
+    return why["code"] == "question" or (why["who"] == OWNER and why["code"] != "sprint")
+
+
 def changed(rows):
-    waiting = {key: why for key, why in rows if why["who"] == OWNER and why["code"] != "sprint"}
+    waiting = {key: why for key, why in rows if is_told(why)}
     seen = dict(line.split(" ", 1) for line in read_lines(SEEN) if " " in line)
     with open(SEEN + ".tmp", "w", encoding="utf-8") as handle:
         handle.writelines(f"{key} {why['code']}\n" for key, why in waiting.items())

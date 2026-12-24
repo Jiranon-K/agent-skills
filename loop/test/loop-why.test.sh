@@ -114,6 +114,16 @@ ticket EX-1 working
 eq "a card that waits for the Loop is not told" "$(why --changed)" ""
 ticket EX-1 mr-open
 has "a wait that came back is told again" "$(why --changed)" "EX-1 รอ verify MR"
+card 'EX-1|Ready|in|human|web-app|needs:human||'
+rm "$LOOP_DIR/state/tickets/EX-1"
+has "a card with an open question is told" "$(why --changed)" "EX-1 มีคำถามค้างในการ์ด | คนที่ถูกถาม"
+eq "the same question is not told again" "$(why --changed)" ""
+card 'EX-1|Ready|in|agent|web-app|||'
+why --changed >/dev/null
+card 'EX-1|Ready|in|human|web-app|needs:human||'
+has "a question asked again after an answer is told again" "$(why --changed)" "EX-1 มีคำถามค้างในการ์ด"
+card 'EX-9|Ready|6.51|human|web-app|needs:human||'
+eq "a question on a card of another sprint is not told" "$(why --changed)" ""
 card 'EX-9|Ready|6.51|agent|web-app|||'
 eq "a card of another sprint is never told" "$(why --changed)" ""
 "$WHY" --bad >/dev/null 2>&1; eq "an unknown flag is a usage error" "$?" "2"

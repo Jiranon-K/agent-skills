@@ -784,11 +784,14 @@ save_round() {
     "wip_unknown=$(tr '\n' ' ' < "$WIP_UNKNOWN")" > "$LOOP_DIR/state/round"
 }
 tell_waits() {
-  local waits
+  local waits asked others
   waits=$("$LOOP_DIR/bin/loop-why" --changed 2>&1) || { log "## $NOW loop-why FAILED: $waits" ""; return; }
   [ -n "$waits" ] || return 0
   log "## $NOW waits for the owner" "" "$waits" ""
-  notify "$(printf '%s\n' "$waits" | cut -d'|' -f1 | head -n 3 | paste -sd, -)"
+  asked=$(printf '%s\n' "$waits" | grep -F ' มีคำถามค้างในการ์ด |' | cut -d' ' -f1 | paste -sd, - | sed 's/,/, /g')
+  others=$(printf '%s\n' "$waits" | grep -vF ' มีคำถามค้างในการ์ด |' | cut -d'|' -f1 | head -n 3 | paste -sd, -)
+  [ -z "$others" ] || notify "$others"
+  [ -z "$asked" ] || notify "มีคำถามค้างในการ์ด: $asked"
 }
 prune_sync_blocked
 

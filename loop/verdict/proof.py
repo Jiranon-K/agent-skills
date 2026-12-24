@@ -2,6 +2,7 @@ import glob
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 
@@ -91,9 +92,43 @@ def latest(found, patch):
     return matching[-1] if matching else None
 
 
-def proven(projects, task, verdict, patch, worker_session):
+def git(home, *arguments):
+    result = subprocess.run(["git", "-C", home, *arguments], capture_output=True, text=True, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+    return result.stdout if result.returncode == 0 else ""
+
+
+def cloud_record(home, task, patch):
+    """The verdict a cloud session that did not work the card committed for this patch, or None."""
+    git(home, "fetch", "-q", "origin", "+refs/heads/*:refs/remotes/origin/*")
+    refs = [ref for ref in git(home, "for-each-ref", "--format=%(refname)", "refs/remotes/origin").split()
+            if "/loop-claim/" not in ref and not ref.endswith("/HEAD")]
+    if not refs:
+        return None
+    card = "docs/loop/cloud/" + task
+    record = "%s/verify/%s.md" % (card, patch)
+    session = "--format=%(trailers:key=Claude-Session,valueonly,separator=%x2C)"
+    worked = set(git(home, "log", *refs, session, "--", card, ":(exclude)%s/verify" % card).split())
+    first = {}
+    for line in git(home, "log", "--reverse", "--date-order", "--format=%H %ct", *refs, "--", record).splitlines():
+        commit, stamp = line.split()
+        blob = git(home, "rev-parse", "-q", "--verify", "%s:%s" % (commit, record)).strip()
+        if blob and blob not in first:
+            first[blob] = (int(stamp), commit)
+    if not worked or not first:
+        return None
+    blob, (_, commit) = max(first.items(), key=lambda item: item[1][0])
+    author = git(home, "log", "-1", session, commit).strip()
+    found = RECORD.match(git(home, "cat-file", "blob", blob))
+    if not author or author in worked or not found or found.group(2) != patch:
+        return None
+    return found.group(1)
+
+
+def proven(projects, task, verdict, patch, worker_session, home=None):
     judged = latest(verifier_records(projects, task), patch)
     if judged and judged[1] == verdict:
+        return True
+    if not judged and home and cloud_record(home, task, patch) == verdict:
         return True
     if verdict != "PASS":
         return False
@@ -102,4 +137,4 @@ def proven(projects, task, verdict, patch, worker_session):
 
 
 if __name__ == "__main__":
-    sys.exit(0 if proven(os.path.expanduser("~/.claude/projects"), *sys.argv[1:5]) else 1)
+    sys.exit(0 if proven(os.path.expanduser("~/.claude/projects"), *sys.argv[1:5], home=os.environ.get("LOOP_HOME") or os.path.expanduser("~/Home")) else 1)

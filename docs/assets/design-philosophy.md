@@ -1,17 +1,15 @@
-# Patient Orbit
+# Ink and Slab
 
-A design philosophy for the drawn images in this repo: the buttons and the flow diagrams. `scripts/readme-art.py` draws them. The mascots and signboards are in [mascots.md](mascots.md).
+The style of the four flow diagrams in the README. `scripts/readme-art.py` draws them in code and sets the crew on top. The crew, signboards and buttons are drawn by the Codex CLI, see [mascots.md](mascots.md).
 
-**Form.** Everything returns. The primary figure is the closed curve: a ring drawn once, with a single unbroken stroke, that comes back to where it began. Straight lines exist only to carry one thing to the next, and they turn at right angles when they must turn. Corners are softened just enough to be touched. Every form is meticulously crafted and placed by measurement, never by eye alone.
+**Form.** Every part of the Loop is a torn slab with a thick black edge and a hard black drop shape, and a member of the crew stands behind it. No soft shadow, no gradient, no rounded corner.
 
-**Space.** The ground is paper, warm and unhurried, and most of it is left alone. A figure earns its place by what it holds apart. Margins are generous and exact. The quiet around a mark is part of the mark, and the composition reads as the product of deep expertise because nothing in it had to be moved twice.
+**Color.** Five print inks: terracotta, mustard, bone, black and the violet of the crew's shadows. A terracotta slab is a step only you can take. A mustard slab and a terracotta arrow are new in this picture. Bone is what you have already seen.
 
-**Color.** One accent, used the way a signature is used. A warm fired-clay red marks only the points where a person acts, and nowhere else. Everything a machine does stays in ink, in a soft grey rule, or on white. The restraint is the message: when the accent appears, the eye already knows what it means. This calibration is painstaking, and a second accent would undo it.
+**Black and white.** The crew of earlier steps turns black and white, like the inside pages of a manga. The eye goes to the part in color.
 
-**Rhythm.** Meaning accumulates through patient repetition. Fine ticks ring the outer edge like the dial of an instrument. Small dots travel the inner rings at intervals that almost repeat and then skip, the way a count is kept by hand. The density rewards a second look and never asks for the first. It should feel like hours of labor by someone at the top of their field, laid down one mark at a time.
+**Type.** Bangers for titles, captions and tags. JetBrains Mono for the names you type, never changed to capitals.
 
-**Type.** Words are rare and each has a job. A tall, calm serif names the thing once, at scale. A monospace face whispers the labels in capitals, because they are readings, not sentences. A plain sans carries the one line of explanation that the forms cannot. No word is decoration, no label touches another, and nothing leaves the page.
+**Ground.** Transparent. A bone edge around every shape keeps the ink readable on GitHub's dark theme.
 
-**Hierarchy.** One thing is large, one thing is colored, and the rest is quiet. A reader should know where to look before knowing what the image is about. Master-level execution here means the hierarchy survives being seen at half size, in passing, on a bright or a dark page.
-
-**Sections.** The flow is never shown whole at first. It is drawn four times, and each drawing outlines in the accent the one part it adds.
+**Sections.** The flow is never shown whole at first. It is drawn four times, and each drawing adds one part.

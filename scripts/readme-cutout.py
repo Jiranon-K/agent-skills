@@ -2,11 +2,12 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
+
+from readme_canvas import add_border
 
 ASSETS = Path(__file__).resolve().parent.parent / "docs" / "assets"
-BONE = (244, 243, 238)
-WIDTHS = {"hero": 1600, "cast": 1600, "heading": 1500, "step": 800}
+WIDTHS = {"hero": 1600, "cast": 1600, "heading": 1500, "step": 800, "scene": 800, "button": 640}
 
 
 def key_out_green(image):
@@ -23,16 +24,6 @@ def key_out_green(image):
     return Image.fromarray(np.dstack([clean, alpha * 255]).astype("uint8"))
 
 
-def add_border(cutout, radius):
-    padded = Image.new("RGBA", (cutout.width + radius * 4, cutout.height + radius * 4))
-    padded.paste(cutout, (radius * 2, radius * 2))
-    solid = padded.getchannel("A").point(lambda value: 255 if value > 140 else 0)
-    edge = solid.filter(ImageFilter.GaussianBlur(radius)).point(lambda value: max(0, min(255, (value - 14) * 12)))
-    border = Image.new("RGBA", padded.size, BONE + (0,))
-    border.putalpha(edge)
-    return Image.alpha_composite(border, padded)
-
-
 def place_in_square(image):
     side = max(image.size)
     square = Image.new("RGBA", (side, side))
@@ -45,7 +36,7 @@ def cut(source, folder):
     box = cutout.getchannel("A").point(lambda value: 255 if value > 140 else 0).getbbox()
     result = add_border(cutout.crop(box), 5)
     kind = source.stem.split("-")[0]
-    if kind == "step":
+    if kind in ("step", "scene"):
         result = place_in_square(result)
     width = WIDTHS[kind]
     result = result.resize((width, round(result.height * width / result.width)), Image.LANCZOS)

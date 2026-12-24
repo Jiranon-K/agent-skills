@@ -8,8 +8,8 @@
 </p>
 
 <p align="center">
-  <a href="#install"><img src="docs/assets/button-install.png" alt="Install" width="260"></a>
-  <a href="#how-the-loop-works"><img src="docs/assets/button-loop.png" alt="See the Loop" width="260"></a>
+  <a href="#install"><img src="docs/assets/button-install.webp" alt="Install" width="300"></a>
+  <a href="#how-the-loop-works"><img src="docs/assets/button-loop.webp" alt="See the Loop" width="300"></a>
 </p>
 
 <p align="center">
@@ -76,19 +76,19 @@ The Inspector works when `LOOP_DESIGN_CHECK="agent"` is set. Without it, you app
 
 The Loop takes the cards assigned to you and turns each one into a merge request. Agents do the design and the build. You act twice per card: you approve its design, and you merge its MR. With `LOOP_DESIGN_CHECK="agent"` a second agent approves the design, and you act once. Each picture below adds one part to the one before it.
 
-<p align="center"><img src="docs/assets/flow-1.png" alt="Step 1. /jk-loop:start runs jk-loop:triage, which routes each card." width="100%"></p>
+<p align="center"><img src="docs/assets/flow-1.webp" alt="Step 1. /jk-loop:start runs jk-loop:triage, which routes each card." width="100%"></p>
 
 **Triage reads your cards.** `/jk-loop:start` runs one round of `loop-run.sh`. The round runs `jk-loop:triage` once, headless. Triage labels each card with a route (agent or person) and a risk, asks one question on a card that is unclear, and prints one line per card that says where it goes next.
 
-<p align="center"><img src="docs/assets/flow-2.png" alt="Step 2. A card without a spec goes to jk-loop:design, which sends a package to /jk-loop:design-review, where you approve the design." width="100%"></p>
+<p align="center"><img src="docs/assets/flow-2.webp" alt="Step 2. A card without a spec goes to jk-loop:design, which sends a package to /jk-loop:design-review, where you approve the design." width="100%"></p>
 
 **A card without a spec goes to a Designer.** `jk-loop:design` opens in its own terminal tab, in the repo's main checkout, and edits nothing there. It traces the code, lets two agents draft competing designs for `risk:high`, and writes a spec. At every risk a model from another vendor judges the design, and the Designer checks each finding against the code. You read the package with `/jk-loop:design-review`. Nothing is built until you approve it. With `LOOP_DESIGN_CHECK="agent"` in `~/loop/config.sh`, `jk-loop:design-check` reads it first, in its own session: it argues against the design, then approves it, sends it back, or hands it to you when the decision is yours.
 
-<p align="center"><img src="docs/assets/flow-3.png" alt="Step 3. A card with an approved spec goes to jk-loop:work, which opens the MR. loop-verifier gives PASS or FAIL per criterion. A FAIL goes back to jk-loop:work. A pass goes to /jk-loop:merge-approved, where you merge." width="100%"></p>
+<p align="center"><img src="docs/assets/flow-3.webp" alt="Step 3. A card with an approved spec goes to jk-loop:work, which opens the MR. loop-verifier gives PASS or FAIL per criterion. A FAIL goes back to jk-loop:work. A pass goes to /jk-loop:merge-approved, where you merge." width="100%"></p>
 
 **A card with an approved spec goes to a Worker.** `jk-loop:work` runs in its own git worktree and hands each kind of work to a named agent. `loop-verifier`, an agent that did not write the code, runs every acceptance criterion and records `PASS`, `PASS+NOTES` or `FAIL`. A `FAIL` goes back to the Worker. You merge with `/jk-loop:merge-approved`, which merges only a patch with a current pass.
 
-<p align="center"><img src="docs/assets/flow-4.png" alt="Step 4. Every Designer and Worker calls loop-next when it ends, and loop-next starts the next round." width="100%"></p>
+<p align="center"><img src="docs/assets/flow-4.webp" alt="Step 4. Every Designer and Worker calls loop-next when it ends, and loop-next starts the next round." width="100%"></p>
 
 **Every session ends by starting the next round.** A Designer or Worker calls `loop-next` when it ends, and `loop-next` runs the next round. Nothing runs on a timer. One `/jk-loop:start` keeps the Loop going until no card is left, or until you type `/jk-loop:start stop`.
 
@@ -324,7 +324,7 @@ These are the steps I run in one session, in order. Step 4 is for big work only.
 
 The mascots and signboards are generated with the image tool of the Codex CLI. [docs/assets/cast.webp](docs/assets/cast.webp) is the character sheet, passed as the reference image so the six stay the same in every picture. They are drawn on flat green, and `scripts/readme-cutout.py` makes that transparent. [docs/assets/mascots.md](docs/assets/mascots.md) holds the prompts.
 
-`scripts/readme-art.py --fonts <folder of the .ttf files>` draws the buttons and the four flow diagrams. It needs Pillow and the Instrument Serif, Instrument Sans and Geist Mono fonts. [docs/assets/design-philosophy.md](docs/assets/design-philosophy.md) describes their style.
+`python3 scripts/readme-art.py --fonts <folder>` draws the four flow diagrams in code, so every command name is spelled right, and sets the crew on top. The folder holds two open fonts, `Bangers-Regular.ttf` and `JetBrainsMono-ExtraBold.ttf`. It needs Pillow. [docs/assets/design-philosophy.md](docs/assets/design-philosophy.md) describes the style.
 
 </details>
 

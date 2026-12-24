@@ -1,4 +1,4 @@
-# Mascots and signboards
+# Mascots, signboards and buttons
 
 The Codex CLI draws these with its built-in image tool. The character sheet came first, from a text prompt. Every other picture gets it as the reference image, so the six keep their faces and outfits.
 
@@ -81,7 +81,7 @@ The attached image is the character sheet. Keep faces, hair, skin tones, builds,
 
 ### step-work
 
-The attached image is the character sheet. Keep faces, hair, skin tones, builds, outfits, ink line and print colours of the characters named here. Draw visible irises and pupils. Square 1:1. Exactly ONE character, cropped at the thighs or knees, filling the frame, extreme foreshortening toward the viewer. The other five do not appear. No text. The BUILDER wrenches a huge steel bolt with both arms, teeth clenched, back and shoulder muscles bulging, a few hard ink sparks.
+The attached image is the character sheet. Keep faces, hair, skin tones, builds, outfits, ink line and print colours of the characters named here. Draw visible irises and pupils. Square 1:1. Exactly ONE character, cropped at the thighs or knees, filling the frame, extreme foreshortening toward the viewer. The other five do not appear. No text. It is the fourth character on the sheet, a muscular WOMAN with a clearly female face: full red lips, long lashes, fine jaw, a diagonal scar across the nose, short bleached hair under a mustard hard hat, white tank top, mustard cargo trousers and gloves. She wrenches a huge steel bolt with both arms, teeth clenched, back and shoulder muscles bulging, a few hard ink sparks. Draw the subject smaller: the top 12% of the picture and a strip at both sides stay empty flat green, so nothing touches the top or side edges.
 
 ### step-verify
 
@@ -90,3 +90,23 @@ The attached image is the character sheet. Keep faces, hair, skin tones, builds,
 ### step-merge
 
 The attached image is the character sheet. Keep faces, hair, skin tones, builds, outfits, ink line and print colours of the characters named here. Draw visible irises and pupils. Square 1:1. Exactly ONE character, cropped at the thighs or knees, filling the frame, extreme foreshortening toward the viewer. The other five do not appear. No text. The CAPTAIN slams the gigantic stone seal down toward the viewer, coat flying, fierce triumphant grin, a few hard ink impact lines close to the stone.
+
+### scene-start
+
+The attached image is the character sheet. Keep faces, hair, skin tones, builds, outfits, ink line and print colours. Draw visible irises and pupils. Square 1:1. Exactly ONE character, cropped at the thighs, filling the frame, extreme foreshortening toward the viewer. No other character. No text. It is the sixth character on the sheet, the CAPTAIN: a muscular WOMAN about fifty, black topknot with one white streak, terracotta greatcoat on her shoulders over a black work suit. She thrusts one arm straight at the viewer, pointing, mouth open in a commanding shout, the coat flying behind her.
+
+### scene-review
+
+The attached image is the character sheet. Keep faces, hair, skin tones, builds, outfits, ink line and print colours. Draw visible irises and pupils. Square 1:1. Exactly ONE character, cropped at the thighs, filling the frame, extreme foreshortening toward the viewer. No other character. No text. It is the sixth character on the sheet, the CAPTAIN: a muscular WOMAN about fifty, black topknot with one white streak, terracotta greatcoat on her shoulders over a black work suit. She holds an unrolled blueprint stretched between both huge fists at chest height and glares over it straight at the viewer, one eyebrow raised. Draw the subject smaller: the top 12% of the picture and a strip at both sides stay empty flat green, so nothing touches the top or side edges.
+
+### scene-next
+
+The attached image shows only the ink line and print colours to keep; draw none of its people. Square 1:1. One heavy black steam locomotive charges straight at the viewer in extreme low-angle foreshortening, terracotta cowcatcher, mustard headlamp, riveted boiler, hard-edged ink smoke in solid black and bone shapes thrown back, a few speed lines. No people, no text, no numbers. Draw the subject smaller: the top 12% of the picture and a strip at both sides stay empty flat green, so nothing touches the top or side edges.
+
+### button-install
+
+The attached image is the character sheet. Keep faces, hair, skin tones, builds, outfits, ink line and print colours. Draw visible irises and pupils. A game-menu button, about 3.5:1; if the tool allows only 2:1, keep it in the middle and leave flat green above and below. One jagged torn slab of solid terracotta with a thick black brush edge, slightly slanted. On it, huge hand-lettered heavy slanted capitals in bone white with thick black outline and a hard black drop shape, on ONE line, spelled exactly: "INSTALL", no punctuation. No other text, no face, no whole person. At the right end one mustard-gloved fist grips an upright steel wrench, cut at the forearm. It never covers a letter.
+
+### button-loop
+
+The attached image is the character sheet. Keep faces, hair, skin tones, builds, outfits, ink line and print colours. Draw visible irises and pupils. A game-menu button, about 3.5:1; if the tool allows only 2:1, keep it in the middle and leave flat green above and below. One jagged torn slab of solid mustard with a thick black brush edge, slightly slanted. On it, huge hand-lettered heavy slanted capitals in bone white with thick black outline and a hard black drop shape, on ONE line, spelled exactly: "SEE THE LOOP", no punctuation. No other text, no face, no whole person. At the right end one huge bare hand holds a round magnifying glass, cut at the forearm. It never covers a letter.

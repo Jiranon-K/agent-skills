@@ -260,6 +260,11 @@ fresh; setting lessons '[{"lesson": "Rule one in Thai.", "ids": [0, 1]}, {"lesso
 for id in $("$LEARN" list pending | cut -d' ' -f1); do "$LEARN" approve "$id" > /dev/null 2>&1 & done; wait
 eq "approvals at the same time lose no line" "$(grep -c '^- Rule' "$HOME/.claude/rules/learned.md")" "4"
 
+fresh; mkdir -p "$LOOP_DIR/designs/EX-1"; printf '## 2026-01-05 10:00 design-check\n\nNo caller named\n\n## 2026-01-05 11:00\n\nToo long\n' > "$LOOP_DIR/designs/EX-1/feedback.md"
+eq "an agent's pushback is not the owner's correction" "$(python3 -I -c 'import sys
+sys.path.insert(0, "loop/learn")
+import events
+print([event["owner"].strip() for event in events.pushback_events(sys.argv[1])])' "$LOOP_DIR")" "['Too long']"
 fresh; mkdir -p "$LOOP_DIR/designs/EX-1"; printf '## %s\n\nToo long again\n' "$(date '+%Y-%m-%d %H:%M')" > "$LOOP_DIR/designs/EX-1/feedback.md"; "$LEARN" run > /dev/null
 has "a pushback is an event" "$(cat "$HOME/prompts")" "Too long again"
 eq "its local time is stored as UTC" "$(grep -o '"at": "[^"]*' "$LOOP_DIR/state/learn/corrections.jsonl" | cut -d'"' -f4 | sort | tail -n 1 | cut -c1-13)" "$(date -u +%Y-%m-%dT%H)"

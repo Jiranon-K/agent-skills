@@ -21,7 +21,7 @@ Dispatch one `Agent` per task, all in one message: `subagent_type: "Explore"`, `
 
 1. Loop state: `~/loop/bin/loop-state get <task>` (status, repo, branch, mr) and `~/loop/bin/loop-spec status <task>`.
 2. The approved spec `~/loop/specs/<task>.md`.
-3. The design package `$(~/loop/bin/loop-spec path <task>)`: `spec.md`, `design.md`, `grounding.md`, `decisions.tsv`, `feedback` if present. When the package is gone, look in `~/Home/docs/loop/archive/*/<task>/`.
+3. The design package `$(~/loop/bin/loop-spec path <task>)`: `spec.md`, `design.md`, `grounding.md`, `decisions.tsv`, `check.md`, `feedback` if present. When the package is gone, look in `~/Home/docs/loop/archive/*/<task>/`.
 4. Workspace: `get_work_context` and `list_comments` for the task (read tools only). The Worker's handoff comment starts with `🤖 [loop-status]`.
 5. The MR from `mr=`: `glab mr view <n> -R <host>/<path> -F json` (from `https://<host>/<path>/-/merge_requests/<n>`) for state, Draft, labels, description; `glab mr view <n> -R <host>/<path> --comments` for discussion.
 6. Commits: `git -C <main checkout> log --oneline origin/<base>..origin/<branch>` (checkout and base from `loop-state repo <repo>`); after a merge, `git -C <main checkout> log --oneline --grep <task> -20 origin/<base>`.
@@ -48,6 +48,6 @@ One block per task, in Thai, in this exact shape:
 - Card link: the task URL base in `~/loop/workspace.md`, as `<base>/tasks/<KEY>`.
 - Cite inline and briefly: `(spec AC 2)`, `(design.md)`, `(decisions.tsv: review)`, `(MR !519)`, `(comment 19 พ.ย. owner)`, `(abc1234)`.
 - An inference gets `น่าจะ` and `(อนุมาน)`. When the record does not answer a heading, write `record ไม่ได้บอก` and name what is missing, rather than filling it in.
-- `step ต่อไป` follows the stage: design `proposed` → `/jk-loop:design-review <task>`; MR with `needs:e2e` → `/jk-loop:e2e <task>`; MR with `needs:human-verify` → verify, then `/jk-loop:merge-approved <task>`; `ui-review` → the owner previews with `~/loop/bin/loop-preview <task>` and says `UI ผ่าน เปิด MR` in the Worker session; `ready-to-ship` → the owner pushes; `blocked` → who to ask and the question from the comment; `merged` → `loop-clean` archives it.
+- `step ต่อไป` follows the stage: design `checking` → its design-check session decides; design `proposed` → `/jk-loop:design-review <task>`; MR with `needs:e2e` → `/jk-loop:e2e <task>`; MR with `needs:human-verify` → verify, then `/jk-loop:merge-approved <task>`; `ui-review` → the owner previews with `~/loop/bin/loop-preview <task>` and says `UI ผ่าน เปิด MR` in the Worker session; `ready-to-ship` → the owner pushes; `blocked` → who to ask and the question from the comment; `merged` → `loop-clean` archives it.
 - When the fix has three or more moving parts, add one short series of box diagrams after `เราแก้`, each redrawing the last and adding one part (box art, not mermaid).
 - Smallest complete answer: no intro, no closing summary. Offer to go deeper in one line at the end only if there is more in the record worth reading.

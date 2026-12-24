@@ -183,6 +183,7 @@ def from_design(card, context):
     known = {
         "proposed": ("design-review", "design รอรีวิว", OWNER, f"/jk-loop:design-review {key}"),
         "designing": ("designing", "Designer กำลังทำ", LOOP, "รอ"),
+        "checking": ("design-check", "session รีวิว design กำลังตรวจ", LOOP, "รอ"),
         "split": ("split", "แตกเป็นการ์ดย่อยแล้ว", NOBODY, "ดูที่การ์ดย่อย"),
         "blocked": ("design-blocked", "Designer ติดคำถาม", OWNER, "ตอบคำถามในการ์ด"),
     }

@@ -9,9 +9,10 @@ disable-model-invocation: true
 The user invoking this is the review. You present and record; you never decide. Talk in Thai. Link every card name per `~/loop/workspace.md`.
 
 1. **Pick the task**. With no argument, run `~/loop/bin/loop-spec list proposed`: none → say so and stop; one → use it; several → list them (task, repo, risk) and ask which one.
-2. `~/loop/bin/loop-spec status <task>` must print `proposed`. Otherwise say what it is and stop.
-3. Read `spec.md`, `design.md` and `decisions.tsv` in the package (`~/loop/bin/loop-spec path <task>`), and `get_task <task>` for the card's own acceptance criteria.
+2. `~/loop/bin/loop-spec status <task>` must print `proposed`. `checking` means a design-check session is still on it: say so and stop. Otherwise say what it is and stop.
+3. Read `spec.md`, `design.md` and `decisions.tsv` in the package (`~/loop/bin/loop-spec path <task>`), and `get_task <task>` for the card's own acceptance criteria. When the package holds `escalated.md` or `check.md`, a design-check session handed this design to the owner: read both.
 4. **Present**, in this order, short:
+   - Only when `escalated.md` exists: why the design came to the owner, first, under the heading `ทำไมถึงมาหาคุณ`, with the question and the recommendation, then the findings of `check.md`.
    - The original problem, under the heading `ปัญหาเดิม`: where the card came from, who hits the problem and what they see, then the mechanism behind it. Take it from the card's description and the design's `## Problem`; say which parts are confirmed and which are still a guess. For three or more moving parts, build the picture up as box diagrams, per `~/.claude/rules/explanation-style.md`.
    - What will be built, from the user's side, and what the owner's own part is.
    - The chosen shape in two or three sentences, then the design's `## What was chosen` table in Thai under the heading `สิ่งที่เลือก`, with the columns `จุดที่ design ต่างกัน`, `เลือก` and `เหตุผล`. A package written before that section existed has none: build the rows from `decisions.tsv` and the rationale. Then the design's `## Cross-judge` section under the heading `cross-judge`: which model answered, each finding, and whether the Designer accepted or rejected it and why. Every risk has one; when it says `No judge`, or an older package has no such section and no `judge-*.md`, say plainly that no judge read this design.

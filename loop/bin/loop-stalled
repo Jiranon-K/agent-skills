@@ -76,6 +76,7 @@ design_lines() {
     case "$status" in
       blocked) echo "$task blocked Designer" ;;
       proposed) old_line "$task" "$dir/spec.md" "$REVIEW_MINUTES" design-waits ;;
+      checking) [ ! -d "$dir/.checking" ] || session_line "$task" "check $task" ;;
       designing|none|redo) [ ! -d "$dir/.designing" ] || session_line "$task" "design $task" ;;
     esac
   done
@@ -144,7 +145,7 @@ anything_at_work() {
   while read -r task rest; do
     [ -n "$task" ] || continue
     grep -qE "^$task (session-stopped|session-waits) " <<< "$ALL" || return 0
-  done <<< "$("$BIN/loop-state" list working; "$BIN/loop-spec" list designing)"
+  done <<< "$("$BIN/loop-state" list working; "$BIN/loop-spec" list designing; "$BIN/loop-spec" list checking)"
   return 1
 }
 

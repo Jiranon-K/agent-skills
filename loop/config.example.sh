@@ -14,6 +14,7 @@ LOOP_ROTA_WIP_CAP=""
 LOOP_REMOTE_CONTROL=0
 LOOP_QUEUE_REPOS="project-b-web"
 LOOP_EPIC_REPOS=""
+LOOP_DESIGN_CHECK="owner"
 LOOP_DEV_READY_FILES='(^db/.*\.sql|(^|/)\.env\.example)$'
 LOOP_MR_SECTIONS='Env=(^|/)(\.env\.example|env-contract\.yaml)$ Schema=^db/schema/ Data=^db/data/'
 LOOP_REVIEW_WINDOWS="11:30 16:30"

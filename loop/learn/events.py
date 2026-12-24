@@ -78,8 +78,13 @@ def pushback_events(loop_dir):
             path = os.path.join(root, "feedback.md")
             if "feedback.md" not in names:
                 continue
+            from_agent = False
             for number, line in enumerate(open(path, errors="replace"), 1):
                 stamp = re.match(r"## (\d{4}-\d\d-\d\d) (\d\d:\d\d)", line)
+                if stamp:
+                    from_agent = line.rstrip().endswith(" design-check")
+                if from_agent:
+                    continue
                 if stamp:
                     events.append({"file": path, "line": number, "at": utc("%sT%s:00" % stamp.groups()), "skill": "design", "kind": "say",
                                    "asked": "", "before": "The Designer proposed a design.", "owner": ""})

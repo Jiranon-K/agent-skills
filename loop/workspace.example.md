@@ -36,6 +36,14 @@ Spaces whose cards follow the team's AI-SDLC standard. Skills read this section;
 - Cards go straight to the base: each card is one small MR into the base that can land alone. An Epic branch is used only for an epic listed in `~/loop/epics`, which the owner keeps for work that cannot be hidden.
 - Unfinished work that a user could see sits behind a config flag, on in dev and staging, off in production. The design names the flag, or says why none is needed. A change no flag can hide (billing, a schema change that is not additive, a changed API contract) is named under the design's questions for the owner, who decides on an Epic branch.
 
+## Ready label of the other spaces
+
+A space here follows no other AI-SDLC rule. The Loop designs and picks only cards that carry its ready label.
+
+### APP
+
+- Ready label: `ready-for-agent`. Only a person adds it; the Loop never does.
+
 ## Current sprint (the Loop works only on it)
 
 The Loop works only on tasks in the space's current sprint. A task in no sprint or in another one, even with the ready label, is not routed, commented on, designed, picked or reported, unless its key is listed under "Out-of-sprint tasks the owner asked for" below. Running a loop skill on a task by hand (`/jk-loop:design <task>`, `/jk-loop:work <task>`) is also the owner asking.
@@ -67,7 +75,7 @@ One task key per line. Only the owner adds a key here, and removes it when the t
 
 `needs:you` marks a card the Loop stopped on because only the owner can move it. Every loop skill adds it when the wait starts and removes it when the wait is over. It goes next to `needs:human` or the parked label, never in place of them.
 
-- It counts: a question only the owner can answer, a design waiting for the owner's approval, UI waiting for "UI ผ่าน เปิด MR", an MR waiting for the owner's verify or merge, a step only the owner can take (such as opening an issue).
+- It counts: a question only the owner can answer, a design that is `proposed`, UI waiting for "UI ผ่าน เปิด MR", an MR waiting for the owner's verify or merge, a step only the owner can take (such as opening an issue).
 - It does not count: a card that waits on anyone else (the PO, a teammate, another team, another agent on the card, the merge rota). A card that waits on both the owner and someone else gets it, because the owner has a step to take now.
 
 ## GitLab

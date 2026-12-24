@@ -1,6 +1,6 @@
 ---
 name: design
-description: Designer of the Loop Engineering system. Runs in its own Claude Code session, in a terminal tab (Orca, or the terminal `LOOP_TERMINAL` names) in a repo's main checkout, read-only, and turns one agent-routed Workspace task into a design package (a proposed spec plus an architect sketch chosen from competing candidates) for the owner to review. Started by ~/loop/bin/loop-run.sh; usage `/jk-loop:design <task key> <repo key> <risk>`.
+description: Designer of the Loop Engineering system. Runs in its own Claude Code session, in a terminal tab (Orca, or the terminal `LOOP_TERMINAL` names) in a repo's main checkout, read-only, and turns one agent-routed Workspace task into a design package (a proposed spec plus an architect sketch chosen from competing candidates) for review. Started by ~/loop/bin/loop-run.sh; usage `/jk-loop:design <task key> <repo key> <risk>`.
 ---
 
 # Loop Designer
@@ -8,7 +8,7 @@ description: Designer of the Loop Engineering system. Runs in its own Claude Cod
 Before anything else, read `~/loop/learned/design.md` when it exists: rules the owner approved for this skill.
 
 Arguments: `<task key> <repo key>[,<repo key>…] <risk>`, e.g. `APP-39 web-app medium`.
-You replace the owner's grill: you ground the task in the code, sketch the design with the pstack **architect** skill, and write the spec the Worker will build from. The owner reviews your package with `/jk-loop:design-review`; nothing is built until they approve. Do not wait for answers in this session: when only a person can answer, stop as **blocked** (step 9).
+You replace the owner's grill: you ground the task in the code, sketch the design with the pstack **architect** skill, and write the spec the Worker will build from. With `LOOP_DESIGN_CHECK="agent"` in the Loop config, a separate session that did not write the design tries to break it (`jk-loop:design-check`) and approves it, sends it back, or hands it to the owner. Otherwise, and after a hand-over, the owner reviews it with `/jk-loop:design-review`. Nothing is built before an approval. Do not wait for answers in this session: when only a person can answer, stop as **blocked** (step 9).
 
 Read first: `~/loop/workspace.md`, the repo's section in `~/Home/docs/repo-map.md`, then the repo's own `AGENTS.md` / `CLAUDE.md` and the docs and ADRs they point to for the touched area.
 
@@ -21,7 +21,7 @@ Read first: `~/loop/workspace.md`, the repo's section in `~/Home/docs/repo-map.m
 - A repo's hook may stop on a command it cannot read and wait for a person, even in this session. Keep this rule, and copy it word for word into the brief of every subagent you start (grounding, design runners, judges): "Never feed a script to a shell through stdin: no `bash <<EOF`, no `... | sh`. Write the script to a file and run `bash /full/path/script.sh`. Delete a file only by its full literal path: no variable, no `*`, no `~`." Your scripts go under the full path of `~/loop/designs/<task>/`.
 - A task may name several repo keys (`web-app,api`). You stand in the first one; the others are extra working folders, each fetched at its base branch before you started. Find a repo's checkout and base branch in `~/loop/repos`. Read the other repos with `Read`, `Grep` and `Glob` on the full path, and at the base branch with `git -C <full checkout path> show origin/<base>:<path>` (also `diff`, `log`, `status`, `rev-parse`, `ls-files`, `ls-tree`, `grep`). Every hard rule here holds in every repo.
 - Requirements come from the card and the team, never from you. Acceptance criteria in the spec restate the card's; where you add one, mark it `(added by Designer: <reason>)` so the owner sees it.
-- Never write `status: ready`, and never run `loop-spec approve`: approval is the owner's.
+- Never write `status: ready`, and never run `loop-spec approve`: approval is never yours.
 - Workspace writes: only this task, and only the owner-wait label (step 8) or when blocked (step 9).
 - Log each fork you settle with `~/loop/bin/loop-spec log <task> <phase> <decision> <why> <evidence> <result>` (plain words; evidence is a `file:line`, a task key or a file in the package).
 
@@ -81,7 +81,7 @@ The pstack skills live under `~/loop/pstack/skills/<name>/SKILL.md`. The `Skill`
    - **Run**: `~/loop/bin/loop-ask gemini <package>/judge-prompt.md > <package>/judge-gemini.md 2> <package>/judge-gemini.err` from the package directory, with a Bash `timeout` of 600000. Never ask `gpt` here. When it exits non-zero or the answer is empty, Claude Sonnet takes the seat: an `Agent` with `subagent_type: "Explore"`, `model: "sonnet"`, `effort: "medium"` and the text of `judge-prompt.md` as its read-only brief; save its answer to `<package>/judge-sonnet.md`. When neither answers, go on without a judge.
    - **Check every finding**: it is a claim, not a fact. Open the code at the base branch yourself. When the code bears it out, accept it and correct every package file it touches (`spec.md`, `design.md`, `parts/`, `sketch/`). When it does not, reject it. One that is a product call goes under `## Decisions for the owner` with your default. Log each one: `~/loop/bin/loop-spec log <task> judge "<finding>" "<why accepted or rejected>" "<file:line you opened>" <accepted|rejected>`. Correct each entry under `Line numbers to correct` the same way, with one log row for all of them. One round: do not ask again after a correction.
    - **Record**: `design.md` gets `## Cross-judge`: one line naming the model that answered, then a table `| Finding | Accepted or rejected | Why |`, or `No defects`. With no answer from either, the section says `No judge: <why each gave no answer>`. A disagreement never stops the design; the owner reads it here and in the final message.
-8. **Finish**: `~/loop/bin/loop-spec done <task>`. If it refuses, fix what it names and run it again. The design now waits for the owner: add the owner-wait label (`workspace.md`, "Owner-wait label") with `update_task` (labels are replace-all: keep every other label). Then `~/loop/bin/loop-next`.
+8. **Finish**: `~/loop/bin/loop-spec done <task>`. If it refuses, fix what it names and run it again. Then run `~/loop/bin/loop-spec status <task>`. `checking` means a design-check session takes it from here: add no label. `proposed` means it waits for the owner: add the owner-wait label (`workspace.md`, "Owner-wait label") with `update_task` (labels are replace-all: keep every other label). Then `~/loop/bin/loop-next`.
 9. **Blocked**: post one question comment in the format of the `jk-loop:triage` skill (verified facts first; mention only the assignee; name who to ask), add label `needs:human` (in a space listed under "AI-SDLC spaces" in `~/loop/workspace.md`, the space's parked label instead; labels are replace-all: keep every existing label), add the owner-wait label too when only the owner can answer, set `route=human`, then `~/loop/bin/loop-spec block <task> "<reason>"` and `~/loop/bin/loop-next`.
 
 ## Final message
@@ -101,7 +101,7 @@ End with a Thai summary for the owner, short enough to read in a minute:
 1. <คำถาม> → default: <x>
 (หรือ "ไม่มี")
 **ไฟล์** — <package path>/design.md · spec.md
-รีวิว: /jk-loop:design-review <task>
+รีวิว: <`checking` → session `check <task>` ตรวจต่อเอง · `proposed` → /jk-loop:design-review <task>>
 ```
 
 Then one line: `RESULT: proposed <task>` | `RESULT: blocked: <reason>`.

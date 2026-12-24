@@ -6,25 +6,32 @@ DESIGNS="$LOOP_DIR/designs"
 SPECS="$LOOP_DIR/specs"
 STALE_MINUTES="${LOOP_DESIGN_STALE_MINUTES:-180}"
 STARTABLE="none redo blocked"
+MAX_PUSHBACKS=2
 
 usage() {
   cat >&2 <<'USAGE'
 loop-spec owns the design packages in $LOOP_DIR/designs and the approval of specs.
 
-  loop-spec status <task>                   approved | split | designing | redo | blocked | proposed | none
+  loop-spec status <task>                   approved | split | designing | redo | blocked | checking | proposed | none
   loop-spec list [status]                   one line per design: "<task> <status> repo=... risk=..."
   loop-spec path <task>                     the design package directory
   loop-spec start <task> <repo> <risk>      claim a design (status must be none, redo or blocked)
   loop-spec done <task>                     Designer: spec.md and design.md are written
+  loop-spec check <task>                    claim a design in checking for its design-check session
+  loop-spec escalate <task> <reason>        design-check: hand the design to the owner, as proposed
   loop-spec block <task> <reason>           Designer: cannot design without a person's answer
-  loop-spec feedback <task>                 append the owner's or Worker's pushback from stdin
-  loop-spec approve <task>                  owner only: copy spec.md to specs/<task>.md as ready, then start the next run
-  loop-spec part <task> <repo> <new task>   owner only: hand one repo's part of a design that covers
+  loop-spec feedback <task>                 append the owner's, design-check's or Worker's pushback from stdin
+  loop-spec approve <task>                  owner or design-check: copy spec.md to specs/<task>.md as ready, then start the next run
+  loop-spec part <task> <repo> <new task>   owner or design-check: hand one repo's part of a design that covers
                                             several repos to its own task, as that task's ready spec
   loop-spec slice <task> <slice> <new task> owner only: hand slices/<slice>.md of a design to its own task,
                                             as that task's ready spec
   loop-spec log <task> <phase> <decision> <why> <evidence> <result>
                                             append one row to decisions.tsv
+
+With LOOP_DESIGN_CHECK=agent in config.sh a finished design is "checking" until a design-check session approves it,
+sends it back or escalates it. "proposed" always waits for the owner. A design sent back more than twice by an agent
+goes to the owner.
 USAGE
   exit 2
 }
@@ -32,6 +39,7 @@ USAGE
 die() { echo "loop-spec: $*" >&2; exit 1; }
 is_one_of() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
 need_task() { case "${1:-}" in ""|*/*|.*) die "bad task key '${1:-}'" ;; esac; }
+from_config() { (unset "$1"; . "$LOOP_DIR/config.sh" >/dev/null 2>&1; printf '%s' "${!1:-}") 2>/dev/null; }
 dir_of() { echo "$DESIGNS/$1"; }
 repos_of() { sed -n 's/^repo=//p' "$DESIGNS/$1/meta" 2>/dev/null | tr ',' ' '; }
 covers_several_repos() { [ "$(repos_of "$1" | wc -w)" -gt 1 ]; }
@@ -44,16 +52,20 @@ is_proposed_spec() {
 write_ready() {
   mkdir -p "$SPECS"
   sed -e "s/^task: .*\$/task: $2/" -e "s/^status: proposed\$/status: ready\\
-approved: $(date +%F)/" "$1" > "$SPECS/$2.md.tmp" && mv "$SPECS/$2.md.tmp" "$SPECS/$2.md"
+approved: $(date +%F)\\
+approved_by: $3/" "$1" > "$SPECS/$2.md.tmp" && mv "$SPECS/$2.md.tmp" "$SPECS/$2.md"
   grep -qx 'status: ready' "$SPECS/$2.md" || die "could not write $SPECS/$2.md"
   echo "$SPECS/$2.md"
 }
 marker_of() { echo "$DESIGNS/$1/.designing"; }
+check_marker_of() { echo "$DESIGNS/$1/.checking"; }
+awaits_check() { [ -e "$DESIGNS/$1/.to-check" ]; }
+end_check() { rm -f "$DESIGNS/$1/.to-check"; rmdir "$(check_marker_of "$1")" 2>/dev/null; return 0; }
+approver_of() { if awaits_check "$1"; then echo design-check; else echo owner; fi; }
+pushbacks_of() { cat "$DESIGNS/$1/pushbacks" 2>/dev/null || echo 0; }
 
-marker_is_fresh() {
-  local marker
-  marker=$(marker_of "$1")
-  [ -d "$marker" ] && [ -z "$(find "$marker" -maxdepth 0 -mmin +"$STALE_MINUTES" 2>/dev/null)" ]
+is_fresh() {
+  [ -d "$1" ] && [ -z "$(find "$1" -maxdepth 0 -mmin +"$STALE_MINUTES" 2>/dev/null)" ]
 }
 
 newest_of() {
@@ -68,10 +80,10 @@ newest_of() {
 
 status_of() {
   if grep -qx 'status: ready' "$SPECS/$1.md" 2>/dev/null; then echo approved; return; fi
-  if marker_is_fresh "$1"; then echo designing; return; fi
+  if is_fresh "$(marker_of "$1")"; then echo designing; return; fi
   if [ -s "$DESIGNS/$1/split" ] && [ "$(newest_of "$1")" != feedback.md ]; then echo split; return; fi
   case "$(newest_of "$1")" in
-    spec.md) echo proposed ;;
+    spec.md) if awaits_check "$1"; then echo checking; else echo proposed; fi ;;
     feedback.md) echo redo ;;
     blocked.md) echo blocked ;;
     *) echo none ;;
@@ -120,6 +132,7 @@ cmd_start() {
   mkdir -p "$(dir_of "$1")"
   [ -d "$marker" ] && rmdir "$marker"
   set_old_slices_aside "$1"
+  end_check "$1"
   mkdir "$marker" || die "could not claim $1"
   printf 'repo=%s\nrisk=%s\n' "$2" "$3" > "$(dir_of "$1")/meta"
 }
@@ -138,9 +151,59 @@ cmd_done() {
     covers_several_repos "$1" && die "$1 covers several repos: use parts, not slices"
     for slice in "$dir/slices"/*.md; do is_proposed_spec "$slice"; grep -q '^task: ' "$slice" || die "$slice needs a 'task:' line"; done
   fi
-  rm -f "$dir/split"
+  rm -f "$dir/split" "$dir/escalated.md"
   touch "$dir/spec.md"
+  request_check "$1"
   release_marker "$1"
+}
+
+request_check() {
+  local pushbacks
+  end_check "$1"
+  [ "${LOOP_DESIGN_CHECK:-$(from_config LOOP_DESIGN_CHECK)}" = agent ] || return 0
+  pushbacks=$(pushbacks_of "$1")
+  if [ "$pushbacks" -gt "$MAX_PUSHBACKS" ]; then
+    write_escalation "$1" "agents sent this design back $pushbacks times"
+    return
+  fi
+  touch "$(dir_of "$1")/.to-check"
+}
+
+write_escalation() { printf '%s\n\n%s\n' "$(date '+%Y-%m-%d %H:%M')" "$2" > "$(dir_of "$1")/escalated.md"; }
+
+cmd_check() {
+  [ $# -eq 1 ] || usage
+  need_task "$1"
+  local status marker
+  status=$(status_of "$1")
+  [ "$status" = checking ] || die "$1 is $status; only a design in checking can be claimed"
+  marker=$(check_marker_of "$1")
+  is_fresh "$marker" && die "$1 already has a design-check session"
+  [ -d "$marker" ] && rmdir "$marker"
+  mkdir "$marker" || die "could not claim $1"
+}
+
+cmd_escalate() {
+  [ $# -ge 2 ] || usage
+  need_task "$1"
+  local task="$1" status
+  shift
+  status=$(status_of "$task")
+  [ "$status" = checking ] || die "$task is $status; only a design in checking can be escalated"
+  write_escalation "$task" "$*"
+  end_check "$task"
+}
+
+need_own_check() {
+  [ -n "${LOOP_CHECK_TASK:-}" ] || return 0
+  [ "$1" = "$LOOP_CHECK_TASK" ] && awaits_check "$1" || die "this design-check session decides only $LOOP_CHECK_TASK, and only while it is in checking"
+}
+
+count_pushback() {
+  local file
+  file="$(dir_of "$1")/pushbacks"
+  if [ "$2" = proposed ]; then rm -f "$file"; return; fi
+  echo $(( $(pushbacks_of "$1") + 1 )) > "$file"
 }
 
 cmd_block() {
@@ -156,12 +219,17 @@ cmd_block() {
 cmd_feedback() {
   [ $# -eq 1 ] || usage
   need_task "$1"
-  local dir text
+  need_own_check "$1"
+  local dir text status author=""
+  status=$(status_of "$1")
+  [ "$status" != checking ] || author=" design-check"
   dir=$(dir_of "$1")
   [ -f "$dir/spec.md" ] || die "$1 has no design package to push back on"
   text=$(cat)
   [ -n "$text" ] || die "feedback is empty (pass it on stdin)"
-  printf '## %s\n\n%s\n\n' "$(date '+%Y-%m-%d %H:%M')" "$text" >> "$dir/feedback.md"
+  count_pushback "$1" "$status"
+  end_check "$1"
+  printf '## %s%s\n\n%s\n\n' "$(date '+%Y-%m-%d %H:%M')" "$author" "$text" >> "$dir/feedback.md"
   local claim
   claim="$(dirname "$0")/loop-claim"
   if [ -x "$claim" ] && "$claim" was-offered "$1"; then
@@ -173,12 +241,14 @@ cmd_feedback() {
 cmd_approve() {
   [ $# -eq 1 ] || usage
   need_task "$1"
+  need_own_check "$1"
   local status
   status=$(status_of "$1")
-  [ "$status" = proposed ] || die "$1 is $status; only a proposed design can be approved"
+  is_one_of "$status" "proposed checking" || die "$1 is $status; only a proposed or checking design can be approved"
   covers_several_repos "$1" && die "$1 covers several repos ($(repos_of "$1")); hand each part to its own task with: loop-spec part $1 <repo> <new task>"
   is_sliced "$1" && die "$1 has slices; hand each one to its own task with: loop-spec slice $1 <slice> <new task>"
-  write_ready "$(dir_of "$1")/spec.md" "$1" || return 1
+  write_ready "$(dir_of "$1")/spec.md" "$1" "$(approver_of "$1")" || return 1
+  end_check "$1"
   [ "${LOOP_NO_NEXT:-0}" = 1 ] || "${LOOP_NEXT_BIN:-$(dirname "$0")/loop-next}"
 }
 
@@ -195,22 +265,23 @@ cmd_slice() {
   [ ! -e "$SPECS/$3.md" ] || die "$3 already has a ready spec"
   slice="$(dir_of "$1")/slices/$2.md"
   is_proposed_spec "$slice"
-  write_ready "$slice" "$3"
+  write_ready "$slice" "$3" owner
   printf '%s %s\n' "$2" "$3" >> "$(dir_of "$1")/split"
 }
 
 cmd_part() {
   [ $# -eq 3 ] || usage
   need_task "$1"
+  need_own_check "$1"
   need_task "$3"
   local status part
   status=$(status_of "$1")
-  is_one_of "$status" "proposed split" || die "$1 is $status; a part is handed out only from a proposed or split design"
+  is_one_of "$status" "proposed checking split" || die "$1 is $status; a part is handed out only from a proposed, checking or split design"
   is_one_of "$2" "$(repos_of "$1")" || die "$1 has no part for repo '$2' (its repos: $(repos_of "$1"))"
   [ "$1" != "$3" ] || die "the part needs its own task key, not $1"
   part="$(dir_of "$1")/parts/$2.md"
   is_proposed_spec "$part"
-  write_ready "$part" "$3"
+  write_ready "$part" "$3" "$(approver_of "$1")"
   printf '%s %s\n' "$2" "$3" >> "$(dir_of "$1")/split"
 }
 
@@ -232,6 +303,6 @@ cmd_log() {
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
 case "$cmd" in
-  status|list|path|start|done|block|feedback|approve|part|slice|log) "cmd_$cmd" "$@" ;;
+  status|list|path|start|done|check|escalate|block|feedback|approve|part|slice|log) "cmd_$cmd" "$@" ;;
   *) usage ;;
 esac

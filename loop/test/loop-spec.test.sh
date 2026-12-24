@@ -151,5 +151,64 @@ eq "an approval starts the next run" "$(cat "$TMP/next-calls")" "next"
 LOOP_NEXT_BIN="$TMP/next" "$SPEC" approve EX-44 2>/dev/null
 eq "a refused approval starts nothing" "$(wc -l < "$TMP/next-calls" | tr -d ' ')" "1"
 
+export LOOP_DESIGN_CHECK=agent
+propose() { "$SPEC" start "$1" "${2:-web-app}" high; write_package "$1"; "$SPEC" done "$1"; }
+redesign() { sleep 1; "$SPEC" start "$1" web-app high; sleep 1; "$SPEC" done "$1"; }
+approver() { sed -n 's/^approved_by: //p' "$LOOP_DIR/specs/$1.md"; }
+eq "a spec names the owner who approved it" "$(approver EX-41)" "owner"
+errs "an owner's design has no check to claim" check EX-46
+
+propose EX-60
+eq "a finished design goes to the check" "$("$SPEC" status EX-60)" "checking"
+errs "a design in checking is not designed again" start EX-60 web-app high
+"$SPEC" check EX-60 && ok || fail "a design-check session claims it"
+errs "one session checks a design" check EX-60
+touch -t 202001010000 "$LOOP_DIR/designs/EX-60/.checking"
+"$SPEC" check EX-60 && ok || fail "a stale check can be claimed again"
+LOOP_CHECK_TASK=EX-61 errs "a session approves no other design" approve EX-60
+LOOP_CHECK_TASK=EX-60 "$SPEC" approve EX-60 >/dev/null
+eq "the check approves" "$("$SPEC" status EX-60)" "approved"
+eq "a spec names the check that approved it" "$(approver EX-60)" "design-check"
+
+propose EX-61
+"$SPEC" escalate EX-61 "who may see this"
+eq "an escalated design waits for the owner" "$("$SPEC" status EX-61)" "proposed"
+eq "the reason is kept" "$(tail -n 1 "$LOOP_DIR/designs/EX-61/escalated.md")" "who may see this"
+LOOP_CHECK_TASK=EX-61 errs "a session cannot approve what it escalated" approve EX-61
+errs "a design is escalated once" escalate EX-61 again
+"$SPEC" approve EX-61 >/dev/null
+eq "the owner approves an escalated design" "$(approver EX-61)" "owner"
+
+propose EX-62
+for round in 1 2; do
+  sleep 1
+  echo "point $round" | LOOP_CHECK_TASK=EX-62 "$SPEC" feedback EX-62
+  eq "pushback $round asks for a redo" "$("$SPEC" status EX-62)" "redo"
+  redesign EX-62
+  eq "redesign $round is checked again" "$("$SPEC" status EX-62)" "checking"
+done
+eq "an agent's pushback is marked" "$(grep -c '^## .* design-check$' "$LOOP_DIR/designs/EX-62/feedback.md")" "2"
+sleep 1
+echo "point 3" | "$SPEC" feedback EX-62
+redesign EX-62
+eq "a third pushback sends the redesign to the owner" "$("$SPEC" status EX-62)" "proposed"
+sleep 1
+echo "do it like this" | "$SPEC" feedback EX-62
+redesign EX-62
+eq "the owner's pushback starts the count again" "$("$SPEC" status EX-62)" "checking"
+
+"$SPEC" start EX-63 web-app,api high
+write_package EX-63
+mkdir -p "$LOOP_DIR/designs/EX-63/parts"
+for repo in web-app api; do cp "$LOOP_DIR/designs/EX-63/spec.md" "$LOOP_DIR/designs/EX-63/parts/$repo.md"; done
+"$SPEC" done EX-63
+LOOP_CHECK_TASK=EX-63 "$SPEC" part EX-63 api EX-64 >/dev/null
+LOOP_CHECK_TASK=EX-63 "$SPEC" part EX-63 web-app EX-65 >/dev/null
+eq "the check hands out every part" "$(approver EX-64) $(approver EX-65)" "design-check design-check"
+unset LOOP_DESIGN_CHECK
+echo 'LOOP_DESIGN_CHECK="agent"' > "$LOOP_DIR/config.sh"
+propose EX-66
+eq "config.sh turns the check on" "$("$SPEC" status EX-66)" "checking"
+
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

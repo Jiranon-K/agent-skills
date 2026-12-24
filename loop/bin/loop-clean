@@ -149,10 +149,10 @@ archive_closed() {
       keep "$task" "the Loop still has it as $status"
       continue
     fi
-    if [ "$("$SPEC" status "$task")" = designing ]; then
-      keep "$task" "a Designer is working on it"
-      continue
-    fi
+    case "$("$SPEC" status "$task")" in
+      designing) keep "$task" "a Designer is working on it"; continue ;;
+      checking) keep "$task" "its design is being checked"; continue ;;
+    esac
     archive_task "$task"
   done
 }

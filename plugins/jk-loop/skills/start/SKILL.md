@@ -20,11 +20,11 @@ Run `rm -f ~/loop/state/paused`, then go on as `/jk-loop:start` with no argument
 1. If `~/loop/state/paused` exists, say the Loop is paused and that this one round still runs; leave the file.
 2. Run the runner and wait for it. It takes a few minutes: triage is one headless model call.
    - No argument: `~/loop/bin/loop-run.sh`
-   - One task: `ONLY_TASK=<task key> ~/loop/bin/loop-run.sh`. It triages that task alone. A task with an approved spec gets a Worker; a task without one gets a Designer.
+   - One task: `ONLY_TASK=<task key> ~/loop/bin/loop-run.sh`. It triages that task alone. A task with an approved spec gets a Worker, a finished design in `checking` gets a design-check session, and a task without a design gets a Designer.
 3. Read what the round did: the sections of `~/loop/logs/<today>.md` written by this run (their `## HH:MM` is the time you started or later). A line with `FAILED` or `skipped` is shown to the owner as it is, with its reason.
 4. Show what waits for the owner by following the `jk-loop:summary` skill (`~/.claude/skills/jk-loop/skills/summary/SKILL.md`): new summary sections, work in progress, designs that wait for review, tasks that need a grill.
 5. Last lines:
-   - `ดู session ทั้งหมดใน <terminal>`, with the name `~/loop/bin/loop-orca terminal` prints (`Orca` for `orca`), and, when a Worker or Designer was opened, its name (`loop <task>` or `design <task>`).
+   - `ดู session ทั้งหมดใน <terminal>`, with the name `~/loop/bin/loop-orca terminal` prints (`Orca` for `orca`), and, when a session was opened, its name (`loop <task>`, `design <task>` or `check <task>`).
    - `รอบถัดไปเริ่มเองเมื่อ session จบ หรือเมื่อ approve design` unless the Loop is paused.
 
 ## Rules

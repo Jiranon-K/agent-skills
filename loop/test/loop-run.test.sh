@@ -515,6 +515,35 @@ orca close "$TMP/outside"
 orca alive "$TMP/outside" > /dev/null && fail "a closed folder is not alive" || ok
 lacks "closing one folder closes no other terminal" "$FAKE_HOME/closed" "EX-22"
 
+check_package() {
+  LOOP_DESIGN_CHECK=agent spec start "$1" "$2" high
+  mkdir -p "$LOOP/designs/$1/parts"
+  printf -- 'task: %s\nstatus: proposed\n## Acceptance criteria\n' "$1" | tee "$LOOP/designs/$1/spec.md" "$LOOP/designs/$1/design.md" "$LOOP/designs/$1/parts/web-app.md" > "$LOOP/designs/$1/parts/api.md"
+  LOOP_DESIGN_CHECK=agent spec done "$1"
+}
+printf 'NOTIFY: none\nPICK: none\nDESIGN: none\nCLOSED: none\n' > "$FAKE_HOME/triage-out"
+check_package EX-70 web-app
+check_package OT-70 web-app,api
+check_package EX-71 web-app
+TRIAGE_ONLY=1 run_loop
+lacks "a triage-only run checks no design" "$FAKE_HOME/sessions.json" "design-check"
+ONLY_TASK=EX-70 run_loop
+eq "a finished design gets its own session" "$(session_field "check EX-70" command)" "/jk-loop:design-check EX-70 web-app high"
+lacks "a run for one task checks only that design" "$FAKE_HOME/sessions.json" "design-check EX-71"
+printf '%s' "check EX-71" > "$FAKE_HOME/unopenable"
+run_loop
+: > "$FAKE_HOME/unopenable"
+eq "one session per design" "$(grep -c "design-check EX-70" "$FAKE_HOME/sessions.json")" "1"
+eq "the check runs on Sonnet high" "$(session_field "check EX-70" model)" "sonnet --effort high"
+eq "the check reads every repo" "$(session_field "check OT-70" dirs)" "$LOOP $TMP/api"
+has "the check may decide only its own task" "$LOOP/state/launch-check-EX-70.sh" "LOOP_CHECK_TASK=EX-70 "
+lacks "a Designer has no task to decide" "$LOOP/state/launch-design-EX-1.sh" "LOOP_CHECK_TASK=EX"
+CHECK_DENY=$(session_field "check OT-70" deny)
+for allowed in "loop-spec approve" "loop-spec part" "loop-spec feedback"; do case "$CHECK_DENY" in *"$allowed"*) fail "the check may run $allowed" ;; *) ok ;; esac; done
+for denied in "git commit" "loop-learn approve" "Edit(/$TMP/api/**)" "Write(/$TMP/web-app/**)" "Edit(/$LOOP/designs/*/spec.md)" "Read(**/.env*)" "transition_task"; do case "$CHECK_DENY" in *"$denied"*) ok ;; *) fail "the check is denied $denied" ;; esac; done
+eq "a check that cannot open hands the design to the owner" "$(spec status EX-71)" "proposed"
+has "and says so" "$LOG" "design check FAILED — EX-71"
+
 printf '%s\n' 'LOOP_TERMINAL="pty"' >> "$LOOP/config.sh"
 export LOOP_TERMINAL_ADAPTERS="$REPO/loop/test/contract"
 state set EX-2 working

@@ -69,6 +69,13 @@ eq "a fresh design is left alone" "$(kinds)" ""
 touch -t 202601010000 "$LOOP_DIR/designs/EX-3/spec.md"
 eq "a design that waits for review" "$(kinds)" "EX-3 design-waits"
 
+touch "$LOOP_DIR/designs/EX-3/.to-check"
+eq "a design in checking does not wait for the owner" "$(kinds)" ""
+mkdir "$LOOP_DIR/designs/EX-3/.checking"
+eq "a claimed check with no session" "$(kinds)" "EX-3 session-stopped"
+agent "check EX-3" working 1
+eq "a check at work is left alone" "$(kinds)" ""
+
 reset; design EX-4; echo why > "$LOOP_DIR/designs/EX-4/blocked.md"; ticket EX-5 blocked
 eq "blocked designs and blocked tasks" "$(kinds | sort)" "$(printf 'EX-4 blocked\nEX-5 blocked')"
 

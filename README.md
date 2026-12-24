@@ -25,7 +25,7 @@
 
 <h2><img src="docs/assets/heading-loop.png" alt="How the Loop works" width="100%"></h2>
 
-The Loop takes the cards assigned to you and turns each one into a merge request. Agents do the design and the build. You act twice per card: you approve its design, and you merge its MR. Each picture below adds one part to the one before it.
+The Loop takes the cards assigned to you and turns each one into a merge request. Agents do the design and the build. You act twice per card: you approve its design, and you merge its MR. With `LOOP_DESIGN_CHECK="agent"` a second agent approves the design, and you act once. Each picture below adds one part to the one before it.
 
 <p align="center"><img src="docs/assets/flow-1.png" alt="Step 1. /jk-loop:start runs jk-loop:triage, which routes each card." width="100%"></p>
 
@@ -33,7 +33,7 @@ The Loop takes the cards assigned to you and turns each one into a merge request
 
 <p align="center"><img src="docs/assets/flow-2.png" alt="Step 2. A card without a spec goes to jk-loop:design, which sends a package to /jk-loop:design-review, where you approve the design." width="100%"></p>
 
-**A card without a spec goes to a Designer.** `jk-loop:design` opens in its own terminal tab, in the repo's main checkout, and edits nothing there. It traces the code, lets two agents draft competing designs for `risk:high`, and writes a spec. At every risk a model from another vendor judges the design, and the Designer checks each finding against the code. You read the package with `/jk-loop:design-review`. Nothing is built until you approve it.
+**A card without a spec goes to a Designer.** `jk-loop:design` opens in its own terminal tab, in the repo's main checkout, and edits nothing there. It traces the code, lets two agents draft competing designs for `risk:high`, and writes a spec. At every risk a model from another vendor judges the design, and the Designer checks each finding against the code. You read the package with `/jk-loop:design-review`. Nothing is built until you approve it. With `LOOP_DESIGN_CHECK="agent"` in `~/loop/config.sh`, `jk-loop:design-check` reads it first, in its own session: it argues against the design, then approves it, sends it back, or hands it to you when the decision is yours.
 
 <p align="center"><img src="docs/assets/flow-3.png" alt="Step 3. A card with an approved spec goes to jk-loop:work, which opens the MR. loop-verifier gives PASS or FAIL per criterion. A FAIL goes back to jk-loop:work. A pass goes to /jk-loop:merge-approved, where you merge." width="100%"></p>
 
@@ -190,7 +190,7 @@ Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
 | personal | `dev-challenge-generator` | Writes Frontend Mentor-style portfolio challenges |
 | jk-loop plugin | `jk-loop:setup` | Interviews you to set the Loop up on a new macOS, Linux or WSL2 machine |
 | jk-loop plugin | `jk-loop:start` | Starts a round or one task, and pauses or resumes the chain |
-| jk-loop plugin | `jk-loop:triage`, `jk-loop:design`, `jk-loop:work`, `jk-loop:review` | The Coordinator, the Designer, the Worker, and the Reviewer |
+| jk-loop plugin | `jk-loop:triage`, `jk-loop:design`, `jk-loop:design-check`, `jk-loop:work`, `jk-loop:review` | The Coordinator, the Designer, the design gate, the Worker, and the Reviewer |
 | jk-loop plugin | `jk-loop:design-review`, `jk-loop:verify-next`, `jk-loop:merge-approved`, `jk-loop:epic-mr`, `jk-loop:e2e` | Your gates: approve the design, merge the MR, send a finished Epic branch to the base, run browser e2e by hand |
 | jk-loop plugin | `jk-loop:summary`, `jk-loop:board`, `jk-loop:explain` | Read-only views: what ran, every task by stage, one task explained from its record |
 | jk-loop plugin | `jk-loop:sprint-test` | Tests the sprint's cards with headless Playwright, with a checklist and a result per card |
@@ -235,7 +235,7 @@ The plugin carries the example values. The Loop still needs the scripts under `l
 <details>
 <summary><b>Which models does the Loop use?</b></summary>
 
-The Designer, the Worker and triage run Sonnet at medium effort. Both sessions start with `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` and `CLAUDE_CODE_SUBAGENT_EFFORT=high`, so a subagent that names no model or effort runs on Sonnet at high effort. The design judge runs at every risk and comes from another vendor through `loop-ask`, with Claude Sonnet as the second judge for `risk:high` and as the fallback below it. Change a session's model in `loop/bin/loop-run.sh`: `SESSION_MODEL` in `start_designer` for the Designer, the default in `open_session` for the Worker.
+The Designer, the Worker and triage run Sonnet at medium effort. Both sessions start with `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` and `CLAUDE_CODE_SUBAGENT_EFFORT=high`, so a subagent that names no model or effort runs on Sonnet at high effort. A design-check session runs Sonnet at high effort. The design judge runs at every risk and comes from another vendor through `loop-ask`, with Claude Sonnet as the second judge for `risk:high` and as the fallback below it. Change a session's model in `loop/bin/loop-run.sh`: the defaults in `open_session` for the Designer and the Worker, `SESSION_EFFORT` in `start_design_check` for the design check.
 
 </details>
 

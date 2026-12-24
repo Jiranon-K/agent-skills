@@ -69,6 +69,9 @@ has "an unknown space says unknown" "$(why)" "| ไม่รู้ |"
 design EX-1
 card 'EX-1|Ready|in|agent|web-app|||'
 has "a design waits for review" "$(why)" "design รอรีวิว | คุณ | /jk-loop:design-review EX-1"
+touch "$LOOP_DIR/designs/EX-1/.to-check"
+has "a design in checking waits for the Loop" "$(why)" "session รีวิว design กำลังตรวจ | Loop"
+rm "$LOOP_DIR/designs/EX-1/.to-check"
 ready EX-1
 has "nothing holds it" "$(why)" "พร้อมแล้ว รอช่องว่างหรือรอบถัดไป | Loop"
 

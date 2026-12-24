@@ -97,7 +97,7 @@ ${RELEASE_LINE}
 
 ✅ ทำแล้ว    <สรุปสั้น เช่น route 2 ใบ · comment คำถาม 1 ใบ — ลิงก์ task ที่ถูกแก้ทุกใบ> หรือ —
 🔨 กำลังทำ   <task → Worker session ที่เปิด (risk) พร้อมลิงก์> หรือ —
-🧩 design    <task → Designer session ที่เปิดรอบนี้> (แสดงเฉพาะเมื่อมี)
+🧩 design    <task → Designer session หรือ session รีวิว design (design check) ที่เปิดรอบนี้> (แสดงเฉพาะเมื่อมี)
 🧹 cleanup   <บรรทัด \"cleanup: archived … removed … kept …\" จาก log และของที่ kept พร้อมเหตุผล> (แสดงเฉพาะเมื่อมี)
 👀 รอรีวิว   <task ที่ design เป็น proposed → สั่ง /jk-loop:design-review <task>> (แสดงเฉพาะเมื่อมี)
 ⛔ หยุด      <task: เหตุผลสั้น> (แสดงเฉพาะเมื่อมี)
@@ -168,20 +168,27 @@ WORKER_DENY=(
   "${LEARNED_DENY[@]}"
   "${LEARNED_DENY[@]}"
 )
-DESIGNER_DENY=(
+READER_DENY=(
   "${DENY_COMMON[@]}" "${WORKSPACE_DENY[@]}" "NotebookEdit"
   "Bash(git push:*)" "Bash(git commit:*)" "Bash(git add:*)" "Bash(git checkout:*)" "Bash(git switch:*)"
   "Bash(~/loop/bin/loop-spec slice:*)" "Bash($HOME/loop/bin/loop-spec slice:*)"
-  "Bash(~/loop/bin/loop-spec approve:*)" "Bash($HOME/loop/bin/loop-spec approve:*)"
-  "Bash(~/loop/bin/loop-spec part:*)" "Bash($HOME/loop/bin/loop-spec part:*)"
   "Bash(~/loop/bin/loop-learn approve:*)" "Bash($HOME/loop/bin/loop-learn approve:*)"
   "Bash(~/loop/bin/loop-learn revert:*)" "Bash($HOME/loop/bin/loop-learn revert:*)"
   "${LEARNED_DENY[@]}"
-  "Bash(~/loop/bin/loop-spec feedback:*)" "Bash($HOME/loop/bin/loop-spec feedback:*)"
   "mcp__${WORKSPACE_MCP}__transition_task" "mcp__${WORKSPACE_MCP}__start_work"
   "mcp__${WORKSPACE_MCP}__finish_work" "mcp__${WORKSPACE_MCP}__update_work_state"
   "mcp__${WORKSPACE_MCP}__add_task_link"
 )
+DESIGNER_DENY=(
+  "${READER_DENY[@]}"
+  "Bash(~/loop/bin/loop-spec approve:*)" "Bash($HOME/loop/bin/loop-spec approve:*)"
+  "Bash(~/loop/bin/loop-spec part:*)" "Bash($HOME/loop/bin/loop-spec part:*)"
+  "Bash(~/loop/bin/loop-spec feedback:*)" "Bash($HOME/loop/bin/loop-spec feedback:*)"
+)
+CHECKER_DENY=("${READER_DENY[@]}")
+for PACKAGE_FILE in spec.md design.md grounding.md "parts/**" "sketch/**"; do
+  CHECKER_DENY+=("Edit(/$LOOP_DIR/designs/*/$PACKAGE_FILE)" "Write(/$LOOP_DIR/designs/*/$PACKAGE_FILE)")
+done
 
 session_settings() {
   python3 -I -c 'import json, shlex, sys
@@ -200,7 +207,7 @@ open_session() {
   [ "${LOOP_REMOTE_CONTROL:-0}" != 1 ] || remote=(--remote-control "$name")
   while IFS= read -r line; do [ -n "$line" ] && dirs+=("$line"); done <<< "${SESSION_DIRS:-}"
   script="$LOOP_DIR/state/launch-${name// /-}.sh"
-  write_launcher "$script" "$folder" env CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_SUBAGENT_EFFORT=high claude "$how" "$session" -n "$name" --model "${SESSION_MODEL:-sonnet}" --effort "${SESSION_EFFORT:-medium}" \
+  write_launcher "$script" "$folder" env LOOP_CHECK_TASK="${CHECK_TASK:-}" CLAUDE_CODE_SUBAGENT_MODEL=sonnet CLAUDE_CODE_SUBAGENT_EFFORT=high claude "$how" "$session" -n "$name" --model "${SESSION_MODEL:-sonnet}" --effort "${SESSION_EFFORT:-medium}" \
     --permission-mode bypassPermissions --settings "$(session_settings)" --add-dir "${dirs[@]}" ${remote[@]+"${remote[@]}"} --disallowedTools "${SESSION_DENY[@]}" -- "$command"
   "$ORCA_BIN" launch "$name" "$folder" "$script" 2>&1 || return 1
   echo "$(terminal_label) session '$name' (claude --resume $session)"
@@ -354,28 +361,41 @@ trim_idle_sessions() {
   done < <(printf '%s' "$idle" | sort -n)
 }
 
-start_designer() {
-  local task="$1" repos="$2" risk="${3:-?}" repo repo_dir base where first_dir="" other_dirs=""
-  SESSION_DENY=("${DESIGNER_DENY[@]}")
+open_reader_session() {
+  local name="$1" repos="$2" command="$3" first_dir="" repo repo_dir base status
+  SESSION_DIRS=""
   for repo in ${repos//,/ }; do
-    if ! read -r repo_dir base < <("$STATE" repo "$repo" 2>/dev/null) || [ -z "$base" ]; then
-      log "## $NOW designer skipped — unknown repo '$repo' for $task (add it to $LOOP_DIR/repos)"
-      return
-    fi
+    read -r repo_dir base < <("$STATE" repo "$repo" 2>/dev/null)
     git -C "$repo_dir" fetch -q origin "$base" 2>/dev/null
     SESSION_DENY+=("Edit(/$repo_dir/**)" "Write(/$repo_dir/**)")
     if [ -z "$first_dir" ]; then first_dir="$repo_dir"; continue; fi
-    other_dirs="$other_dirs$repo_dir"$'\n'
+    SESSION_DIRS="$SESSION_DIRS$repo_dir"$'\n'
   done
+  open_session "$name" "$first_dir" "$(new_session_id)" "$command"
+  status=$?
+  SESSION_DIRS=""
+  return $status
+}
+
+unknown_repo_in() {
+  local repo
+  for repo in ${1//,/ }; do "$STATE" repo "$repo" >/dev/null 2>&1 || { echo "$repo"; return 0; }; done
+  return 1
+}
+
+start_designer() {
+  local task="$1" repos="$2" risk="${3:-?}" unknown where
+  if unknown=$(unknown_repo_in "$repos"); then
+    log "## $NOW designer skipped — unknown repo '$unknown' for $task (add it to $LOOP_DIR/repos)"
+    return
+  fi
   if ! "$SPEC" start "$task" "$repos" "$risk" 2>/dev/null; then
     log "## $NOW designer skipped — $task: design is $("$SPEC" status "$task")"
     return
   fi
   DID=1
-  SESSION_DIRS="$other_dirs"
-  SESSION_MODEL=sonnet
-  SESSION_EFFORT=medium
-  if where=$(open_session "design $task" "$first_dir" "$(new_session_id)" "/jk-loop:design $task $repos $risk"); then
+  SESSION_DENY=("${DESIGNER_DENY[@]}")
+  if where=$(open_reader_session "design $task" "$repos" "/jk-loop:design $task $repos $risk"); then
     log "## $NOW designer started $task ($repos, risk:$risk) — $where" "package: $("$SPEC" path "$task")" ""
     notify "Designer เริ่ม $task ($repos, risk:$risk)"
   else
@@ -383,9 +403,30 @@ start_designer() {
     log "## $NOW designer FAILED — $task: could not open a session: $where" ""
     notify "เปิด Designer session ไม่ได้ ($task)"
   fi
-  SESSION_DIRS=""
-  SESSION_MODEL=""
-  SESSION_EFFORT=""
+}
+
+start_design_check() {
+  local task="$1" repos="$2" risk="$3" where
+  "$SPEC" check "$task" 2>/dev/null || return 0
+  DID=1
+  SESSION_DENY=("${CHECKER_DENY[@]}")
+  if where=$(SESSION_EFFORT=high CHECK_TASK="$task"; open_reader_session "check $task" "$repos" "/jk-loop:design-check $task $repos $risk"); then
+    log "## $NOW design check started $task ($repos, risk:$risk) — $where" ""
+    notify "เริ่มรีวิว design $task"
+  else
+    "$SPEC" escalate "$task" "could not open a design-check session: $where"
+    log "## $NOW design check FAILED — $task: could not open a session: $where; the design waits for the owner" ""
+    notify "เปิด session รีวิว design ไม่ได้ ($task)"
+  fi
+}
+
+start_design_checks() {
+  local task repos risk
+  while read -r task _ repos risk; do
+    [ -n "$task" ] || continue
+    [ -z "${ONLY_TASK:-}" ] || [ "$task" = "$ONLY_TASK" ] || continue
+    start_design_check "$task" "${repos#repo=}" "${risk#risk=}"
+  done < <("$SPEC" list checking)
 }
 
 epic_behind() {
@@ -671,6 +712,7 @@ resume_dead_workers
 read_offers
 
 record_rota_merges
+[ "${TRIAGE_ONLY:-0}" = 1 ] || start_design_checks
 
 # ---------- Coordinator ----------
 PREV="(none)"
@@ -779,7 +821,7 @@ ${LANDED:-(none)}
 Designer slots: $MAX_DESIGNERS per space$(designer_overrides)
 Spaces with no free Designer slot: ${FULL_SPACES:-(none)}
 
-Designs (do not send to design again unless the status is redo):
+Designs (do not send to design again unless the status is redo; checking = a design-check session has it):
 ${DESIGNS:-(none)}
 
 Previous report:

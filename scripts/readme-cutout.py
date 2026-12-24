@@ -2,12 +2,13 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from readme_canvas import add_border
 
 ASSETS = Path(__file__).resolve().parent.parent / "docs" / "assets"
-WIDTHS = {"hero": 1600, "cast": 1600, "heading": 1500, "step": 800, "scene": 800, "button": 640}
+WIDTHS = {"hero": 1600, "cast": 1600, "heading": 1400, "button": 560}
+TILE_WIDTH = 640
 
 
 def key_out_green(image):
@@ -15,13 +16,14 @@ def key_out_green(image):
     red, green, blue = pixels[..., 0], pixels[..., 1], pixels[..., 2]
     ceiling = np.maximum(red, blue)
     spill = green - ceiling
-    alpha = 1 - np.clip((spill - 20) / 190, 0, 1)
-    clean = pixels.copy()
-    clean[..., 1] = np.minimum(green, ceiling + 4)
-    clean = np.clip(clean / np.maximum(alpha, 0.35)[..., None], 0, 255)
-    clean = np.where((alpha > 0.98)[..., None], np.dstack([red, np.minimum(green, ceiling + 20), blue]), clean)
-    clean[..., 1] = np.minimum(clean[..., 1], np.maximum(clean[..., 0], clean[..., 2]))
-    return Image.fromarray(np.dstack([clean, alpha * 255]).astype("uint8"))
+    ground = Image.fromarray(((spill > 150) * 255).astype("uint8"))
+    near_ground = np.asarray(ground.filter(ImageFilter.MaxFilter(9))) > 0
+    alpha = np.where(near_ground, 1 - np.clip((spill - 20) / 190, 0, 1), 1)
+    clean = pixels / np.maximum(alpha, 0.35)[..., None]
+    clean[..., 1] = np.where(near_ground, np.minimum(clean[..., 1], np.maximum(clean[..., 0], clean[..., 2])), green)
+    seen_through_glass = np.clip((spill - 50) / 30, 0, 1) * ~near_ground
+    clean[..., 2] += (green * 0.97 - blue) * seen_through_glass
+    return Image.fromarray(np.dstack([np.clip(clean, 0, 255), alpha * 255]).astype("uint8"))
 
 
 def place_in_square(image):
@@ -36,11 +38,11 @@ def cut(source, folder):
     box = cutout.getchannel("A").point(lambda value: 255 if value > 140 else 0).getbbox()
     result = add_border(cutout.crop(box), 5)
     kind = source.stem.split("-")[0]
-    if kind in ("step", "scene"):
+    if kind not in WIDTHS:
         result = place_in_square(result)
-    width = WIDTHS[kind]
+    width = WIDTHS.get(kind, TILE_WIDTH)
     result = result.resize((width, round(result.height * width / result.width)), Image.LANCZOS)
-    result.save(folder / f"{source.stem}.webp", quality=80, method=6)
+    result.save(folder / f"{source.stem}.webp", quality=84, method=6)
 
 
 def main():

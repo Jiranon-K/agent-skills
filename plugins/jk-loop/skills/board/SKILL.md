@@ -7,7 +7,7 @@ description: Shows where every Loop Engineering task stands right now, grouped b
 
 One picture of the Loop now: every task it has touched, in the stage it is in, and what the owner must do next. Reply in Thai, per `~/.claude/rules/explanation-style.md`. Run inline; no subagents.
 
-**Read-only.** Writes nothing: no files, no Artifact, no Workspace, GitLab, `loop-state`, `loop-spec` or `jk-loop:summary` marker. The only Workspace calls are the read-only `list_sprints` and `query_view` for the sprint below, and `get_task` for the stage 5 candidates; card links use the key. The only git calls are `git fetch` of the base and Epic branches and read-only `git rev-list` and `git cherry`; the board never opens an MR into the base.
+**Read-only.** Writes nothing: no files, no Artifact, no Workspace, GitLab, `loop-state`, `loop-spec` or `jk-loop:summary` marker. The only Workspace calls are the read-only `list_sprints` and `query_view` for the sprint below, `get_task` for the stage 5 candidates, and `get_space_doc` for the merge duty names of stage 8b; card links use the key. The only git calls are `git fetch` of the base and Epic branches and read-only `git rev-list` and `git cherry`; the board never opens an MR into the base.
 
 **Current sprint only.** The board shows a task only when it is in its space's current sprint, or its key is in the `workspace.md` list "Out-of-sprint tasks the owner asked for". Every other task is left out: no card, no mismatch line, no count.
 
@@ -42,7 +42,8 @@ Drop every task whose key is not a sprint key before placing it. One source deci
 | 6 | Worker กำลังทำ | | `loop-state` `working` |
 | 7 | blocked | | `loop-state` `blocked` |
 | 7b | รอ review UX/UI (ยังไม่เปิด MR) | ★ | `loop-state` `ui-review`; next: preview `~/loop/bin/loop-preview <task>`, then say `UI ผ่าน เปิด MR` in its Worker session (`loop <task>`) |
-| 8 | เปิด MR แล้ว รอ verify | ★ | `loop-state` `mr-open` or `ready-to-ship`; see below |
+| 8 | เปิด MR แล้ว รอ verify | ★ | `loop-state` `mr-open` or `ready-to-ship`, and not stage 8b; see below |
+| 8b | รอเวร merge | | `loop-state` `mr-open` whose MR the owner has verified; see below. Never a column: it has its own table |
 | 9 | merge แล้ว รอ archive | | `loop-state` `merged` |
 
 Where a task is in both `loop-spec` and `loop-state`, `loop-state` decides (stages 6 to 9, 7b included, win over 2 to 5). `split` designs are not shown. A stage 0 task's `note` says why the Loop has not taken it, from its route and status: `ยังไม่มี ready-for-agent` (the space's ready label) when the task's space is listed under "AI-SDLC spaces" and the card lacks that label, `route human`, `ยังไม่ triage` (no route), `อยู่ Triage`, `route agent แต่อยู่ <status>` when its status is not the space's "Pick from" status in `workspace.md`, `รอ part จาก <key>` when it carries the label `part-of:<key>`, or `route agent รอ Designer slot`. It has no `next`.
@@ -55,7 +56,7 @@ Stage 8 sub-state, in the card's `note`, from the MR:
 - `ready-to-ship` → `repo นี้ห้าม agent push: owner push เอง` and next is `git -C <main checkout> push -u origin <branch>` (checkout from `loop-state repo <repo>`), then `~/loop/bin/loop-mr <task>`.
 - label `needs:e2e` → `รอ e2e` and next `/jk-loop:e2e <task>`.
 - otherwise label `needs:human-verify` → `รอ human verify` and next `/jk-loop:merge-approved <task>`.
-- no label `needs:human-verify`, the repo is in `LOOP_ROTA_REPOS` and the MR's target branch is the repo's base (`loop-state repo <repo>`) → `รอเวร merge`, no next and no ★: the owner has verified it and the merge rota merges it. A rota repo's MR with the label is still ★ with next `/jk-loop:merge-approved <task>`.
+- no label `needs:human-verify`, the repo is in `LOOP_ROTA_REPOS` and the MR's target branch is the repo's base (`loop-state repo <repo>`) → stage 8b, never stage 8: the owner has verified it and the merge rota merges it. An MR that is already `merged` while `loop-state` is still `mr-open` is not in stage 8 or 8b: it goes to stage 9 and gets its mismatch line. A rota repo's MR with the label is still ★ with next `/jk-loop:merge-approved <task>`.
 
 A session never decides a stage. A live session whose `name` names the task becomes the card's `session`: `<role> <state>` (`worker done`), opened from its tab (the Orca sidebar, or the Loop window of the terminal that `~/loop/bin/loop-orca terminal` names).
 
@@ -86,7 +87,7 @@ For each Epic branch that is the `base=` of a `loop-state` task or a line `<epic
 
 The board is the reply. Stages with tasks only, as columns read left to right in stage order, so the flow from not-yet-in-the-Loop to merged runs across the screen. At most 3 columns per row; a fourth non-empty stage starts a new row of columns below. Each column is 34 cells wide; pad by display width (Thai vowel and tone marks take no cell). One task is one block of lines in its column with no blank line between tasks: the key and repo on the first line, then base (`base <branch>`), MR and note, next and session as lines indented by two spaces, skipping lines with no value. The base line shows the branch the task was cut from and merges into: the repo's base or an `epic/` branch; a task with no `base=` shows none. Shorten a long topic or title to fit, never widen the column.
 
-A `★` stage marks its header. When any ★ stage has tasks, the first line of the reply, above the board, is `★ รอคุณ <n> task`. A `รอเวร merge` card is not counted in `<n>`, and a stage whose cards are all `รอเวร merge` carries no ★.
+A `★` stage marks its header. When any ★ stage has tasks, the first line of the reply, above the board, is `★ รอคุณ <n> task`. A stage 8b task is not counted in `<n>`.
 
 ```
 ★ รอคุณ 2 task
@@ -102,7 +103,17 @@ A `★` stage marks its header. When any ★ stage has tasks, the first line of 
 
 Column labels may be shortened to fit (`เปิด MR รอ verify`, `merge แล้ว`). For a grill task the first line is the key and `ถาม <who>`, the second the topic. A merged task is one line: key, repo, MR number.
 
-Below the board, one more box per `ready` or `blocked` Epic from step 3b, 106 cells wide: the header names the Epic key, its branch and readiness; one line per repo with its drift (`+<n> ยังไม่เข้า <base>`, `ตามหลัง <m>`); then for `blocked` the critical path cards, one per line with repo and stage, or for `ready` the repos that need an MR and that the merge rota merges it.
+Below the board, when stage 8b has tasks, the heading `รอเวร merge (<n>)` and one Markdown table outside the code block, one row per task, oldest handover first:
+
+| card | MR | repo | reviewer | ส่งเข้าเวรเมื่อ | ติดอะไร |
+|---|---|---|---|---|---|
+
+- card: the key and a short title, as a card link. MR: `!<n>`, linked.
+- reviewer: the nickname from the merge duty doc named in `workspace.md` (read it with `get_space_doc`), `ยังไม่มี` when the MR has none.
+- ส่งเข้าเวรเมื่อ: the date of the latest MR note that starts with `Ready for the merge rota:`.
+- ติดอะไร: from the MR, a conflict, a failed pipeline or a `review-gate` job that still waits for our side; `-` when nothing holds it.
+
+Below that, one more box per `ready` or `blocked` Epic from step 3b, 106 cells wide: the header names the Epic key, its branch and readiness; one line per repo with its drift (`+<n> ยังไม่เข้า <base>`, `ตามหลัง <m>`); then for `blocked` the critical path cards, one per line with repo and stage, or for `ready` the repos that need an MR and that the merge rota merges it.
 
 ```
 ┌ Epic APP-5  epic/app-5-search  blocked ────────────────────────────────────────────────────────────────┐

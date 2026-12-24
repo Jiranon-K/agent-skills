@@ -223,5 +223,41 @@ write_notes
 sed -i.bak "s/^Judged commit: .*/Judged commit: 0000000000000000000000000000000000000000/" "$TMP/notes"
 refuses "notes for another commit" PASS "Judged commit"
 
+CLOUD="$TMP/m-home"
+git init -q --bare "$TMP/m-home.git"
+git init -q "$CLOUD"
+git -C "$CLOUD" remote add origin "$TMP/m-home.git"
+export LOOP_HOME="$CLOUD"
+[ -d "$WORKTREE" ] || git -C "$MAIN" worktree add -q "$WORKTREE" feat/ex-1
+echo cloud >> "$WORKTREE/b.txt"
+git -C "$WORKTREE" commit -q -am "a patch no transcript has judged"
+"$STATE" set EX-1 working repo=web-app branch=feat/ex-1
+save() {
+  git -C "$CLOUD" add -A
+  git -C "$CLOUD" commit -q -m "$1" -m "Claude-Session: https://claude.ai/code/$2"
+  git -C "$CLOUD" push -q origin HEAD:refs/heads/records
+}
+write_notes
+push
+"$REAL" EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+eq "without a transcript or a record it is unproven" "$(check)" "unproven PASS"
+FILE=$("$REAL" EX-1 attest PASS "$TMP/notes")
+has "attest writes under the card's verify folder" "$FILE" "docs/loop/cloud/EX-1/verify/"
+save "verify" session_verify
+eq "a record with no card session to compare is unproven" "$(check)" "unproven PASS"
+echo work > "$CLOUD/docs/loop/cloud/EX-1/branch.md"
+save "card record" session_card
+eq "a record of a verify session proves the verdict" "$(check)" "current PASS"
+"$REAL" EX-1 FAIL "$TMP/notes" >/dev/null 2>&1
+"$REAL" EX-1 PASS "$TMP/notes" >/dev/null 2>&1
+printf 'FAIL %s\n' "$(basename "$FILE" .md)" > "$FILE"
+sleep 1
+save "verify again" session_verify2
+eq "the latest record wins" "$(check)" "unproven PASS"
+printf 'PASS %s\n\nforged\n' "$(basename "$FILE" .md)" > "$FILE"
+sleep 1
+save "card writes its own" session_card
+eq "the card session cannot prove its own verdict" "$(check)" "unproven PASS"
+
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

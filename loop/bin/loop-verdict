@@ -16,6 +16,9 @@ loop-verdict owns the verifier's verdict on a Loop task's patch.
   loop-verdict <task> post <notes file>                     post the recorded verdict on the MR once the pushed patch matches it
   loop-verdict <task> check                                 print "current <verdict>", "unproven <verdict>", "stale <verdict>" or "none"
   loop-verdict owner <task> PASS <notes file>               the owner verified by hand, in a session that is not the Worker's
+  loop-verdict <task> attest <PASS|PASS+NOTES|FAIL> <notes file>
+                                                            cloud only, in a verify thread: write the verdict on the pushed
+                                                            patch to M-Home, to be committed and pushed by that thread
 
 A verdict covers one patch: the diff of a branch against its fork point from origin/<base>.
 The notes name the judged commit and hold one row per criterion, with an exit code and what the base
@@ -25,7 +28,9 @@ to be judged. Without a worktree it is recorded on origin/<branch>. check always
 a push of the judged commits keeps the verdict, as does a rebase that keeps the patch; any change to
 the patch, whitespace included, makes it stale.
 A PASS is proven by the transcript of the loop-verifier agent that recorded it, latest first, or by the
-owner's own session. Without that it is unproven and the merge is refused.
+owner's own session. A cloud session keeps no transcript: there the proof is the file that attest
+wrote, committed by a session that committed nothing else of that card. Without any of these it is
+unproven and the merge is refused.
 USAGE
   exit 2
 }
@@ -122,11 +127,25 @@ post() {
   fetch_pushed
   patch=$(patch_of "$MAIN" "refs/remotes/origin/$BRANCH")
   [ "$patch" = "$("$STATE" get "$TASK" verdict_patch)" ] || die "the pushed patch of $TASK is not the one the verdict covers"
-  is_proven "$verdict" "$patch" || die "no loop-verifier transcript shows $verdict on the patch of $TASK"
+  is_proven "$verdict" "$patch" || die "no loop-verifier transcript or verify-thread record shows $verdict on the patch of $TASK"
   [ "$(git hash-object "$notes")" = "$("$STATE" get "$TASK" verdict_notes)" ] || die "$notes is not the notes the verdict was recorded with"
   head=$(git -C "$MAIN" rev-parse --short "refs/remotes/origin/$BRANCH")
   post_note "$(note_text "$verdict" "$head" "$patch" "$notes")" || die "$TASK has no MR in loop-state"
   echo "posted $verdict $patch"
+}
+
+attest() {
+  local verdict="$1" notes="$2" patch file
+  [ -s "$notes" ] || die "$notes is missing or empty: a verdict needs the checks it rests on"
+  fetch_pushed
+  JUDGED_DIR="$MAIN" JUDGED_REF="refs/remotes/origin/$BRANCH"
+  patch=$(patch_of "$MAIN" "$JUDGED_REF")
+  [ -n "$patch" ] || die "$TASK has no diff against $BASE"
+  check_notes "$verdict" "$notes"
+  file="${LOOP_HOME:-$HOME/Home}/docs/loop/cloud/$TASK/verify/$patch.md"
+  mkdir -p "$(dirname "$file")" || die "could not make $(dirname "$file")"
+  { echo "$verdict $patch"; echo; cat "$notes"; } > "$file" || die "could not write $file"
+  echo "$file"
 }
 
 is_proven() {
@@ -150,13 +169,14 @@ if [ "${1:-}" = owner ]; then
   BY_OWNER=yes
   [ $# -eq 3 ] && [ "$2" = PASS ] || usage
 fi
-[ $# -ge 2 ] && [ $# -le 3 ] || usage
+[ $# -ge 2 ] && [ $# -le 4 ] || usage
 TASK="$1"
 case "$TASK" in ""|*/*|.*|-*) die "bad task key '$TASK'" ;; esac
 resolve_task
 case "$2" in
   check) [ $# -eq 2 ] || usage; check ;;
   post) [ $# -eq 3 ] || usage; post "$3" ;;
+  attest) [ $# -eq 4 ] || usage; case "$3" in PASS|PASS+NOTES|FAIL) attest "$3" "$4" ;; *) usage ;; esac ;;
   PASS|PASS+NOTES|FAIL) [ $# -eq 3 ] || usage; record "$2" "$3" ;;
   *) usage ;;
 esac

@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from PIL import Image, ImageDraw, ImageFont
 
 SUPERSAMPLE = 2
@@ -9,17 +7,12 @@ INK = (31, 30, 27, 255)
 MUTED = (111, 107, 98, 255)
 RULE = (177, 173, 161, 255)
 ACCENT = (193, 95, 60, 255)
-ACCENT_DEEP = (160, 74, 44, 255)
 CLEAR = (0, 0, 0, 0)
 
 SERIF = "InstrumentSerif-Regular.ttf"
-SERIF_ITALIC = "InstrumentSerif-Italic.ttf"
 SANS = "InstrumentSans-Regular.ttf"
-SANS_BOLD = "InstrumentSans-Bold.ttf"
 MONO = "GeistMono-Regular.ttf"
 MONO_BOLD = "GeistMono-Bold.ttf"
-
-REPO = Path(__file__).resolve().parent.parent
 
 
 class Canvas:
@@ -64,15 +57,3 @@ class Canvas:
 
     def save(self, path):
         self.image.resize(self.size, Image.LANCZOS).save(path, optimize=True)
-
-
-def count_files(folder, pattern):
-    return sum(1 for _ in (REPO / folder).rglob(pattern))
-
-
-def repo_stats():
-    skills = count_files("skills", "SKILL.md") + count_files("plugins/jk-loop/skills", "SKILL.md")
-    agents = count_files("claude/agents", "*.md")
-    rules = sum(1 for path in (REPO / "claude/rules").iterdir() if path.suffix == ".md")
-    scripts = sum(1 for path in (REPO / "loop/bin").iterdir() if path.is_file())
-    return [(str(skills), "skills"), (str(agents), "agents"), (str(rules), "rules"), (str(scripts), "loop scripts")]

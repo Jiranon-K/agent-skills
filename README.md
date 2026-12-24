@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/hero.png" alt="agent-skills. Agents design and build. You approve the design. You merge the patch. A ring of six stations: triage, design, your review, build, verdict, your merge." width="100%">
+  <img src="docs/assets/hero.webp" alt="agent-skills, Loop Engineering. Six anime mascots work along a looping toy railway in a station workshop hung with lanterns: a dispatcher, an architect, an inspector, a builder, a scientist and a captain with a red seal stamp." width="100%">
 </p>
 
 <p align="center">
@@ -21,9 +21,58 @@
 > [!IMPORTANT]
 > Every host, team, ticket key and username in this repo is an example value. `/jk-loop:setup` replaces them with yours after you install.
 
+## Meet the crew
+
+Six roles take a card down the line. Five are agents. The sixth is you.
+
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/assets/step-triage.webp" alt="Dispatcher" width="100%"><br>
+      <b>Dispatcher</b><br>
+      <code>jk-loop:triage</code><br>
+      <sub>Reads your cards, labels each with a route and a risk, and asks one question when a card is unclear.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/assets/step-design.webp" alt="Architect" width="100%"><br>
+      <b>Architect</b><br>
+      <code>jk-loop:design</code><br>
+      <sub>Traces the code and writes the spec. Edits nothing in the repo.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/assets/step-check.webp" alt="Inspector" width="100%"><br>
+      <b>Inspector</b><br>
+      <code>jk-loop:design-check</code><br>
+      <sub>Did not write the design. Argues against it, then approves it, sends it back, or hands it to you.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/assets/step-work.webp" alt="Builder" width="100%"><br>
+      <b>Builder</b><br>
+      <code>jk-loop:work</code><br>
+      <sub>Builds in its own git worktree, tests, and opens the MR.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/assets/step-verify.webp" alt="Scientist" width="100%"><br>
+      <b>Scientist</b><br>
+      <code>loop-verifier</code><br>
+      <sub>Did not write the code. Runs every acceptance criterion and records PASS or FAIL.</sub>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/assets/step-merge.webp" alt="Captain" width="100%"><br>
+      <b>Captain: that is you</b><br>
+      <code>/jk-loop:merge-approved</code><br>
+      <sub>Tests the MR and stamps it. Nothing merges without the captain.</sub>
+    </td>
+  </tr>
+</table>
+
+The Inspector works when `LOOP_DESIGN_CHECK="agent"` is set. Without it, you approve each design yourself.
+
 <a name="how-the-loop-works"></a>
 
-<h2><img src="docs/assets/heading-loop.png" alt="How the Loop works" width="100%"></h2>
+<h2><img src="docs/assets/heading-loop.webp" alt="How the Loop works" width="100%"></h2>
 
 The Loop takes the cards assigned to you and turns each one into a merge request. Agents do the design and the build. You act twice per card: you approve its design, and you merge its MR. With `LOOP_DESIGN_CHECK="agent"` a second agent approves the design, and you act once. Each picture below adds one part to the one before it.
 
@@ -63,7 +112,7 @@ Each session opens as a tab in [Orca](https://orca.dev), or in the terminal `LOO
 
 <a name="install"></a>
 
-<h2><img src="docs/assets/heading-install.png" alt="Install" width="100%"></h2>
+<h2><img src="docs/assets/heading-install.webp" alt="Install" width="100%"></h2>
 
 You need macOS, Linux or WSL2, Claude Code, and git.
 
@@ -105,7 +154,7 @@ The script installs each file in one of two ways:
 
 <a name="what-keeps-it-safe"></a>
 
-<h2><img src="docs/assets/heading-gates.png" alt="What keeps it safe" width="100%"></h2>
+<h2><img src="docs/assets/heading-gates.webp" alt="What keeps it safe" width="100%"></h2>
 
 Sessions ask for no permission while they work. These limits hold instead:
 
@@ -113,7 +162,7 @@ Sessions ask for no permission while they work. These limits hold instead:
 - **One script per risky action.** A Worker pushes only with `loop-push`, opens an MR only with `loop-mr`, and merges only through `loop-merge` inside `/jk-loop:merge-approved`.
 - **An MR body that must be complete.** `loop-mr` sends nothing unless the description has Why, What changed, Scope, Blast Radius and Verification.
 - **Deny lists.** `WORKER_DENY` and `DESIGNER_DENY` in `loop/bin/loop-run.sh` block force-push, merge, reset, reading `.env*`, and approving a spec.
-- **Only you approve a spec.** No agent can run `loop-spec approve`.
+- **Nobody approves their own design.** The Designer and the Worker cannot run `loop-spec approve`. You approve each spec, or a separate design-check session does when `LOOP_DESIGN_CHECK="agent"` is set.
 
 > [!NOTE]
 > The verifier runs inside the Worker's session. Its independence is a rule in the `jk-loop:work` skill, and the harness cannot enforce it.
@@ -122,21 +171,21 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 
 <a name="what-is-inside"></a>
 
-<h2><img src="docs/assets/heading-inside.png" alt="What is inside" width="100%"></h2>
+<h2><img src="docs/assets/heading-inside.webp" alt="What is inside" width="100%"></h2>
 
 | Folder | Count | Holds |
 | :--- | :--- | :--- |
 | [skills/](skills) | 5 | Skills in three buckets: productivity, design, personal |
-| [plugins/jk-loop/](plugins/jk-loop) | 17 | The `jk-loop` plugin: the Loop skills, called as `/jk-loop:<name>` |
+| [plugins/jk-loop/](plugins/jk-loop) | 18 | The `jk-loop` plugin: the Loop skills, called as `/jk-loop:<name>` |
 | [claude/agents/](claude/agents) | 14 | Subagents, one folder per category |
 | [claude/rules/](claude/rules) | 7 | Code style, testing, explanation style, worktree commands, and three pstack rules |
-| [loop/](loop) | 23 | The Loop runner, its scripts, and their tests |
+| [loop/](loop) | 34 | The Loop runner, its scripts, and their tests |
 | [scheduled/](scheduled) | 1 | The `daily-standup` task |
 | [plugins.md](plugins.md) | 9 | Plugins to install with `claude plugin`. Their skills are not copied here |
 | [docs/prompting-patterns.md](docs/prompting-patterns.md) | 11 | Prompts to copy. Reference only, never loaded |
 
 <details>
-<summary><b>All 23 Loop scripts</b></summary>
+<summary><b>All 34 Loop scripts</b></summary>
 
 | Script | Owns |
 | --- | --- |
@@ -157,6 +206,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-stalled` | Which tasks stand still, read-only |
 | `loop-why` | Why each card is not moving, who acts and what to do, by fixed rules and with no model |
 | `loop-merge` | The gates and the merge behind `/jk-loop:merge-approved` |
+| `loop-merge-counter` | A git merge driver: when two branches change the same counter, it adds both changes |
 | `loop-epic` | Finding or making the Epic branch of a card, and opening the MR that takes a finished Epic branch to the base |
 | `loop-duty` | Telling the person on merge duty: sets them as the MR's reviewer and says when the MR needs the label `dev-ready` |
 | `loop-sync-epic` | The MR that brings the base branch into an Epic branch before the next card; `--merge` waits for a green pipeline and merges it |
@@ -179,7 +229,7 @@ Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
 </details>
 
 <details>
-<summary><b>All 20 skills</b></summary>
+<summary><b>All 23 skills</b></summary>
 
 | Bucket | Skill | What it does |
 | --- | --- | --- |
@@ -217,7 +267,7 @@ Most agents are adapted from [msitarzewski/agency-agents](https://github.com/msi
 
 <a name="questions"></a>
 
-<h2><img src="docs/assets/heading-faq.png" alt="Questions" width="100%"></h2>
+<h2><img src="docs/assets/heading-faq.webp" alt="Questions" width="100%"></h2>
 
 <details>
 <summary><b>Can I take only the Loop skills?</b></summary>
@@ -272,7 +322,9 @@ These are the steps I run in one session, in order. Step 4 is for big work only.
 <details>
 <summary><b>How are the images made?</b></summary>
 
-`scripts/readme-art.py --fonts <folder of the .ttf files>` draws every image in `docs/assets/`, and counts the skills, agents, rules and scripts from the repo for the hero. It needs Pillow and the Instrument Serif, Instrument Sans and Geist Mono fonts. [docs/assets/design-philosophy.md](docs/assets/design-philosophy.md) describes the style.
+The mascots and signboards are generated with the image tool of the Codex CLI. [docs/assets/cast.webp](docs/assets/cast.webp) is the character sheet, passed as the reference image so the six stay the same in every picture. [docs/assets/mascots.md](docs/assets/mascots.md) holds the prompts.
+
+`scripts/readme-art.py --fonts <folder of the .ttf files>` draws the buttons and the four flow diagrams. It needs Pillow and the Instrument Serif, Instrument Sans and Geist Mono fonts. [docs/assets/design-philosophy.md](docs/assets/design-philosophy.md) describes their style.
 
 </details>
 

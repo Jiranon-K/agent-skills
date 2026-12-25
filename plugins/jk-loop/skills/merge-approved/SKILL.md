@@ -1,6 +1,6 @@
 ---
 name: merge-approved
-description: User-run. The user's "!<MR> ผ่าน" — after the user has verified a loop MR, checks the verifier's verdict and the other gates, removes needs:human-verify, squash-merges it into its base branch, moves the Workspace task on, and cleans up the loop worktree. Also for an MR opened by hand. Usage `/jk-loop:merge-approved <task key> [<MR URL>]`. Only run when the user invokes it.
+description: User-run. The user's "!MR ผ่าน" — after the user has verified a loop MR, checks the verifier's verdict and the other gates, removes needs:human-verify, squash-merges it into its base branch, moves the Workspace task on, and cleans up the loop worktree. Also for an MR opened by hand. Usage `/jk-loop:merge-approved TASK_KEY [MR_URL]`. Only run when the user invokes it.
 disable-model-invocation: true
 ---
 

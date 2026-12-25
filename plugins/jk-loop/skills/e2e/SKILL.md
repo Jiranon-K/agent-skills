@@ -1,6 +1,6 @@
 ---
 name: e2e
-description: User-run. Walks a loop MR's acceptance criteria in a visible Playwright MCP window, uploads screenshots to the MR, and removes the needs:e2e label. Usage `/jk-loop:e2e <task key>`. Only run when the user invokes it.
+description: User-run. Walks a loop MR's acceptance criteria in a visible Playwright MCP window, uploads screenshots to the MR, and removes the needs:e2e label. Usage `/jk-loop:e2e TASK_KEY`. Only run when the user invokes it.
 disable-model-invocation: true
 ---
 

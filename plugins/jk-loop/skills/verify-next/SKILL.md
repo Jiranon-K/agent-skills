@@ -1,6 +1,6 @@
 ---
 name: verify-next
-description: User-run. Walks the user through the Loop MRs that wait for their own test, one at a time - opens the e2e, asks passed or not, merges on a pass, sends it back to its Worker on a fail, then takes the next. Usage `/jk-loop:verify-next [<task key>]`. Only run when the user invokes it.
+description: User-run. Walks the user through the Loop MRs that wait for their own test, one at a time - opens the e2e, asks passed or not, merges on a pass, sends it back to its Worker on a fail, then takes the next. Usage `/jk-loop:verify-next [TASK_KEY]`. Only run when the user invokes it.
 disable-model-invocation: true
 ---
 

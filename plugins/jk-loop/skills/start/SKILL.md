@@ -1,6 +1,6 @@
 ---
 name: start
-description: Starts the Loop Engineering system on the owner's command. Runs one round of the runner (clean, triage, open Designers and Workers in terminal tabs), or one task only, then shows what waits for the owner. Also pauses and resumes the chain that starts the next round by itself. Nothing in the Loop starts on a timer. Usage `/jk-loop:start [<task key> | stop | resume]`.
+description: Starts the Loop Engineering system on the owner's command. Runs one round of the runner (clean, triage, open Designers and Workers in terminal tabs), or one task only, then shows what waits for the owner. Also pauses and resumes the chain that starts the next round by itself. Nothing in the Loop starts on a timer. Usage `/jk-loop:start [TASK_KEY | stop | resume]`.
 ---
 
 # Loop Start

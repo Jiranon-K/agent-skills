@@ -1,6 +1,6 @@
 ---
 name: design-check
-description: Independent design gate of the Loop Engineering system. Runs in its own Claude Code session, opened by ~/loop/bin/loop-run.sh after a Designer finishes, read-only in the repo. Tries to break the proposed design against the card and the code, then approves it so a Worker starts, sends it back to the Designer, or escalates it to the owner. Usage `/jk-loop:design-check <task key> <repo key> <risk>`.
+description: Independent design gate of the Loop Engineering system. Runs in its own Claude Code session, opened by ~/loop/bin/loop-run.sh after a Designer finishes, read-only in the repo. Tries to break the proposed design against the card and the code, then approves it so a Worker starts, sends it back to the Designer, or escalates it to the owner. Usage `/jk-loop:design-check TASK_KEY REPO_KEY RISK`.
 ---
 
 # Loop design check

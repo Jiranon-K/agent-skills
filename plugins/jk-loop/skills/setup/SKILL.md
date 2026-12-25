@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Sets up the Loop Engineering system on a new machine (macOS, Linux, or Windows through WSL2) as an interview, one question at a time, or checks and completes a machine that is half set up. Use when the Loop is installed on a new machine, when `loop-doctor` reports a `need` line, or when the owner changes tracker, repos or GitLab host. Usage `/jk-loop:setup [check | <phase>]`.
+description: Sets up the Loop Engineering system on a new machine (macOS, Linux, or Windows through WSL2) as an interview, one question at a time, or checks and completes a machine that is half set up. Use when the Loop is installed on a new machine, when `loop-doctor` reports a `need` line, or when the owner changes tracker, repos or GitLab host. Usage `/jk-loop:setup [check | PHASE]`.
 ---
 
 # Loop Setup

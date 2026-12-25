@@ -1,6 +1,6 @@
 ---
 name: epic-mr
-description: Opens the MR that takes an Epic branch into the repo's base (develop) and hands it to the merge rota. Runs when the user types `/jk-loop:epic-mr <epic key> [<repo key>]`, or as the last step of `/jk-loop:merge-approved` when the Epic's last card went in. Never on your own.
+description: Opens the MR that takes an Epic branch into the repo's base (develop) and hands it to the merge rota. Runs when the user types `/jk-loop:epic-mr EPIC_KEY [REPO_KEY]`, or as the last step of `/jk-loop:merge-approved` when the Epic's last card went in. Never on your own.
 ---
 
 # Epic branch to the base

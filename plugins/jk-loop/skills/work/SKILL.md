@@ -1,6 +1,6 @@
 ---
 name: work
-description: Worker of the Loop Engineering system. Runs in its own Claude Code session, in a terminal tab (Orca, or the terminal `LOOP_TERMINAL` names) inside a prepared git worktree, takes one Workspace task end to end — claim, implement against the approved design with the agent that fits the work, verify, review by findings that a run proves, fix, an MR opened ready with evidence, a verdict from an agent that did not write the code, a watch to merge-ready, status line on the card — and records state with loop-state. Started by ~/loop/bin/loop-run.sh; usage `/jk-loop:work <task key> <repo key> <risk>`.
+description: Worker of the Loop Engineering system. Runs in its own Claude Code session, in a terminal tab (Orca, or the terminal `LOOP_TERMINAL` names) inside a prepared git worktree, takes one Workspace task end to end — claim, implement against the approved design with the agent that fits the work, verify, review by findings that a run proves, fix, an MR opened ready with evidence, a verdict from an agent that did not write the code, a watch to merge-ready, status line on the card — and records state with loop-state. Started by ~/loop/bin/loop-run.sh; usage `/jk-loop:work TASK_KEY REPO_KEY RISK`.
 ---
 
 # Loop Worker

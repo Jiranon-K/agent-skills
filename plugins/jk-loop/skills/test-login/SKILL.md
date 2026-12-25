@@ -1,6 +1,6 @@
 ---
 name: test-login
-description: How a web page is tested in a browser here, with Playwright MCP signed in to a local, dev or staging site with the stored test account without showing the password, and how a backend API is tested with the Bruno CLI. Use before any browser or API test or look at a running page, when a test meets a login page, or when the owner wants to add a test account. Usage `/jk-loop:test-login [<site>]`.
+description: How a web page is tested in a browser here, with Playwright MCP signed in to a local, dev or staging site with the stored test account without showing the password, and how a backend API is tested with the Bruno CLI. Use before any browser or API test or look at a running page, when a test meets a login page, or when the owner wants to add a test account. Usage `/jk-loop:test-login [SITE]`.
 ---
 
 # Browser tests and test login

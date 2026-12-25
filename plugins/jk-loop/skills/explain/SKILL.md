@@ -1,6 +1,6 @@
 ---
 name: explain
-description: Explains one or more Loop Engineering tasks to the owner from the record (card, comments, approved spec, design package, decisions, commits, MR) in seven plain Thai headings, ปัญหา / วิธีแก้ / เราแก้ / ตัดสินใจแทนคุณ / ผลลัพธ์ที่ได้ / ติดไรไหม / step ต่อไป, so the owner can review its MR, citing sources and marking inferences. Read-only. Usage `/jk-loop:explain <task> [<task>...]`.
+description: Explains one or more Loop Engineering tasks to the owner from the record (card, comments, approved spec, design package, decisions, commits, MR) in seven plain Thai headings, ปัญหา / วิธีแก้ / เราแก้ / ตัดสินใจแทนคุณ / ผลลัพธ์ที่ได้ / ติดไรไหม / step ต่อไป, so the owner can review its MR, citing sources and marking inferences. Read-only. Usage `/jk-loop:explain TASK [TASK...]`.
 ---
 
 # Loop Explain

@@ -3,6 +3,8 @@ name: explain
 description: Explains one or more Loop Engineering tasks to the owner from the record (card, comments, approved spec, design package, decisions, commits, MR) in seven plain Thai headings, ปัญหา / วิธีแก้ / เราแก้ / ตัดสินใจแทนคุณ / ผลลัพธ์ที่ได้ / ติดไรไหม / step ต่อไป, so the owner can review its MR, citing sources and marking inferences. Read-only. Usage `/jk-loop:explain TASK [TASK...]`.
 ---
 
+**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/explain/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/explain/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/explain/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/explain/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
+
 # Loop Explain
 
 Tell the owner what one Loop task is about and where it stands, from what was written down, not from memory. Read-only: never write Workspace, GitLab, `loop-state`, `loop-spec` or any file.

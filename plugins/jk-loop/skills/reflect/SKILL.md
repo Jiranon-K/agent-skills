@@ -3,6 +3,8 @@ name: reflect
 description: Weekly learning pass of the Loop Engineering system. Runs loop-learn, which turns the owner's own corrections from every session into proposed rules with evidence, a diff and a replay, and adds what only the Loop's logs, blocked tasks and MRs show. Writes nothing before the owner approves. Run by the owner or the Loop bot, usually on Fridays, as `/jk-loop:reflect [DAYS]`.
 ---
 
+**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/reflect/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/reflect/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/reflect/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/reflect/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
+
 # Loop reflect
 
 Find what made the Loop stop, redo or mislead this week, and turn each repeat into one proposed edit. Talk in Thai. Default window: the last 7 days.

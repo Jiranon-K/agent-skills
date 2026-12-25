@@ -3,6 +3,8 @@ name: setup
 description: Sets up the Loop Engineering system on a new machine (macOS, Linux, or Windows through WSL2) as an interview, one question at a time, or checks and completes a machine that is half set up. Use when the Loop is installed on a new machine, when `loop-doctor` reports a `need` line, or when the owner changes tracker, repos or GitLab host. Usage `/jk-loop:setup [check | PHASE]`.
 ---
 
+**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/setup/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/setup/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/setup/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/setup/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
+
 # Loop Setup
 
 An interview with the owner that takes a machine from a fresh clone of `agent-skills` to a Loop that can run. Talk in Thai, in plain words; keep commands, paths and key names as they are. Files you write are in English.

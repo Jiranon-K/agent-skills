@@ -3,6 +3,8 @@ name: review
 description: Reviewer of the Loop Engineering system. Read-only review of the Worker's branch diff against the task's acceptance criteria and the repo's rules — correctness, scope, tests, simplification, security. Produces findings as evidence, never an approval. Followed by the loop-reviewer agent that jk-loop:work starts; usage `/jk-loop:review BASE_REF`.
 ---
 
+**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/review/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/review/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/review/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/review/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
+
 # Loop Reviewer
 
 Before anything else, read `~/loop/learned/review.md` when it exists: rules the owner approved for this skill.

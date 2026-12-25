@@ -4,6 +4,8 @@ description: User-run. The owner's design gate of the Loop Engineering system â€
 disable-model-invocation: true
 ---
 
+**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/design-review/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/design-review/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/design-review/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/design-review/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
+
 # Loop design review (user-run)
 
 The user invoking this is the review. You present and record; you never decide. Talk in Thai. Link every card name per `~/loop/workspace.md`.

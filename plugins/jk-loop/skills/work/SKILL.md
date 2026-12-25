@@ -3,6 +3,8 @@ name: work
 description: Worker of the Loop Engineering system. Runs in its own Claude Code session, in a terminal tab (Orca, or the terminal `LOOP_TERMINAL` names) inside a prepared git worktree, takes one Workspace task end to end — claim, implement against the approved design with the agent that fits the work, verify, review by findings that a run proves, fix, an MR opened ready with evidence, a verdict from an agent that did not write the code, a watch to merge-ready, status line on the card — and records state with loop-state. Started by ~/loop/bin/loop-run.sh; usage `/jk-loop:work TASK_KEY REPO_KEY RISK`.
 ---
 
+**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/work/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/work/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/work/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/work/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
+
 # Loop Worker
 
 Before anything else, read `~/loop/learned/work.md` when it exists: rules the owner approved for this skill.

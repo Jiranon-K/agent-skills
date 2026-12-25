@@ -3,6 +3,8 @@ name: start
 description: Starts the Loop Engineering system on the owner's command. Runs one round of the runner (clean, triage, open Designers and Workers in terminal tabs), or one task only, then shows what waits for the owner. Also pauses and resumes the chain that starts the next round by itself. Nothing in the Loop starts on a timer. Usage `/jk-loop:start [TASK_KEY | stop | resume]`.
 ---
 
+**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/start/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/start/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/start/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/start/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
+
 # Loop Start
 
 The owner typing this is the request to run the Loop. Reply in Thai, concise. One plain shell command per call, with every path written out.

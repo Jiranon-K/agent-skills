@@ -5,6 +5,7 @@ Personal Claude Code setup for a Mac, published with example values.
 - `skills/<bucket>/<name>/SKILL.md` — skills written or adapted here. Use example values only: no real names, hosts, IDs or ticket keys. Buckets:
   `productivity`, `design`, `personal`.
 - `plugins/jk-loop/` — the Loop skills as one plugin, called as `/jk-loop:<name>`. `.claude-plugin/marketplace.json` at the root lists it.
+- The `jk-loop` plugin on claude.ai syncs from `main` by itself, and cloud sessions get it from there. To update a skill, merge the edit to `main`. Never add `version` to `plugin.json`: without it every commit is an update. No `<` or `>` in a skill's `description`: write `TASK_KEY`.
 - `claude/` — global `CLAUDE.md`, `AGENTS.md`, statusline, agents.
 - `loop/` — Loop Engineering runner and its scripts; sessions open in Orca, started by `/jk-loop:start`. Logs, state and summaries stay on the machine.
 - `scheduled/` — scheduled-task prompts (daily-standup).

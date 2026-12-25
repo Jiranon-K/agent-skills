@@ -4,8 +4,6 @@ description: User-run. Tests the owner's cards of one sprint on staging or dev w
 disable-model-invocation: true
 ---
 
-**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/sprint-test/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/sprint-test/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/sprint-test/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/sprint-test/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
-
 # Sprint test (user-run)
 
 The user invoking this is the explicit request for browser automation. Talk in Thai. Link every card per `~/loop/workspace.md`. The tool, the access and the login follow the Skill `jk-loop:test-login`. Dev and staging run headless. With `prod`, use Claude in Chrome with the owner logged in, and read only.

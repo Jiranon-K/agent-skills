@@ -3,8 +3,6 @@ name: test-login
 description: How a web page is tested in a browser here, with Playwright MCP signed in to a local, dev or staging site with the stored test account without showing the password, and how a backend API is tested with the Bruno CLI. Use before any browser or API test or look at a running page, when a test meets a login page, or when the owner wants to add a test account. Usage `/jk-loop:test-login [SITE]`.
 ---
 
-**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/test-login/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/test-login/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/test-login/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/test-login/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
-
 # Browser tests and test login
 
 `~/loop/bin/loop-login list` shows every site with its host, its access, whether an account is stored (and the site it shares one with) and its test target. With no `<site>` and no test to run, show the list in Thai and stop.

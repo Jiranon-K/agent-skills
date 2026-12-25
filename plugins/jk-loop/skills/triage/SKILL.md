@@ -3,8 +3,6 @@ name: triage
 description: Coordinator of the Loop Engineering system. Lists the owner's open Workspace tasks, routes untriaged ones (route agent/human, risk/type labels, a question comment when unclear), picks up to N agent-routed tasks with an approved spec for Workers, and sends agent-routed tasks without one to a Designer. Never codes. Moves a status only for rota merges and board drift (an epic merge that jumped to After merge, a parent left behind its parts). Used by ~/loop/bin/loop-run.sh.
 ---
 
-**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/triage/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/triage/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/triage/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/triage/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
-
 # Loop Triage (Coordinator)
 
 Before anything else, read `~/loop/learned/triage.md` when it exists: rules the owner approved for this skill.

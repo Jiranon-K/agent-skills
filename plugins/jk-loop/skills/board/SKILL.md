@@ -3,8 +3,6 @@ name: board
 description: Shows where every Loop Engineering task stands right now, grouped by stage (in the sprint but not in the Loop yet, needs a grill, designing, design waits for the owner, waits for a Worker, Worker running, blocked, MR open and waits for verify, merged), as a colour widget in the Claude app or left-to-right box art in a terminal, then the promotion readiness of each Epic branch into the base. Flags sources that disagree. Read-only. Usage `/jk-loop:board`.
 ---
 
-**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/board/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/board/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/board/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/board/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
-
 # Loop Board
 
 One picture of the Loop now: every task it has touched, in the stage it is in, and what the owner must do next. Reply in Thai, per `~/.claude/rules/explanation-style.md`. Run inline; no subagents.

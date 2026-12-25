@@ -4,8 +4,6 @@ description: User-run. Walks the user through the Loop MRs that wait for their o
 disable-model-invocation: true
 ---
 
-**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/verify-next/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/verify-next/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/verify-next/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/verify-next/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
-
 # Verify next (user-run)
 
 One card at a time, on this machine, also a card a helper machine built. The user's own test decides. Reply in Thai, short.

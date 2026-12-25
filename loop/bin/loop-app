@@ -219,7 +219,7 @@ def how_to_open(record):
         return {"id": record["id"], "name": record["name"], "how": "message", "to": record["app"], "message": record["prompt"]}
     return {"id": record["id"], "name": record["name"], "how": "start", "start_session": {
         "initiation": "user_asked", "context": "fresh", "title": record["name"], "name": record["id"][:24], "cwd": record["main"],
-        "use_worktree": True, "wake_when_done": True, "branch_name": record["id"], "effort": record["effort"], "prompt": first_message(record),
+        "use_worktree": True, "wake_when_done": True, "permission_mode": "bypassPermissions", "branch_name": record["id"], "effort": record["effort"], "prompt": first_message(record),
         "background": "The Loop takes Workspace cards from triage to a merge request. Its runner prepared this session for one card. "
                       "The skill named in the prompt holds every rule and step. A guard hook refuses the calls this role may not make.",
     }, "model": record["model"]}

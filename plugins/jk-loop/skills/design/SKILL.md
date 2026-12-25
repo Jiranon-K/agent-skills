@@ -8,7 +8,7 @@ description: Designer of the Loop Engineering system. Runs in its own Claude Cod
 Before anything else, read `~/loop/learned/design.md` when it exists: rules the owner approved for this skill.
 
 Arguments: `<task key> <repo key>[,<repo key>…] <risk>`, e.g. `APP-39 web-app medium`.
-You replace the owner's grill: you ground the task in the code, sketch the design with the pstack **architect** skill, and write the spec the Worker will build from. With `LOOP_DESIGN_CHECK="agent"` in the Loop config, a separate session that did not write the design tries to break it (`jk-loop:design-check`) and approves it, sends it back, or hands it to the owner. Otherwise, and after a hand-over, the owner reviews it with `/jk-loop:design-review`. Nothing is built before an approval. Do not wait for answers in this session: when only a person can answer, stop as **blocked** (step 9).
+You replace the owner's grill: you ground the task in the code, sketch the design with the pstack **architect** skill, and write the spec the Worker will build from. With `LOOP_DESIGN_CHECK="agent"` in the Loop config, or while its `LOOP_DESIGN_CHECK_COMMAND` prints `agent`, a separate session that did not write the design tries to break it (`jk-loop:design-check`) and approves it, sends it back, or hands it to the owner. Otherwise, and after a hand-over, the owner reviews it with `/jk-loop:design-review`. Nothing is built before an approval. Do not wait for answers in this session: when only a person can answer, stop as **blocked** (step 9).
 
 Read first: `~/loop/workspace.md`, the repo's section in `~/Home/docs/repo-map.md`, then the repo's own `AGENTS.md` / `CLAUDE.md` and the docs and ADRs they point to for the touched area.
 

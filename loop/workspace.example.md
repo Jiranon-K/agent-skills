@@ -44,11 +44,11 @@ A space here follows no other AI-SDLC rule. The Loop designs and picks only card
 
 - Ready label: `ready-for-agent`. Only a person adds it; the Loop never does.
 
-## Current sprint (the Loop works only on it)
+## Current sprint first
 
-The Loop works only on tasks in the space's current sprint. A task in no sprint or in another one, even with the ready label, is not routed, commented on, designed, picked or reported, unless its key is listed under "Out-of-sprint tasks the owner asked for" below. Running a loop skill on a task by hand (`/jk-loop:design <task>`, `/jk-loop:work <task>`) is also the owner asking.
+The Loop works on the space's current sprint first. Only when no card there can be picked or designed, it takes cards outside the sprint that carry the space's ready label and meet every other rule. Such a card stays in the sprint it is in. To keep the Loop inside the sprint, delete these three sentences. A card outside the sprint without the ready label is not routed, commented on, designed, picked or reported, unless its key is listed under "Out-of-sprint tasks the owner asked for" below. Running a loop skill on a task by hand (`/jk-loop:design <task>`, `/jk-loop:work <task>`) is also the owner asking.
 
-The current sprint of a space is the one `list_sprints` `space=<key>` shows with `state` `running`. Look it up each run and never write its id or name here, so the Loop moves to the next sprint when the team starts it. Read its tasks with `query_view` `space=<key>`, `sprint=<its id>`, `assignee=me`, `open=true`. A space with no running sprint has no work for the Loop.
+The current sprint of a space is the one `list_sprints` `space=<key>` shows with `state` `running`. Look it up each run and never write its id or name here, so the Loop moves to the next sprint when the team starts it. Read its tasks with `query_view` `space=<key>`, `sprint=<its id>`, `assignee=me`, `open=true`. A space with no running sprint has only the ready cards outside it.
 
 ### Out-of-sprint tasks the owner asked for
 

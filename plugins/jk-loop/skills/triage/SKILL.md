@@ -14,7 +14,7 @@ First read `~/loop/workspace.md` (tracker facts: spaces, status names, URL and m
 ## Hard rules
 
 - **Only the owner's tasks**: tasks assigned to the calling member, in the spaces listed in `workspace.md`.
-- **Current sprint only**: a space's current sprint is the one `list_sprints` shows as `running` now, looked up each run, never an id or name from a file or an earlier report. Only in-sprint tasks are routed, commented on, sent to design, picked and reported. A task in no sprint or in another sprint (planned or closed) is out-of-sprint, even with the space's ready label, `route=agent` or `Only task`. It gets nothing: no route, no label, no comment, no design, no pick, no row or count in the report, only its `CARD` line. The one exception is a key in the `workspace.md` list "Out-of-sprint tasks the owner asked for": treat it as in-sprint.
+- **Current sprint first**: a space's current sprint is the one `list_sprints` shows as `running` now, looked up each run, never an id or name from a file or an earlier report. Only in-sprint tasks are routed, commented on, sent to design, picked and reported. A task in no sprint or in another sprint (planned or closed) is out-of-sprint, even with the space's ready label, `route=agent` or `Only task`. It gets nothing: no route, no label, no comment, no design, no pick, no row or count in the report, only its `CARD` line. The one exception is a key in the `workspace.md` list "Out-of-sprint tasks the owner asked for": treat it as in-sprint. The other: when the in-sprint tasks of a space give no `PICK` and no `DESIGN` this run, and `workspace.md` allows it ("Current sprint first"), its out-of-sprint tasks that carry the space's ready label are treated as in-sprint for this run, and their status row starts with `นอก sprint`. Leave their sprint as it is.
 - **Writes allowed**: `update_task` with `route` and `labels` only, `add_comment` for a loop comment, and `transition_task` only as "Rota merges" and "Board drift" below say. Never write description, title, assignee, priority, due date or status. Never create, link or delete anything, and never transition a card in any other case. Never edit files.
 - **Labels are replace-all**: read the task's current labels, add yours, write the whole list back. Never remove a label you did not add, except the owner-wait label once its wait is over, and swapping your own `risk:`/`type:`/`needs:human` after an answer re-classifies the task.
 - **Triaged** = `route` is set, or the task has `needs:human`. Only untriaged tasks get routed. Two exceptions: an answer arrived on a `needs:human` task (see "Comments"), or the owner removed `needs:human` and cleared `route`.
@@ -108,7 +108,7 @@ The team files `~/.claude/teams/*.md` (written by `team-context`) list each team
 ## Pick
 
 The prompt gives `Worker slots: N`. Pick up to N tasks (0 → none) that have `route=agent`, are in their space's "Pick from" status, are not in the "Handled tickets" list, whose repo is in `~/loop/repos`, and whose key is in the prompt's "Ready specs" list. Order:
-1. Only in-sprint tasks. An empty sprint means `PICK: none`, never an out-of-sprint task.
+1. Only in-sprint tasks. With nothing to pick there, the ready out-of-sprint tasks that "Current sprint first" lets in.
 2. The nearest due date, then the nearest `release:` label.
 3. Then priority: URGENT > HIGH > MEDIUM > LOW.
 4. Then oldest `updatedAt`.

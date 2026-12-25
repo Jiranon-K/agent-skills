@@ -50,11 +50,18 @@ def commands_in(command, depth=0):
     return [one for one in found if one]
 
 
+def with_home(text):
+    home = str(Path.home())
+    text = text.replace("${HOME}", home).replace("$HOME", home)
+    return home + text[1:] if text.startswith("~/") else text
+
+
 def bash_denied(pattern, command):
+    pattern = with_home(pattern)
     if not pattern.endswith(":*"):
-        return any(one == pattern for one in commands_in(command))
+        return any(one == pattern for one in map(with_home, commands_in(command)))
     prefix = pattern[:-2]
-    return any(one == prefix or one.startswith(prefix + " ") for one in commands_in(command))
+    return any(one == prefix or one.startswith(prefix + " ") for one in map(with_home, commands_in(command)))
 
 
 def path_denied(pattern, path):
@@ -63,10 +70,14 @@ def path_denied(pattern, path):
     return fnmatchcase(path, pattern) or fnmatchcase(path, "*/" + pattern.lstrip("/"))
 
 
+def same_mcp_tool(rule, tool):
+    return rule.startswith("mcp__") and tool.startswith("mcp__") and rule.split("__")[-1] == tool.split("__")[-1]
+
+
 def rule_denies(rule, tool, tool_input, project):
     found = re.fullmatch(r"([^()]+)\((.*)\)", rule, re.S)
     if not found:
-        return rule == tool
+        return rule == tool or same_mcp_tool(rule, tool)
     rule_tool, pattern = found.groups()
     if rule_tool != tool:
         return False

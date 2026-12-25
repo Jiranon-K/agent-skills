@@ -102,6 +102,7 @@ has "the MR targets the Epic branch" "$(cat "$CALLS")" "\"source_branch\": \"$BR
 has "the MR carries the Loop's labels" "$(cat "$CALLS")" '"labels": "owner:you,needs:human-verify"'
 has "the sync MR opens with squash off" "$(cat "$CALLS")" '"squash": false'
 has "the MR title names both branches" "$(cat "$CALLS")" '"title": "chore: sync develop into epic/ex-24-example"'
+case "$(cat "$CALLS")" in *remove_labels*) fail "an MR left open for the owner keeps its labels" ;; *) ok ;; esac
 eq "no temporary worktree is left" "$(git -C "$MAIN" worktree list | wc -l | tr -d ' ')" "1"
 eq "no local branch is left" "$(git -C "$MAIN" branch --list 'chore/*')" ""
 
@@ -111,6 +112,7 @@ git -C "$ORIGIN" branch -D "$BRANCH" >/dev/null
 BEFORE=$(sync_branches | wc -l | tr -d ' ')
 OUT=$(run --merge ex-api EX-24)
 eq "a merge run opens the MR and merges it once green" "$OUT" "merged https://git.example.com/team/ex-api/-/merge_requests/9"
+has "a merge run removes the owner-wait labels of the MR it opened" "$(cat "$CALLS")" "merge_requests/9?squash=false&remove_labels=needs:human-verify,needs:e2e"
 eq "a merge run with no open sync MR pushes a new sync branch" "$(sync_branches | wc -l | tr -d ' ')" "$((BEFORE + 1))"
 eq "the review gate is played once per pipeline" "$(cat "$FAKE/played")" "play"
 has "the merge names the head it saw" "$(cat "$FAKE/merged")" "sha=abc123"
@@ -122,7 +124,7 @@ echo success > "$FAKE/statuses"
 BEFORE=$(sync_branches | wc -l | tr -d ' ')
 OUT=$(run --merge ex-api EX-24)
 eq "a merge run reuses the open sync MR" "$OUT" "merged https://git.example.com/team/ex-api/-/merge_requests/12"
-has "a reused sync MR gets its squash turned off" "$(cat "$CALLS")" "merge_requests/12?squash=false"
+has "a reused sync MR gets its squash turned off and loses the owner-wait labels" "$(cat "$CALLS")" "merge_requests/12?squash=false&remove_labels=needs:human-verify,needs:e2e"
 eq "reusing an open sync MR pushes no branch" "$(sync_branches | wc -l | tr -d ' ')" "$BEFORE"
 [ -e "$FAKE/played" ] && fail "a green pipeline plays no job" || ok
 

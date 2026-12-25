@@ -23,7 +23,8 @@ chore/sync-<base>-<epic key>-<yyyymmddhhmm> cut from the Epic branch, pushes tha
 A merge with conflicts is refused: that one is merged by hand. It never pushes the Epic branch.
 --merge also merges the MR: it reuses an open sync MR into the Epic branch when there is one, plays the manual
 $LOOP_SYNC_GATE_JOB job (default review-gate) once, waits up to $LOOP_SYNC_WAIT seconds (default 1800) for a green
-pipeline and merges the head it saw with a merge commit, never a squash, whatever the project's squash default. It needs LOOP_GLAB_REPO_<repo> in config.sh.
+pipeline and merges the head it saw with a merge commit, never a squash, whatever the project's squash default.
+Nobody verifies that MR by hand, so --merge first removes needs:human-verify and needs:e2e from it. It needs LOOP_GLAB_REPO_<repo> in config.sh.
 --dry-run says what it would do and changes nothing.
 The last line is the MR URL, "merged <MR URL>", "up to date", or "refused: <reason>".
 USAGE
@@ -180,5 +181,5 @@ if [ -z "$IID" ]; then
   IID="${MR_URL##*/}"
 fi
 MR_URL="https://$HOST/$PROJECT/-/merge_requests/$IID"
-api "merge_requests/$IID?squash=false" --method PUT >/dev/null || die "could not turn off the squash of $MR_URL"
+api "merge_requests/$IID?squash=false&remove_labels=needs:human-verify,needs:e2e" --method PUT >/dev/null || die "could not turn off the squash and remove the owner-wait labels of $MR_URL"
 wait_and_merge

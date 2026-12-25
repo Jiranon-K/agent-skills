@@ -1,6 +1,6 @@
 ---
 name: sprint-test
-description: User-run. Tests the owner's cards of one sprint on staging or dev with headless Playwright, one card at a time, with a checklist of success, failure and edge cases, and records the result per card. Usage `/jk-loop:sprint-test <space> [<task key>...] [prod]`. Only run when the user invokes it.
+description: User-run. Tests the owner's cards of one sprint on staging or dev with headless Playwright, one card at a time, with a checklist of success, failure and edge cases, and records the result per card. Usage `/jk-loop:sprint-test SPACE [TASK_KEY...] [prod]`. Only run when the user invokes it.
 disable-model-invocation: true
 ---
 

@@ -298,6 +298,14 @@ eq "a rota repo's base is handed over in a dry run" "$(run --dry-run EX-6)" "wou
 [ -e "$CALLS" ] && fail "a dry run of a handover changes nothing" || ok
 mr_into staging
 reviews
+OUT=$(LOOP_MERGE_HANDS_OVER_ONLY=1 run EX-6)
+eq "a machine that never merges still hands over" "$(printf '%s\n' "$OUT" | tail -n 1)" "ready-for-rota $SELF_URL"
+mr_into epic/ex-1-thing
+reviews
+has "but it merges into no Epic branch" "$(LOOP_MERGE_HANDS_OVER_ONLY=1 run EX-5)" "refused: this machine only hands an MR to the merge rota"
+[ -e "$CALLS" ] && fail "and changes nothing there" || ok
+mr_into staging
+reviews
 OUT=$(run EX-6)
 eq "a rota repo's base is handed over" "$(printf '%s\n' "$OUT" | tail -n 1)" "ready-for-rota $SELF_URL"
 eq "the hand-over is recorded" "$("$LOOP_DIR/bin/loop-state" get EX-6 rota)" "yes"

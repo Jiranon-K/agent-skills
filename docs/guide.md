@@ -117,6 +117,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-push` | The only push a Worker can do |
 | `loop-mr` | Opening and editing the MR |
 | `loop-verdict` | Recording the verifier's verdict and checking that it is current |
+| `loop-precheck` | Seconds of checks before a verifier starts: uncommitted work, conflict markers, new files over the length limit, named files that do not exist |
 | `loop-watch` | Whether an MR is merge-ready: `READY`, `WAITING` or `BLOCKED` |
 | `loop-queue` | The MRs that wait for your own test, and sending one back to its Worker when it fails |
 | `loop-stalled` | Which tasks stand still, read-only |
@@ -140,7 +141,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-env-example` | Adding key names to a tracked `.env.example` |
 | `loop-clean` | Archiving finished tasks and removing their worktrees |
 
-Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
+Run the tests with `scripts/test.sh`, all at once, or `scripts/test.sh loop-spec loop-merge` for some. GitHub runs the same script on every pull request.
 
 ### All 23 skills
 

@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+import os
+import re
+import subprocess
+import sys
+
+USAGE = """loop-precheck reads one task's branch in seconds, before a verifier spends an hour on it.
+
+  loop-precheck <task>
+
+fail  uncommitted work, a conflict marker, an added line that names a file of the repo that is not there,
+      or a new code file longer than the spec allows (a spec that says "300 lines")
+note  the same for LOOP_MAX_FILE_LINES (default 300) when the spec names no length, and a changed code file
+      that this branch pushed over the length
+
+Exit 0 when nothing fails, 1 when something does, 2 when it could not look.
+"""
+
+LOOP_DIR = os.environ.get("LOOP_DIR", os.path.expanduser("~/loop"))
+CODE = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".sh", ".css", ".scss", ".html", ".vue", ".java", ".rb")
+NAMED_FILE = re.compile(r"(?<![\w@:/.~$}{*<>-])((?:[\w.-]+/)+[\w.-]+\.(?:md|sh|sql|ya?ml|py|toml))(?![\w/*-])")
+MARKER = re.compile(r"^(<{7} |>{7} |={7}$)")
+
+
+def stop(reason):
+    print("loop-precheck: " + reason, file=sys.stderr)
+    sys.exit(2)
+
+
+def output(*command):
+    result = subprocess.run(command, capture_output=True, text=True, errors="replace")
+    if result.returncode:
+        stop("%s: %s" % (" ".join(command[:4]), result.stderr.strip() or "no answer"))
+    return result.stdout
+
+
+def state(*arguments):
+    return output(os.path.join(LOOP_DIR, "bin", "loop-state"), *arguments).strip()
+
+
+def length_rule(task):
+    try:
+        with open(os.path.join(LOOP_DIR, "specs", task + ".md"), errors="replace") as spec:
+            named = re.search(r"\b(\d{3,4}) lines\b", spec.read())
+    except FileNotFoundError:
+        named = None
+    return (int(named.group(1)), "fail") if named else (line_limit(), "note")
+
+
+def line_limit():
+    asked = subprocess.run(["bash", "-c", '. "$0" >/dev/null 2>&1; printf %s "${LOOP_MAX_FILE_LINES:-300}"', os.path.join(LOOP_DIR, "config.sh")], capture_output=True, text=True).stdout
+    return int(asked) if asked.isdigit() else 300
+
+
+def added_lines(git, fork):
+    path = None
+    for line in output(*git, "diff", "--no-ext-diff", "--no-color", "--unified=0", "--diff-filter=AMR", fork, "HEAD").splitlines():
+        if line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else None
+        elif line.startswith("+") and path:
+            yield path, line[1:]
+
+
+def long_files(git, fork, limit, new_file):
+    for entry in output(*git, "diff", "--name-status", "--no-renames", "--diff-filter=AM", fork, "HEAD").splitlines():
+        kind, path = entry.split("\t", 1)
+        if not path.endswith(CODE):
+            continue
+        length = output(*git, "show", "HEAD:" + path).count("\n")
+        if length <= limit:
+            continue
+        if kind == "A":
+            yield new_file, "%s is new and has %d lines, the limit is %d" % (path, length, limit)
+        elif output(*git, "show", "%s:%s" % (fork, path)).count("\n") <= limit:
+            yield "note", "%s grew to %d lines, over %d" % (path, length, limit)
+
+
+def missing_files(git, fork):
+    files = set(output(*git, "ls-tree", "-r", "--name-only", "HEAD").splitlines())
+    tops = {path.split("/")[0] for path in files if "/" in path}
+    seen = set()
+    for path, text in added_lines(git, fork):
+        for named in NAMED_FILE.findall(text):
+            beside = os.path.normpath(os.path.join(os.path.dirname(path), named))
+            if named.split("/")[0] not in tops or named in files or beside in files or (path, named) in seen:
+                continue
+            seen.add((path, named))
+            yield "fail", "%s names %s, which is not in the repo" % (path, named)
+
+
+def conflict_markers(git, fork):
+    for path in sorted({path for path, text in added_lines(git, fork) if MARKER.match(text) and not path.endswith((".md", ".rst"))}):
+        yield "fail", "%s holds a conflict marker" % path
+
+
+def findings(task):
+    repo = state("get", task, "repo")
+    if not repo:
+        stop("%s has no repo in loop-state" % task)
+    worktree, base = state("path", repo, task), state("target", task)
+    if not os.path.isdir(worktree):
+        stop("no worktree at " + worktree)
+    git = ("git", "-C", worktree)
+    fork = output(*git, "merge-base", "origin/" + base, "HEAD").strip()
+    if output(*git, "status", "--porcelain").strip():
+        yield "fail", "work that is not committed in " + worktree
+    yield from conflict_markers(git, fork)
+    yield from long_files(git, fork, *length_rule(task))
+    yield from missing_files(git, fork)
+
+
+def main():
+    if len(sys.argv) != 2 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", sys.argv[1]):
+        print(USAGE.strip(), file=sys.stderr)
+        return 2
+    found = list(findings(sys.argv[1]))
+    for kind, text in found:
+        print("%s  %s" % (kind, text))
+    failed = sum(kind == "fail" for kind, _ in found)
+    print("loop-precheck: %s" % ("%d to fix before the verify" % failed if failed else "ready for the verify"))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -15,13 +15,10 @@ PREFIXES = {"env", "command", "nohup", "time", "exec", "sudo", "xargs", "builtin
 SHELLS = {"bash", "sh", "zsh"}
 
 
-def role_of(project):
-    found = re.match(r"loop-(work|design|check)-", os.path.basename(project.rstrip("/")))
+def role_of(call):
+    session_folder = os.path.basename(os.path.dirname(call["transcript_path"]))
+    found = re.search(r"-loop-(work|design|check)-", session_folder)
     return ROLES[found.group(1)] if found else None
-
-
-def is_linked_worktree(project):
-    return os.path.isfile(os.path.join(project, ".git"))
 
 
 def words(segment):
@@ -74,7 +71,7 @@ def same_mcp_tool(rule, tool):
     return rule.startswith("mcp__") and tool.startswith("mcp__") and rule.split("__")[-1] == tool.split("__")[-1]
 
 
-def rule_denies(rule, tool, tool_input, project):
+def rule_denies(rule, tool, tool_input, folder):
     found = re.fullmatch(r"([^()]+)\((.*)\)", rule, re.S)
     if not found:
         return rule == tool or same_mcp_tool(rule, tool)
@@ -84,32 +81,37 @@ def rule_denies(rule, tool, tool_input, project):
     if tool == "Bash":
         return bash_denied(pattern, tool_input.get("command", ""))
     path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
-    path = os.path.join(project, os.path.expanduser(path))
+    path = os.path.join(folder, os.path.expanduser(path))
     return any(path_denied(pattern, one) for one in {os.path.normpath(path), os.path.realpath(path)})
 
 
-def writes_into(project, tool, tool_input):
+def writes_into_a_repo(folder, tool, tool_input):
     if tool not in WRITERS:
         return False
     path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
-    real = os.path.realpath(os.path.join(project, os.path.expanduser(path)))
-    return real.startswith(os.path.realpath(project) + os.sep)
+    real = Path(os.path.realpath(os.path.join(folder, os.path.expanduser(path))))
+    if loop_dir() in real.parents:
+        return False
+    return any((parent / ".git").exists() for parent in real.parents)
+
+
+def loop_dir():
+    return Path(os.path.realpath(os.environ.get("LOOP_DIR", Path.home() / "loop")))
 
 
 def rules_for(role):
-    folder = Path(os.environ.get("LOOP_DIR", Path.home() / "loop"), "state", "deny")
-    return [line for line in Path(folder, role).read_text().splitlines() if line]
+    return [line for line in (loop_dir() / "state" / "deny" / role).read_text().splitlines() if line]
 
 
-def refusal(role, call, project):
-    tool, tool_input = call["tool_name"], call.get("tool_input", {})
-    if role in READERS and writes_into(project, tool, tool_input):
+def refusal(role, call):
+    tool, tool_input, folder = call["tool_name"], call.get("tool_input", {}), call["cwd"]
+    if role in READERS and writes_into_a_repo(folder, tool, tool_input):
         return f"a Loop {role} only reads the repo"
     rules = rules_for(role)
     if not rules:
         return f"the deny list of the Loop {role} is empty"
     for rule in rules:
-        if rule_denies(rule, tool, tool_input, project):
+        if rule_denies(rule, tool, tool_input, folder):
             return f"{rule} is denied for a Loop {role}"
     return None
 
@@ -124,13 +126,12 @@ def refuse(reason):
 
 def main():
     payload = sys.stdin.read()
-    project = os.environ.get("CLAUDE_PROJECT_DIR", "")
-    role = role_of(project)
-    if not role or not is_linked_worktree(project):
+    call = json.loads(payload)
+    role = role_of(call)
+    if not role:
         return
     try:
-        call = json.loads(payload)
-        reason = refusal(role, call, project)
+        reason = refusal(role, call)
     except (OSError, ValueError, KeyError, AttributeError) as error:
         refuse(f"the Loop guard could not check this call ({type(error).__name__})")
         return

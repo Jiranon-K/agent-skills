@@ -64,6 +64,7 @@ requests=$(app waiting)
 has "the round asks for a Worker" "$requests" '"branch_name": "loop-work-ex-2"'
 has "and for a Designer" "$requests" '"branch_name": "loop-design-ex-3"'
 has "a request opens in the main checkout" "$requests" "\"cwd\": \"$TMP/web\""
+eq "every session asks for bypass mode" "$(grep -c '"permission_mode": "bypassPermissions"' <<< "$requests")" 2
 has "the Worker gets its skill" "$requests" 'skill `jk-loop:work` and the arguments `EX-2 web low`'
 eq "the task is working" "$(state get EX-2 status)" working
 eq "no worktree is made before the app makes one" "$(git -C "$TMP/web" worktree list | wc -l | tr -d ' ')" 1

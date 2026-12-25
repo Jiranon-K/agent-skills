@@ -155,9 +155,9 @@ mr_events() {
   project="${target#*$'\t'}"
   query="labels=$MR_LABEL&updated_after=$(since_iso | sed 's/+/%2B/')&state=all&per_page=100"
   glab api --hostname "$host" "projects/$project/merge_requests?$query" 2>/dev/null \
-  | jq -r '.[] | [.iid, .state, (.merged_at // ""), .created_at, .source_branch, .target_branch, .title] | @tsv' 2>/dev/null \
+  | jq -r '.[] | [.iid, .state, (.merged_at // "-"), .created_at, .source_branch, .target_branch, .title] | @tsv' 2>/dev/null \
   | while IFS=$'\t' read -r iid state merged created source branch title; do
-      if [ -n "$merged" ]; then when="$(utc_to_local "$merged")"; what="MR !$iid merged into $branch"
+      if [ "$merged" != - ]; then when="$(utc_to_local "$merged")"; what="MR !$iid merged into $branch"
       else when="$(utc_to_local "$created")"; what="MR !$iid $state, targets $branch"
       fi
       for key in $(keys_in_any_case "$source $title"); do
@@ -249,7 +249,7 @@ print_report() {
   if [ -s "$NOCARD" ]; then sort -u "$NOCARD"; else echo "- none"; fi
   echo
   echo "## Commits with no card"
-  cut -f4 "$EVENTS" | awk '{ print $2 }' | sort -u > "$NOCARD"
+  awk -F'\t' '$3 == "commit" || $3 == "merge" { split($4, words, " "); print words[2] }' "$EVENTS" | sort -u > "$NOCARD"
   sort -t$'\t' -k1,1 -u "$LOOSE" | grep -v -F -f "$NOCARD" | awk -F'\t' '{ print "- " $2 " " $3 }' | sort > "$MENTIONED.loose"
   if [ -s "$MENTIONED.loose" ]; then cat "$MENTIONED.loose"; else echo "- none"; fi
   rm -f "$MENTIONED.loose"

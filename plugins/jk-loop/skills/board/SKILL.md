@@ -9,7 +9,7 @@ One picture of the Loop now: every task it has touched, in the stage it is in, a
 
 **Read-only.** Writes nothing: no files, no Artifact, no Workspace, GitLab, `loop-state`, `loop-spec` or `jk-loop:summary` marker. The only Workspace calls are the read-only `list_sprints` and `query_view` for the sprint below, `get_task` for the stage 5 candidates, and `get_space_doc` for the merge duty names of stage 8b; card links use the key. The only git calls are `git fetch` of the base and Epic branches and read-only `git rev-list` and `git cherry`; the board never opens an MR into the base.
 
-**Current sprint only.** The board shows a task only when it is in its space's current sprint, or its key is in the `workspace.md` list "Out-of-sprint tasks the owner asked for". Every other task is left out: no card, no mismatch line, no count.
+**Current sprint only.** The board shows a task only when it is in its space's current sprint, its key is in the `workspace.md` list "Out-of-sprint tasks the owner asked for", or a cloud session works it: it has a cloud record (step 1) and its Workspace status is not complete. Every other task is left out: no card, no mismatch line, no count.
 
 ## 1. Read the sources
 
@@ -17,6 +17,7 @@ Run these in one message:
 
 - `~/loop/bin/loop-state list` → `<task> status=… repo=… [branch=…] [base=…] [mr=…] [ui=…]`
 - The repos of the merge rota: the line `LOOP_ROTA_REPOS=` of `~/loop/config.sh` (run `grep '^LOOP_ROTA_REPOS=' ~/loop/config.sh`; read nothing else from that file). The sections "AI-SDLC spaces" and "Ready label of the other spaces" of `~/loop/workspace.md`: each listed space and its ready label.
+- The cloud records, where `~/Home/setup/bin/board-snapshot` exists: `git -C ~/Home fetch -q origin "+refs/heads/*:refs/remotes/origin/*"`, then `~/Home/setup/bin/board-snapshot cloud /dev/stdout` → per task `record` (`working`, `handoff`, `blocked`, `done`), `committed`, `state` (the `loop-state` of the cloud session, or null), `spec` and `mr`. A failed call is a mismatch line (`อ่าน record ของ cloud ไม่ได้: <error>`), never an empty result. Run `get_task` for each of these tasks that the sprint does not hold.
 - `~/loop/bin/loop-spec list` → `<task> <design status> repo=… risk=…`. It does not name a task that got its spec as a slice or part of another task's design, so after the sprint keys are known, run `~/loop/bin/loop-spec status <task>` for each sprint key it does not name and keep the answer (`approved` from a handed-out slice or part, `none` otherwise).
 - The table under `### ต้อง grill ก่อน Agent เริ่มได้` in `~/loop/state/last-triage.md` (its task cells are links already; keep them). "ไม่มี" means none.
 - `~/loop/bin/loop-orca sessions` → `result.agents`, the live sessions; a session's `title` starts with `<role> <task>` (`loop` = Worker, `design` = Designer, `check` = design check), followed by ` · <note>` once its status changed, and `state` is `working`, `waiting`, `blocked` or `done`. Match a session by that start of its title: in Orca every session shares one `worktreeId`, and in another terminal there is none.
@@ -29,7 +30,7 @@ In the same message, run `get_task <task>` for each stage 5 candidate (a sprint 
 
 ## 2. Put each task in one stage
 
-Drop every task whose key is not a sprint key before placing it. One source decides each stage. A task appears once, in the first stage that matches, in this order:
+Drop every task that the rule "Current sprint only" leaves out before placing it. One source decides each stage. A task appears once, in the first stage that matches, in this order:
 
 | # | stage | owner acts | source and rule |
 |---|---|---|---|
@@ -47,7 +48,9 @@ Drop every task whose key is not a sprint key before placing it. One source deci
 | 8b | รอเวร merge | | `loop-state` `mr-open` whose MR the owner has verified; see below. Never a column: it has its own table |
 | 9 | merge แล้ว รอ archive | | `loop-state` `merged` |
 
-Where a task is in both `loop-spec` and `loop-state`, `loop-state` decides (stages 6 to 9, 7b included, win over 2 to 5). `split` designs are not shown. A stage 0 task's `note` says why the Loop has not taken it, from its route and status: `ยังไม่มี ready-for-agent` (the space's ready label) when the task's space has one and the card lacks it, `route human`, `ยังไม่ triage` (no route), `อยู่ Triage`, `route agent แต่อยู่ <status>` when its status is not the space's "Pick from" status in `workspace.md`, `รอ part จาก <key>` when it carries the label `part-of:<key>`, or `route agent รอ Designer slot`. It has no `next`.
+**A task in the cloud** (a cloud record and no `loop-state` entry here) uses its record in place of `loop-state`: its `state` when it has one, with `mr` of the record when `state` has none. An `mr` in the record means stage 8, or 9 once GitLab says it is merged. With neither, `working` is stage 6 when `spec` is `approved` and stage 2 when it is not, `handoff` and `blocked` are stage 7 with the note `handoff` or `blocked`, and `done` with no MR goes by its Workspace status: stage 6 while In Progress, otherwise stage 0. Write `(cloud)` after its repo and give it `session cloud, อัปเดต <committed as DD/MM HH:MM>`. Its next command in stage 8 is the same as for a card of this machine.
+
+Where a task is in both `loop-spec` and `loop-state`, `loop-state` decides (stages 6 to 9, 7b included, win over 2 to 5). `split` designs are not shown. A stage 0 task's `note` says why the Loop has not taken it, from its route and status: `ยังไม่มี ready-for-agent` (the space's ready label) when the task's space has one and the card lacks it, `route human`, `ยังไม่ triage` (no route), `อยู่ Triage`, `route agent แต่อยู่ <status>` when its status is not the space's "Pick from" status in `workspace.md`, `รอ part จาก <key>` when it carries the label `part-of:<key>`, `route agent รอรอบ cloud` when `~/loop/machine.sh` sets `LOOP_MAX_DESIGNERS_<SPACE>` to 0, or `route agent รอ Designer slot`. It has no `next`.
 
 Stage 5 from `get_task`:
 - A card with sub-task cards (`subTasks` not empty) is a parent whose work its parts carry: it is not shown, like a `split` design.
@@ -62,6 +65,8 @@ Stage 8 sub-state, in the card's `note`, from the MR:
 A session never decides a stage. A live session whose `name` names the task becomes the card's `session`: `<role> <state>` (`worker done`), opened from its tab (the Orca sidebar, or the Loop window of the terminal that `~/loop/bin/loop-orca terminal` names).
 
 ## 3. Find disagreements
+
+A task in the cloud has no terminal and no verdict here: leave out the lines about sessions and `loop-verdict` for it, and add one when its record says `working` but was committed more than 4 hours ago (`cloud เงียบเกิน 4 ชั่วโมง`).
 
 Add one mismatch line per case, saying what each source says and the command to look. Do not fix anything.
 

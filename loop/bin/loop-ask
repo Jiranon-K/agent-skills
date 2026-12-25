@@ -15,10 +15,12 @@ loop-ask puts one read-only question to a model from another vendor.
 The model reads files under the current directory and edits nothing.
 
   loop-ask <gpt|gemini> <prompt file> [<diff base ref>]
+  loop-ask gemini-bundle <folder>     answer the prompt.md of a bundle another machine built
 
   gpt     GPT-6-Luna (high) through codex, in its read-only sandbox: it may also run read-only commands
   gemini  Gemini 4 Helium (high) through agy: file reads only, no command
 
+LOOP_ASK_RELAY in config.sh names a command for a machine with no agy: it gets `send <bundle folder>` and prints the answer.
 With a base ref, the output of `git diff <base ref>...HEAD` is appended to the prompt.
 USAGE
   exit 2
@@ -74,19 +76,52 @@ build_bundle() {
   echo "$bundle"
 }
 
-ask_gemini() {
-  local bundle status
-  command -v agy >/dev/null 2>&1 || die "agy is not installed"
-  bundle=$(build_bundle "$1") || die "could not build a bundle under $ASK_STATE"
-  answer=$(cd "$bundle" && agy -p "Use only your file-read tools and run no shell command. Read prompt.md and answer it. Write the whole answer in your reply itself: create no plan, no artifact and no file. Every file it names is under this directory, and a changed file of the diff is at its repo path. Read nothing outside this directory: a read there is refused and ends your answer with nothing." --model "$GEMINI_MODEL" --mode plan --print-timeout "$GEMINI_TIMEOUT" < /dev/null 2>&1)
+from_config() { (. "${LOOP_DIR:-$HOME/loop}/config.sh" >/dev/null 2>&1; printf '%s' "${!1:-}") 2>/dev/null; }
+
+run_agy() {
+  (cd "$1" && agy -p "Use only your file-read tools and run no shell command. Read prompt.md and answer it. Write the whole answer in your reply itself: create no plan, no artifact and no file. Every file it names is under this directory, and a changed file of the diff is at its repo path. Read nothing outside this directory: a read there is refused and ends your answer with nothing." --model "$GEMINI_MODEL" --mode plan --print-timeout "$GEMINI_TIMEOUT" < /dev/null 2>&1)
+}
+
+answer_bundle() {
+  local status
+  answer=$(run_agy "$1")
   status=$?
-  rm -rf "$bundle"
   case "$answer" in *"no output produced"*) status=1 ;; esac
   [ "$status" -eq 0 ] || printf '%s\n' "$answer" | tail -n 5 >&2
   model="$GEMINI_MODEL"
   return "$status"
 }
 
+ask_relay() {
+  answer=$("$1" send "$2") || return 1
+  model=$(printf '%s\n' "$answer" | sed -n '1s/^MODEL: //p')
+  answer=$(printf '%s\n' "$answer" | sed '1{/^MODEL: /d;}')
+}
+
+ask_gemini() {
+  local bundle status relay=""
+  command -v agy >/dev/null 2>&1 || relay="${LOOP_ASK_RELAY:-$(from_config LOOP_ASK_RELAY)}"
+  command -v agy >/dev/null 2>&1 || [ -n "$relay" ] || die "agy is not installed"
+  bundle=$(build_bundle "$1") || die "could not build a bundle under $ASK_STATE"
+  if [ -n "$relay" ]; then ask_relay "$relay" "$bundle"; else answer_bundle "$bundle"; fi
+  status=$?
+  rm -rf "$bundle"
+  return "$status"
+}
+
+print_answer() {
+  [ "$1" -eq 0 ] && [ -n "$answer" ] || die "${model:-gemini} gave no answer (exit $1)"
+  printf 'MODEL: %s\n%s\n' "$model" "$answer"
+}
+
+answer="" model=""
+if [ "${1:-}" = gemini-bundle ]; then
+  [ $# -eq 2 ] && [ -f "$2/prompt.md" ] || usage
+  command -v agy >/dev/null 2>&1 || die "agy is not installed"
+  answer_bundle "$2"
+  print_answer $?
+  exit 0
+fi
 [ $# -ge 2 ] && [ $# -le 3 ] || usage
 case "$1" in gpt|gemini) ;; *) usage ;; esac
 [ -f "$2" ] || die "no prompt file $2"
@@ -109,10 +144,5 @@ The diff under review (git diff $3...HEAD):
 $diff"
 fi
 
-answer="" model=""
 "ask_$1" "$prompt"
-status=$?
-if [ "$status" -ne 0 ] || [ -z "$answer" ]; then
-  die "$model gave no answer (exit $status)"
-fi
-printf 'MODEL: %s\n%s\n' "$model" "$answer"
+print_answer $?

@@ -60,7 +60,8 @@ Stage 8 sub-state, in the card's `note`, from the MR:
 - `ready-to-ship` → `repo นี้ห้าม agent push: owner push เอง` and next is `git -C <main checkout> push -u origin <branch>` (checkout from `loop-state repo <repo>`), then `~/loop/bin/loop-mr <task>`.
 - label `needs:e2e` → `รอ e2e` and next `/jk-loop:e2e <task>`.
 - otherwise label `needs:human-verify` → `รอ human verify` and next `/jk-loop:merge-approved <task>`.
-- no label `needs:human-verify`, the repo is in `LOOP_ROTA_REPOS` and the MR's target branch is the repo's base (`loop-state repo <repo>`) → stage 8b, never stage 8: the owner has verified it and the merge rota merges it. An MR that is already `merged` while `loop-state` is still `mr-open` is not in stage 8 or 8b: it goes to stage 9 and gets its mismatch line. A rota repo's MR with the label is still ★ with next `/jk-loop:merge-approved <task>`.
+- no label `needs:human-verify` and `loop-state` has no `rota=yes` → `อนุมัติแล้ว ติดด่าน`, with the reason `~/loop/bin/loop-watch <task>` prints, and next is what that reason asks for: the owner ran `/jk-loop:merge-approved` and a gate refused.
+- no label `needs:human-verify`, `loop-state` has `rota=yes`, the repo is in `LOOP_ROTA_REPOS` and the MR's target branch is the repo's base (`loop-state repo <repo>`) → stage 8b, never stage 8: the owner has verified it and the merge rota merges it. An MR that is already `merged` while `loop-state` is still `mr-open` is not in stage 8 or 8b: it goes to stage 9 and gets its mismatch line. A rota repo's MR with the label is still ★ with next `/jk-loop:merge-approved <task>`.
 
 A session never decides a stage. A live session whose `name` names the task becomes the card's `session`: `<role> <state>` (`worker done`), opened from its tab (the Orca sidebar, or the Loop window of the terminal that `~/loop/bin/loop-orca terminal` names).
 
@@ -72,7 +73,7 @@ Add one mismatch line per case, saying what each source says and the command to 
 
 - MR `state` is `merged` or `closed` but `loop-state` is not `merged`.
 - `loop-state` `merged` but the MR is `opened`.
-- `mr-open` MR lacks `needs:human-verify` (except a rota repo's MR into the repo's base, which waits for the merge rota without it), or `~/loop/bin/loop-verdict <task> check` does not print `current PASS` or `current PASS+NOTES`.
+- `mr-open` MR where `~/loop/bin/loop-verdict <task> check` does not print `current PASS` or `current PASS+NOTES`.
 - A `loop` Worker terminal is `working` for a task whose `loop-state` is not `working`, or `loop-state` is `working` with no live Worker terminal.
 - `loop-spec` `designing` with no live `design` terminal for the task, or `checking` for more than 10 minutes with no live `check` terminal.
 - A grill-table task that is also in `loop-state` or `loop-spec` as `approved`.

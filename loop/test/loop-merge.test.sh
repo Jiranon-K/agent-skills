@@ -65,9 +65,11 @@ print(json.dumps(mr))' "$MR_JSON" "$ORIGIN" ;;
     python3 -I -c '
 import json, sys
 mr = json.load(open(sys.argv[1]))
-mr["draft"] = False
-mr["labels"] = [label for label in mr["labels"] if label != "needs:human-verify"]
-json.dump(mr, open(sys.argv[1], "w"))' "$MR_JSON" ;;
+if "--ready" in sys.argv:
+    mr["draft"] = False
+gone = [value for flag, value in zip(sys.argv, sys.argv[1:]) if flag == "--unlabel"]
+mr["labels"] = [label for label in mr["labels"] if label not in gone]
+json.dump(mr, open(sys.argv[1], "w"))' "$MR_JSON" "$@" ;;
   "api "*) cat "$THREADS" ;;
   "mr merge") printf '%s\n' "$*" >> "$CALLS"; touch "$MR_JSON.merged" ;;
   *) printf '%s\n' "$*" >> "$CALLS" ;;
@@ -104,8 +106,9 @@ refused() {
   out=$(printf '%s\n' "$out" | tail -n 1)
   eq "$1 starts with refused" "${out%%:*}" "refused"
   has "$1" "$out" "$2"
-  [ -e "$CALLS" ] && fail "$1: glab changed something" || ok
+  grep -qv -- '-R gitlab.com/team/web-app --unlabel needs:' "$CALLS" 2>/dev/null && fail "$1: glab changed more than the labels" || ok
 }
+mr_labels() { python3 -I -c 'import json,sys; print(",".join(json.load(open(sys.argv[1]))["labels"]))' "$MR_JSON"; }
 
 mr_json "owner:you,needs:human-verify"
 eq "a task with no state is refused" "$(run EX-9)" "refused: EX-9 has no loop-state"
@@ -113,7 +116,26 @@ eq "a task with no state is refused" "$(run EX-9)" "refused: EX-9 has no loop-st
 refused "a task that is not mr-open" "EX-1 is working, not mr-open"
 "$LOOP_DIR/bin/loop-state" set EX-1 mr-open
 mr_json "owner:you,needs:human-verify,needs:e2e"
-refused "an MR with needs:e2e" "still has needs:e2e"
+has "a dry run refuses an MR with needs:e2e" "$(run --dry-run EX-1)" "still has needs:e2e"
+eq "a dry run keeps the labels" "$(mr_labels)" "owner:you,needs:human-verify,needs:e2e"
+refused "a refused merge with needs:e2e goes on to the next gate" "the verdict of EX-1 is none"
+eq "a refused merge still removes the owner-wait labels" "$(mr_labels)" "owner:you"
+"$LOOP_DIR/bin/loop-state" set EX-1 working
+mr_json "owner:you,needs:human-verify,needs:e2e,risk:low"
+eq "--labels takes a task of any status" "$(run --labels EX-1)" "labels-removed $URL"
+eq "--labels keeps the other labels" "$(mr_labels)" "owner:you,risk:low"
+"$LOOP_DIR/bin/loop-state" set EX-1 mr-open
+mr_json "owner:you,needs:human-verify"
+eq "--labels takes an MR URL with no loop-state" "$(run --labels "$URL")" "labels-removed $URL"
+eq "--labels by URL removes the label" "$(mr_labels)" "owner:you"
+rm -f "$CALLS"
+eq "--labels with nothing to remove succeeds" "$(run --labels "$URL")" "labels-removed $URL"
+[ -e "$CALLS" ] && fail "--labels with nothing to remove changes nothing" || ok
+mr_json "owner:other,needs:human-verify"
+eq "--labels refuses an MR of another owner" "$(run --labels "$URL")" "refused: MR !7 lacks the label owner:you"
+eq "an MR of another owner keeps its labels" "$(mr_labels)" "owner:other,needs:human-verify"
+eq "--labels needs the URL when there is no loop-state" "$(run --labels EX-9)" "refused: EX-9 has no loop-state: give the MR URL"
+eq "a merge takes no URL" "$(run "$URL")" "refused: bad task key '$URL'"
 mr_json "needs:human-verify"
 refused "an MR without the owner label" "lacks the label owner:you"
 mr_json "owner:you,needs:human-verify" failed
@@ -147,7 +169,7 @@ OUT=$(run EX-1)
 LAST=$(printf '%s\n' "$OUT" | tail -n 1)
 MERGE_SHA=$(git -C "$ORIGIN" rev-parse staging)
 eq "the last line names the merge commit" "$LAST" "merged $MERGE_SHA $URL"
-has "the MR is marked ready" "$(cat "$CALLS")" "mr update 7 -R gitlab.com/team/web-app --ready --unlabel needs:human-verify"
+has "the MR is marked ready" "$(cat "$CALLS")" "mr update 7 -R gitlab.com/team/web-app --ready"
 eq "the base gets a merge commit" "$(git -C "$ORIGIN" rev-list --count --merges staging)" "1"
 eq "the merge keeps the branch name" "$(git -C "$ORIGIN" log -1 --format=%s staging)" "Merge branch 'feat/ex-1' into 'staging'"
 has "the merge links the MR" "$(git -C "$ORIGIN" log -1 --format=%B staging)" "See merge request team/web-app!7"
@@ -279,7 +301,7 @@ reviews
 OUT=$(run EX-6)
 eq "a rota repo's base is handed over" "$(printf '%s\n' "$OUT" | tail -n 1)" "ready-for-rota $SELF_URL"
 eq "the hand-over is recorded" "$("$LOOP_DIR/bin/loop-state" get EX-6 rota)" "yes"
-has "the handover removes needs:human-verify" "$(cat "$CALLS")" "mr update 7 -R git.example.com/team/web-app --ready --unlabel needs:human-verify"
+has "the handover removes needs:human-verify" "$(cat "$CALLS")" "mr update 7 -R git.example.com/team/web-app --unlabel needs:human-verify"
 has "the handover posts one note with the head sha" "$(cat "$CALLS")" "mr note create 7 -R git.example.com/team/web-app --resolvable=false -m Ready for the merge rota: verified by the card owner at $HEAD_SHA"
 case "$(cat "$CALLS")" in *"mr merge"*) fail "the handover never merges" ;; *) ok ;; esac
 eq "the handover leaves the base as it was" "$(git -C "$ORIGIN" rev-parse staging)" "$BASE_BEFORE"
@@ -293,7 +315,7 @@ mr_into staging
 reviews
 python3 -I -c 'import json,sys; m=json.load(open(sys.argv[1])); m["has_conflicts"]=True; json.dump(m, open(sys.argv[1],"w"))' "$MR_JSON"
 has "the handover keeps every gate" "$(run EX-6)" "refused: MR !7 conflicts with staging"
-[ -e "$CALLS" ] && fail "a refused handover changes nothing" || ok
+eq "a refused handover changes only the labels" "$(cat "$CALLS")" "mr update 7 -R git.example.com/team/web-app --unlabel needs:human-verify"
 
 mr_into epic/ex-1-thing
 reviews
@@ -324,7 +346,7 @@ has "the gate is played on the MR's pipeline" "$(cat "$CALLS")" "projects/1/jobs
 manual_mr manual
 echo failed > "$TMP/after-play"
 has "a gate that fails refuses the merge" "$(run EX-5)" "refused: the head pipeline of MR !7 is failed"
-case "$(cat "$CALLS")" in *"mr merge"*|*"mr update"*) fail "a failed gate leaves the MR as it was" ;; *) ok ;; esac
+case "$(cat "$CALLS")" in *"mr merge"*|*"--ready"*) fail "a failed gate leaves the MR unmerged" ;; *) ok ;; esac
 manual_mr running
 has "a pipeline that does not end refuses the merge" "$(LOOP_MERGE_GATE_WAIT=0 run EX-5)" "refused: the head pipeline of MR !7 is still running"
 unset LOOP_ROTA_REPOS

@@ -16,14 +16,18 @@ usage() {
   cat >&2 <<'USAGE'
 loop-merge merges the open MR of one Loop task the way /jk-loop:merge-approved does, and nothing else.
 
-  loop-merge <task>             check the gates, remove needs:human-verify, merge it
-  loop-merge --dry-run <task>   check the gates only; change nothing
+  loop-merge <task>                  remove the owner-wait labels, check the gates, merge it
+  loop-merge --dry-run <task>        check the gates only; change nothing
+  loop-merge --labels <task|MR URL>  remove the owner-wait labels only; the URL form needs no loop-state
+
+The owner-wait labels are needs:human-verify and needs:e2e. Running this is the owner's approval, so they go
+first and stay off when a gate refuses. Only --dry-run refuses an MR for needs:e2e.
 
 It reads repo, branch and MR from loop-state and needs status=mr-open.
 A repo in LOOP_ROTA_REPOS also needs the two review notes at the MR head, and an MR into the repo's
-base is handed to the team's merge rota instead of merged: needs:human-verify goes, one note is posted.
+base is handed to the team's merge rota instead of merged: one note is posted.
 Into an Epic branch of such a repo it plays the manual review-gate job and waits up to 9 minutes for a green pipeline.
-The last line is "merged <merge sha> <MR URL>", "ready-for-rota <MR URL>" or "refused: <reason>".
+The last line is "merged <merge sha> <MR URL>", "ready-for-rota <MR URL>", "labels-removed <MR URL>" or "refused: <reason>".
 USAGE
   exit 2
 }
@@ -143,15 +147,51 @@ print(" and ".join("\"" + prefix + head + "\"" for prefix, found in wanted.items
   [ -z "$missing" ] || refuse "MR !$IID has no note ending with $missing"
 }
 
-check_gates() {
-  local labels unresolved
+has_label() { case ",$(mr_field labels)," in *",$1,"*) return 0 ;; esac; return 1; }
+
+check_own_mr() {
   [ "$(mr_field state)" = opened ] || refuse "MR !$IID is $(mr_field state), not open"
+  [ -n "$OWNER_LABEL" ] || refuse "LOOP_MR_LABELS in config.sh has no owner: label"
+  has_label "$OWNER_LABEL" || refuse "MR !$IID lacks the label $OWNER_LABEL"
+}
+
+check_task_mr() {
+  check_own_mr
   [ "$(mr_field source_branch)" = "$BRANCH" ] || refuse "MR !$IID is from $(mr_field source_branch), loop-state says $BRANCH"
   [ "$(mr_field target_branch)" = "$BASE" ] || refuse "MR !$IID targets $(mr_field target_branch), not $BASE"
-  [ -n "$OWNER_LABEL" ] || refuse "LOOP_MR_LABELS in config.sh has no owner: label"
-  labels=",$(mr_field labels),"
-  case "$labels" in *",$OWNER_LABEL,"*) ;; *) refuse "MR !$IID lacks the label $OWNER_LABEL" ;; esac
-  case "$labels" in *",needs:e2e,"*) refuse "MR !$IID still has needs:e2e: run /jk-loop:e2e $TASK first" ;; esac
+}
+
+remove_wait_labels() {
+  local label found=()
+  for label in needs:human-verify needs:e2e; do
+    has_label "$label" && found+=(--unlabel "$label")
+  done
+  [ "${#found[@]}" -gt 0 ] || return 0
+  glab mr update "$IID" -R "$PROJECT" "${found[@]}" >/dev/null || refuse "could not remove the owner-wait labels of MR !$IID"
+  load_mr
+  for label in needs:human-verify needs:e2e; do
+    has_label "$label" && refuse "MR !$IID still has $label"
+  done
+  say "removed ${found[*]//--unlabel/} from MR !$IID"
+}
+
+labels_only() {
+  case "$TASK" in
+    https://*) MR_URL="$TASK"; REPO="" ;;
+    *)
+      REPO=$("$STATE" get "$TASK" repo) || refuse "$TASK has no loop-state: give the MR URL"
+      MR_URL=$("$STATE" get "$TASK" mr) ;;
+  esac
+  parse_mr_url
+  load_mr
+  check_own_mr
+  remove_wait_labels
+  echo "labels-removed $MR_URL"
+}
+
+check_gates() {
+  local unresolved
+  has_label needs:e2e && refuse "MR !$IID still has needs:e2e: run /jk-loop:e2e $TASK first"
   [ "$(mr_field head_pipeline.status)" != failed ] || refuse "the head pipeline of MR !$IID failed"
   load_threads || refuse "could not read the threads of MR !$IID"
   unresolved=$(count_unresolved)
@@ -163,7 +203,7 @@ check_gates() {
 }
 
 mark_ready() {
-  glab mr update "$IID" -R "$PROJECT" --ready --unlabel needs:human-verify >/dev/null || refuse "could not mark MR !$IID ready"
+  glab mr update "$IID" -R "$PROJECT" --ready >/dev/null || refuse "could not mark MR !$IID ready"
   load_mr
   [ "$(mr_field draft)" = False ] || refuse "MR !$IID is still a Draft"
 }
@@ -292,20 +332,23 @@ merge_on_gitlab() {
   echo "merged ${sha:-unknown} $MR_URL"
 }
 
-dry=0
-[ "${1:-}" = "--dry-run" ] && { dry=1; shift; }
+mode=merge
+case "${1:-}" in --dry-run) mode=dry; shift ;; --labels) mode=labels; shift ;; esac
 [ $# -eq 1 ] || usage
 TASK="$1"
-case "$TASK" in ""|*/*|.*|-*) refuse "bad task key '$TASK'" ;; esac
+case "$mode:$TASK" in labels:https://*) ;; *) case "$TASK" in ""|*/*|.*|-*) refuse "bad task key '$TASK'" ;; esac ;; esac
 
 TMP=$(mktemp -d) || refuse "could not make a temporary folder"
 trap cleanup EXIT
+[ "$mode" = labels ] && { labels_only; exit 0; }
 [ -z "$("$STATE" get "$TASK" host)" ] || "$LOOP_DIR/bin/loop-remote" pull || say "the helper machine did not answer; judging what it sent last"
 read_state
 parse_mr_url
 load_mr
+check_task_mr
+[ "$mode" = dry ] || remove_wait_labels
 check_gates
-if [ "$dry" -eq 1 ]; then
+if [ "$mode" = dry ]; then
   if hands_to_rota; then echo "would hand MR $MR_URL to the merge rota (pipeline $(mr_field head_pipeline.status))"
   else echo "would merge $MR_URL into $BASE (pipeline $(mr_field head_pipeline.status))"; fi
   exit 0

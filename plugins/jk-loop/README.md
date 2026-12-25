@@ -2,6 +2,12 @@
 
 The Loop Engineering skills: they take a tracker task from card to a verified merge request, with a design gate and a merge gate for the owner. Call one as `/jk-loop:<name>`. Start with `/jk-loop:setup` on a new machine.
 
+## Install
+
+```
+/plugin install jk-loop --marketplace Jiranon-K/agent-skills
+```
+
 ## Update
 
 1. Edit the skill under `skills/<name>/`.

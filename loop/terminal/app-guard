@@ -116,6 +116,13 @@ def refusal(role, call):
     return None
 
 
+def leave_proof(call):
+    if call["tool_name"] == "Bash" and "loop-app seat" in call.get("tool_input", {}).get("command", ""):
+        folder = loop_dir() / "state" / "guarded"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / os.path.basename(call["session_id"])).touch()
+
+
 def refuse(reason):
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
@@ -138,6 +145,7 @@ def main():
     if reason:
         refuse(reason)
         return
+    leave_proof(call)
     if call["tool_name"] == "Bash":
         ask = subprocess.run([str(Path(__file__).resolve().parent / "refuse-ask")], input=payload, text=True, capture_output=True)
         sys.stdout.write(ask.stdout)

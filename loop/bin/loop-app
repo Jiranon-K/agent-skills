@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+LOOP = Path(os.environ.get("LOOP_DIR", HOME / "loop"))
+RECORDS = LOOP / "state" / "app"
+GUARDED = LOOP / "state" / "guarded"
+CONFIG = Path(os.environ.get("CLAUDE_CONFIG_DIR", HOME / ".claude"))
+GUARD = CONFIG / "hooks" / "loop-app-guard"
+LOCK = LOOP / "state" / "run.lock"
+ROLES = {"loop": "work", "design": "design", "check": "check"}
+STATES = {"busy": "working", "shell": "working", "idle": "done", "waiting": "waiting"}
+SEAT_MINUTES = 15
+KEEP_DAYS = 14
+USAGE = """loop-app keeps the Loop sessions that run in the Claude app. A script cannot open one there: it writes a request,
+and the Claude of /jk-loop:start opens it. loop-orca calls the first group when LOOP_TERMINAL is claude-app.
+
+  loop-app up                               can app sessions run here, with the guard on
+  loop-app launch <name> <folder> <file>    ask for a session; <file> is JSON with task, repo, main, prompt, model, effort
+  loop-app alive|close <folder>             like loop-orca
+  loop-app agent <name>                     like loop-orca
+  loop-app mark <folder> <note>             like loop-orca
+  loop-app sessions                         like loop-orca
+
+  loop-app waiting [--wait]                 print the requests nobody opened yet as JSON; --wait: first wait for the running round
+  loop-app opened <id> <local_... id>       record the app session that was opened or woken for a request
+  loop-app seat <id>                        run by the new session, first: check the guard and move its worktree to the task
+  loop-app check-task                       print the task when this session is a design check
+"""
+
+
+def die(message):
+    sys.exit(f"loop-app: {message}")
+
+
+def usage():
+    sys.stderr.write(USAGE)
+    sys.exit(2)
+
+
+def run(*command, cwd=None):
+    return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
+
+
+def git(folder, *arguments):
+    answer = run("git", *arguments, cwd=folder)
+    if answer.returncode != 0:
+        die(f"git {arguments[0]} failed in {folder}: {answer.stderr.strip()}")
+    return answer.stdout.strip()
+
+
+def state(*arguments):
+    answer = run(str(LOOP / "bin" / "loop-state"), *arguments)
+    if answer.returncode != 0:
+        die(answer.stderr.strip() or f"loop-state {arguments[0]} failed")
+    return answer.stdout.strip()
+
+
+def now():
+    return int(time.time())
+
+
+def minutes_since(moment):
+    return max(0, (now() - moment) // 60)
+
+
+def identifier(name):
+    role, _, task = name.partition(" ")
+    if role not in ROLES or not re.fullmatch(r"[A-Za-z0-9_-]+", task):
+        die(f"'{name}' is not a Loop session name")
+    return f"loop-{ROLES[role]}-{task.lower()}"
+
+
+def read(record_id):
+    try:
+        return json.loads((RECORDS / f"{record_id}.json").read_text())
+    except FileNotFoundError:
+        return None
+
+
+def known(record_id):
+    return read(record_id) or die(f"no session '{record_id}' was asked for")
+
+
+def write(record):
+    RECORDS.mkdir(parents=True, exist_ok=True)
+    path = RECORDS / f"{record['id']}.json"
+    temporary = path.with_suffix(f".{os.getpid()}")
+    temporary.write_text(json.dumps(record, indent=2, ensure_ascii=False))
+    temporary.replace(path)
+
+
+def records():
+    return [json.loads(path.read_text()) for path in sorted(RECORDS.glob("*.json"))]
+
+
+def in_folder(folder):
+    return [record for record in records() if record["folder"] == folder]
+
+
+def claude_sessions():
+    answer = run("claude", "agents", "--json")
+    if answer.returncode != 0:
+        die("claude gave no list of sessions")
+    return {row["sessionId"]: row for row in json.loads(answer.stdout) if row.get("pid") and row.get("sessionId")}
+
+
+def changed_at(row):
+    try:
+        return json.loads((CONFIG / "sessions" / f"{row['pid']}.json").read_text())["statusUpdatedAt"] // 1000
+    except (OSError, ValueError, KeyError, TypeError):
+        return now()
+
+
+def is_waiting(record):
+    return not record.get("opened")
+
+
+def status_of(record, live):
+    if is_waiting(record):
+        return "waiting", record["requested"]
+    row = live.get(record.get("session"))
+    if record.get("stopped"):
+        return None
+    if row:
+        return STATES.get(row.get("status"), "unknown"), changed_at(row)
+    if minutes_since(record["opened"]) < SEAT_MINUTES:
+        return "working", record["opened"]
+    return None if record.get("session") else ("waiting", record["opened"])
+
+
+def forget_old():
+    for record in records():
+        if minutes_since(record["requested"]) > KEEP_DAYS * 1440 and not Path(record["folder"]).is_dir():
+            (RECORDS / f"{record['id']}.json").unlink()
+
+
+def cmd_up():
+    fake = {"transcript_path": "/x/-loop-work-check-1/x.jsonl", "cwd": str(HOME), "tool_name": "Bash", "tool_input": {"command": "git push"}}
+    if "loop-app-guard" not in (CONFIG / "settings.json").read_text():
+        die("the guard hook is not in settings.json")
+    try:
+        answer = subprocess.run([str(GUARD)], input=json.dumps(fake), capture_output=True, text=True)
+    except OSError as error:
+        die(f"the guard hook does not run: {error}")
+    if '"permissionDecision": "deny"' not in answer.stdout:
+        die("the guard hook does not refuse a push")
+    claude_sessions()
+
+
+def cmd_launch(name, folder, request_file):
+    forget_old()
+    record_id = identifier(name)
+    request = json.loads(Path(request_file).read_text())
+    before = read(record_id) or {}
+    if before and status_of(before, claude_sessions()):
+        die(f"'{name}' already runs or waits to be opened")
+    record = {**request, "id": record_id, "name": name, "folder": folder, "requested": now()}
+    if request.get("resume") and before.get("session") and before.get("app"):
+        record.update(session=before["session"], app=before["app"])
+    write(record)
+
+
+def cmd_alive(folder):
+    live = claude_sessions()
+    times = [status[1] for status in (status_of(record, live) for record in in_folder(folder)) if status]
+    if not times:
+        sys.exit(1)
+    print(max(times) * 1000)
+
+
+def cmd_agent(name):
+    record = read(identifier(name))
+    status = status_of(record, claude_sessions()) if record else None
+    print(f"{status[0]} {minutes_since(status[1])}" if status else "none")
+
+
+def cmd_mark(folder, note):
+    for record in in_folder(folder):
+        write({**record, "note": note})
+
+
+def cmd_close(folder):
+    live = claude_sessions()
+    for record in in_folder(folder):
+        status = status_of(record, live)
+        if status and status[0] == "working" and record.get("session") != os.environ.get("CLAUDE_CODE_SESSION_ID"):
+            die(f"'{record['name']}' is at work in the Claude app; stop it there first")
+        write({**record, "opened": record.get("opened") or now(), "stopped": now()})
+
+
+def cmd_sessions():
+    live, agents = claude_sessions(), []
+    for record in records():
+        status = status_of(record, live)
+        if status:
+            title = record["name"] + (f" · {record['note']}" if record.get("note") else "")
+            agents.append({"kind": "app", "agent": "claude", "title": title, "state": status[0], "updatedAt": status[1] * 1000,
+                           "app": record.get("app"), "opened": not is_waiting(record)})
+    print(json.dumps({"ok": True, "result": {"agents": agents}}, ensure_ascii=False))
+
+
+def first_message(record):
+    return (f"You are the Loop session `{record['name']}`. The owner started it with `/jk-loop:start`.\n\n"
+            f"1. Run `~/loop/bin/loop-app seat {record['id']}` as your first command, alone in its call. It moves this worktree to the task. "
+            "When it fails, do nothing else: end your turn with its message.\n"
+            f"2. {record['prompt']}\n\n"
+            "Done looks like: the skill's own last line, with its result recorded by the Loop scripts it names.")
+
+
+def how_to_open(record):
+    if record.get("app"):
+        return {"id": record["id"], "name": record["name"], "how": "message", "to": record["app"], "message": record["prompt"]}
+    return {"id": record["id"], "name": record["name"], "how": "start", "start_session": {
+        "initiation": "user_asked", "context": "fresh", "title": record["name"], "name": record["id"][:24], "cwd": record["main"],
+        "use_worktree": True, "branch_name": record["id"], "effort": record["effort"], "prompt": first_message(record),
+        "background": "The Loop takes Workspace cards from triage to a merge request. Its runner prepared this session for one card. "
+                      "The skill named in the prompt holds every rule and step. A guard hook refuses the calls this role may not make.",
+    }, "model": record["model"]}
+
+
+def cmd_waiting(*options):
+    if options not in ((), ("--wait",)):
+        usage()
+    if options:
+        until = time.time() + float(os.environ.get("LOOP_APP_WAIT", "540"))
+        while LOCK.exists() and time.time() < until:
+            time.sleep(2)
+        if LOCK.exists():
+            die("the round is still running; ask again")
+    print(json.dumps([how_to_open(record) for record in records() if is_waiting(record)], indent=2, ensure_ascii=False))
+
+
+def cmd_opened(record_id, app):
+    if not app.startswith("local_"):
+        die(f"'{app}' is not the id of an app session")
+    write({**known(record_id), "opened": now(), "app": app})
+
+
+def is_guarded(session):
+    proof = GUARDED / session
+    try:
+        proof.unlink()
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def own_worktree(record):
+    top = Path(git(".", "rev-parse", "--show-toplevel"))
+    if not (top / ".git").is_file() or not top.name.startswith(f"{record['id']}-"):
+        die(f"{top} is not the worktree the app made for '{record['name']}'")
+    common = Path(git(top, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    if common.parent.resolve() != Path(record["main"]).resolve():
+        die(f"{top} belongs to {common.parent}, not to {record['main']}")
+    if git(top, "status", "--porcelain"):
+        die(f"{top} has uncommitted changes")
+    return top
+
+
+def free_branch(top, branch):
+    folder = None
+    for line in git(top, "worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree "):
+            folder = line[9:]
+        if line == f"branch refs/heads/{branch}" and Path(folder) != top:
+            if git(folder, "status", "--porcelain"):
+                die(f"{folder} holds {branch} with uncommitted changes")
+            git(top, "worktree", "remove", folder)
+
+
+def take_branch(top, branch, base):
+    git(top, "fetch", "-q", "origin", base)
+    if run("git", "rev-parse", "-q", "--verify", f"refs/heads/{branch}", cwd=top).returncode != 0:
+        git(top, "switch", "-q", "--no-track", "-c", branch, f"origin/{base}")
+        return
+    free_branch(top, branch)
+    git(top, "switch", "-q", branch)
+
+
+def seat_worker(record, top, session):
+    task = record["task"]
+    if state("get", task, "status") != "working":
+        die(f"{task} is {state('get', task, 'status')}, not working")
+    take_branch(top, state("get", task, "branch"), state("target", task))
+    state("set", task, "working", f"wt={top}", f"session={session}")
+
+
+def seat_reader(record, top):
+    base = state("repo", record["repo"]).split()[-1]
+    git(top, "fetch", "-q", "origin", base)
+    git(top, "switch", "-q", "--detach", f"origin/{base}")
+
+
+def cmd_seat(record_id):
+    record, session = known(record_id), os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    if not re.fullmatch(r"[A-Za-z0-9-]+", session) or not is_guarded(session):
+        die("the guard hook did not see this session, so it must not work")
+    if record.get("session") not in (None, session):
+        die(f"another session already sits on '{record['name']}'")
+    if record.get("stopped"):
+        die(f"'{record['name']}' was closed")
+    top = own_worktree(record)
+    if record.get("session") is None:
+        if record_id.startswith("loop-work-"):
+            seat_worker(record, top, session)
+        else:
+            seat_reader(record, top)
+        write({**known(record_id), "session": session, "folder": str(top)})
+        run(str(CONFIG / "hooks" / "wt-setup"), str(top))
+    print(f"seated: {record['name']} in {top}")
+
+
+def cmd_check_task():
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    for record in records():
+        if session and record.get("session") == session and record["id"].startswith("loop-check-"):
+            print(record["task"])
+
+
+def main():
+    commands = {"up": (cmd_up, 0), "launch": (cmd_launch, 3), "alive": (cmd_alive, 1), "agent": (cmd_agent, 1), "mark": (cmd_mark, 2),
+                "close": (cmd_close, 1), "sessions": (cmd_sessions, 0), "opened": (cmd_opened, 2), "seat": (cmd_seat, 1),
+                "check-task": (cmd_check_task, 0)}
+    if sys.argv[1:2] == ["waiting"]:
+        cmd_waiting(*sys.argv[2:])
+        return
+    command, count = commands.get(sys.argv[1] if len(sys.argv) > 1 else "", (usage, -1))
+    if len(sys.argv) - 2 != count:
+        usage()
+    command(*sys.argv[2:])
+
+
+main()

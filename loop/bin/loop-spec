@@ -29,7 +29,8 @@ loop-spec owns the design packages in $LOOP_DIR/designs and the approval of spec
   loop-spec log <task> <phase> <decision> <why> <evidence> <result>
                                             append one row to decisions.tsv
 
-With LOOP_DESIGN_CHECK=agent in config.sh a finished design is "checking" until a design-check session approves it,
+With LOOP_DESIGN_CHECK=agent in config.sh, or a LOOP_DESIGN_CHECK_COMMAND that prints "agent" at that moment, a
+finished design is "checking" until a design-check session approves it,
 sends it back or escalates it. "proposed" always waits for the owner. A design sent back more than twice by an agent
 goes to the owner.
 USAGE
@@ -157,10 +158,17 @@ cmd_done() {
   release_marker "$1"
 }
 
+design_check() {
+  local command
+  [ -z "${LOOP_DESIGN_CHECK:-}" ] || { echo "$LOOP_DESIGN_CHECK"; return; }
+  command=$(from_config LOOP_DESIGN_CHECK_COMMAND)
+  if [ -n "$command" ]; then "$command"; else from_config LOOP_DESIGN_CHECK; fi
+}
+
 request_check() {
   local pushbacks
   end_check "$1"
-  [ "${LOOP_DESIGN_CHECK:-$(from_config LOOP_DESIGN_CHECK)}" = agent ] || return 0
+  [ "$(design_check)" = agent ] || return 0
   pushbacks=$(pushbacks_of "$1")
   if [ "$pushbacks" -gt "$MAX_PUSHBACKS" ]; then
     write_escalation "$1" "agents sent this design back $pushbacks times"

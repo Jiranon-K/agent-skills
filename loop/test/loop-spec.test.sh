@@ -209,6 +209,17 @@ unset LOOP_DESIGN_CHECK
 echo 'LOOP_DESIGN_CHECK="agent"' > "$LOOP_DIR/config.sh"
 propose EX-66
 eq "config.sh turns the check on" "$("$SPEC" status EX-66)" "checking"
+printf '#!/bin/sh\ncat "%s/approver"\n' "$TMP" > "$TMP/approver-now" && chmod +x "$TMP/approver-now"
+printf 'LOOP_DESIGN_CHECK="agent"\nLOOP_DESIGN_CHECK_COMMAND="%s"\n' "$TMP/approver-now" > "$LOOP_DIR/config.sh"
+echo owner > "$TMP/approver"
+propose EX-67
+eq "a command that says owner leaves the design to the owner" "$("$SPEC" status EX-67)" "proposed"
+echo agent > "$TMP/approver"
+"$SPEC" done EX-67
+eq "a waiting design goes to the check once the command says agent" "$("$SPEC" status EX-67)" "checking"
+rm "$TMP/approver"
+propose EX-68 2>/dev/null
+eq "a command that fails leaves the design to the owner" "$("$SPEC" status EX-68)" "proposed"
 
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

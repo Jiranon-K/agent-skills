@@ -10,7 +10,7 @@ The details behind the pictures in the [README](../README.md).
 
 ## How the Loop works
 
-The Loop takes the cards assigned to you and turns each one into a merge request. Agents do the design and the build. You act twice per card: you approve its design, and you merge its MR. With `LOOP_DESIGN_CHECK="agent"` a second agent approves the design, and you act once.
+The Loop takes the cards assigned to you and turns each one into a merge request. Agents do the design and the build. You act twice per card: you approve its design, and you merge its MR. With `LOOP_DESIGN_CHECK="agent"` a second agent approves the design, and you act once. `LOOP_DESIGN_CHECK_COMMAND` names a command that prints `agent` or `owner`, for example by the hour.
 
 **Triage reads your cards.** `/jk-loop:start` runs one round of `loop-run.sh`. The round runs `jk-loop:triage` once, headless. Triage labels each card with a route (agent or person) and a risk, asks one question on a card that is unclear, and prints one line per card that says where it goes next.
 
@@ -80,7 +80,7 @@ Sessions ask for no permission while they work. These limits hold instead:
 - **One script per risky action.** A Worker pushes only with `loop-push`, opens an MR only with `loop-mr`, and merges only through `loop-merge` inside `/jk-loop:merge-approved`.
 - **An MR body that must be complete.** `loop-mr` sends nothing unless the description has Why, What changed, Scope, Blast Radius and Verification.
 - **Deny lists.** `WORKER_DENY` and `DESIGNER_DENY` in `loop/bin/loop-run.sh` block force-push, merge, reset, reading `.env*`, and approving a spec.
-- **Nobody approves their own design.** The Designer and the Worker cannot run `loop-spec approve`. You approve each spec, or a separate design-check session does when `LOOP_DESIGN_CHECK="agent"` is set.
+- **Nobody approves their own design.** The Designer and the Worker cannot run `loop-spec approve`. You approve each spec, or a separate design-check session does when `LOOP_DESIGN_CHECK="agent"` is set or `LOOP_DESIGN_CHECK_COMMAND` prints `agent`.
 
 > [!NOTE]
 > The verifier runs inside the Worker's session. Its independence is a rule in the `jk-loop:work` skill, and the harness cannot enforce it.
@@ -117,6 +117,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-push` | The only push a Worker can do |
 | `loop-mr` | Opening and editing the MR |
 | `loop-verdict` | Recording the verifier's verdict and checking that it is current |
+| `loop-precheck` | Seconds of checks before a verifier starts: uncommitted work, conflict markers, new files over the length limit, named files that do not exist |
 | `loop-watch` | Whether an MR is merge-ready: `READY`, `WAITING` or `BLOCKED` |
 | `loop-queue` | The MRs that wait for your own test, and sending one back to its Worker when it fails |
 | `loop-stalled` | Which tasks stand still, read-only |
@@ -140,7 +141,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-env-example` | Adding key names to a tracked `.env.example` |
 | `loop-clean` | Archiving finished tasks and removing their worktrees |
 
-Run the tests with `for t in loop/test/*.test.sh; do bash "$t"; done`.
+Run the tests with `scripts/test.sh`, all at once, or `scripts/test.sh loop-spec loop-merge` for some. GitHub runs the same script on every pull request.
 
 ### All 23 skills
 

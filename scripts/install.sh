@@ -99,6 +99,7 @@ link loop/bin/loop-e2e "$HOME/loop/bin/loop-e2e"
 # loop-push is the only way a Worker pushes: current feature branch, no refspec, no force.
 link loop/bin/loop-push "$HOME/loop/bin/loop-push"
 link loop/bin/loop-mr "$HOME/loop/bin/loop-mr"
+link loop/bin/loop-precheck "$HOME/loop/bin/loop-precheck"
 link loop/bin/loop-merge "$HOME/loop/bin/loop-merge"
 link loop/bin/loop-duty "$HOME/loop/bin/loop-duty"
 link loop/bin/loop-epic "$HOME/loop/bin/loop-epic"

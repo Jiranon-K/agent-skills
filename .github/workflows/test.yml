@@ -1,0 +1,19 @@
+name: test
+on:
+  pull_request:
+    paths: [loop/**, plugins/**, scripts/**, .github/workflows/test.yml]
+  push:
+    branches: [main]
+    paths: [loop/**, plugins/**, scripts/**, .github/workflows/test.yml]
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: TEST_JOBS=8 scripts/test.sh

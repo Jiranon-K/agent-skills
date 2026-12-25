@@ -26,6 +26,7 @@ first and stay off when a gate refuses. Only --dry-run refuses an MR for needs:e
 It reads repo, branch and MR from loop-state and needs status=mr-open.
 A repo in LOOP_ROTA_REPOS also needs the two review notes at the MR head, and an MR into the repo's
 base is handed to the team's merge rota instead of merged: one note is posted.
+With LOOP_MERGE_HANDS_OVER_ONLY=1 in config.sh, for a machine that must never merge, it refuses every other MR.
 Into an Epic branch of such a repo it plays the manual review-gate job and waits up to 9 minutes for a green pipeline.
 The last line is "merged <merge sha> <MR URL>", "ready-for-rota <MR URL>", "labels-removed <MR URL>" or "refused: <reason>".
 USAGE
@@ -346,6 +347,7 @@ read_state
 parse_mr_url
 load_mr
 check_task_mr
+[ "${LOOP_MERGE_HANDS_OVER_ONLY:-0}" != 1 ] || hands_to_rota || refuse "this machine only hands an MR to the merge rota: merge MR !$IID into $BASE from the main machine"
 [ "$mode" = dry ] || remove_wait_labels
 check_gates
 if [ "$mode" = dry ]; then

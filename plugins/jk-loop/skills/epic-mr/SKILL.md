@@ -3,8 +3,6 @@ name: epic-mr
 description: Opens the MR that takes an Epic branch into the repo's base (develop) and hands it to the merge rota. Runs when the user types `/jk-loop:epic-mr EPIC_KEY [REPO_KEY]`, or as the last step of `/jk-loop:merge-approved` when the Epic's last card went in. Never on your own.
 ---
 
-**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/epic-mr/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/epic-mr/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/epic-mr/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/epic-mr/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
-
 # Epic branch to the base
 
 The owner tested every card before it went into the Epic branch. This skill brings the whole Epic to the base in one MR per repo. It merges nothing: the merge rota does. Read `~/loop/workspace.md` first.

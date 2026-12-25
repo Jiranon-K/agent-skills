@@ -4,8 +4,6 @@ description: User-run. Walks a loop MR's acceptance criteria in a visible Playwr
 disable-model-invocation: true
 ---
 
-**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/e2e/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/e2e/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/e2e/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/e2e/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
-
 # Loop e2e (user-run)
 
 The user invoking this is the explicit request for a browser window. It runs in a normal session or in the task's Worker session: every step below uses a command the Worker is allowed. The tool, the access and the login follow the Skill `jk-loop:test-login`.

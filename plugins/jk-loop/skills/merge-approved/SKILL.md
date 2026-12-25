@@ -4,8 +4,6 @@ description: User-run. The user's "!MR ผ่าน" — after the user has veri
 disable-model-invocation: true
 ---
 
-**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/merge-approved/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/merge-approved/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/merge-approved/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/merge-approved/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
-
 # Merge approved (user-run)
 
 The user invoking this is the explicit merge request for this one MR. Never merge any other MR. Read `~/loop/workspace.md` first. It runs in a normal session or in the task's Worker session: every step below uses a command the Worker is allowed, except `loop-verdict owner`, which needs a session of your own.

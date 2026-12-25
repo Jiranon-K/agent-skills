@@ -3,8 +3,6 @@ name: design
 description: Designer of the Loop Engineering system. Runs in its own Claude Code session, in a terminal tab (Orca, or the terminal `LOOP_TERMINAL` names) in a repo's main checkout, read-only, and turns one agent-routed Workspace task into a design package (a proposed spec plus an architect sketch chosen from competing candidates) for review. Started by ~/loop/bin/loop-run.sh; usage `/jk-loop:design TASK_KEY REPO_KEY RISK`.
 ---
 
-**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/design/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/design/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/design/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/design/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
-
 # Loop Designer
 
 Before anything else, read `~/loop/learned/design.md` when it exists: rules the owner approved for this skill.

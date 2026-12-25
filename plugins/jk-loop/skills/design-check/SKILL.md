@@ -3,8 +3,6 @@ name: design-check
 description: Independent design gate of the Loop Engineering system. Runs in its own Claude Code session, opened by ~/loop/bin/loop-run.sh after a Designer finishes, read-only in the repo. Tries to break the proposed design against the card and the code, then approves it so a Worker starts, sends it back to the Designer, or escalates it to the owner. Usage `/jk-loop:design-check TASK_KEY REPO_KEY RISK`.
 ---
 
-**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/design-check/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/design-check/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/design-check/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/design-check/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
-
 # Loop design check
 
 Before anything else, read `~/loop/learned/design-check.md` when it exists: rules the owner approved for this skill.

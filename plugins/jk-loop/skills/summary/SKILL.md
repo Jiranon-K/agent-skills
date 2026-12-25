@@ -3,8 +3,6 @@ name: summary
 description: Shows the Loop Engineering summaries written since the last time this ran, plus the designs that wait for the owner's review and the tasks that need a grill before an agent can start. Read-only; `/jk-loop:start` follows it after each round, and the owner can run it alone.
 ---
 
-**Newest copy first.** An installed copy of this skill can be old. Before anything else, find the first of these files that exists: `~/Home/setup/shared/claude/skills/jk-loop/skills/summary/SKILL.md`, `/home/user/M-Home/setup/shared/claude/skills/jk-loop/skills/summary/SKILL.md`, `~/Home/agent-skills/plugins/jk-loop/skills/summary/SKILL.md`, `/home/user/agent-skills/plugins/jk-loop/skills/summary/SKILL.md`. When there is one, Read it in full and follow it in place of everything below, with its folder as the base directory and the same arguments. Do this once: skip this paragraph in the file you read. When there is none, go on here.
-
 # Loop Summary (visible session)
 
 Show the user what the loop did since the last summary. Read-only except the marker file. Reply in Thai, concise.

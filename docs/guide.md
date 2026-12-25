@@ -20,7 +20,7 @@ The Loop takes the cards assigned to you and turns each one into a merge request
 
 **Every session ends by starting the next round.** A Designer or Worker calls `loop-next` when it ends, and `loop-next` runs the next round. Nothing runs on a timer. One `/jk-loop:start` keeps the Loop going until no card is left, or until you type `/jk-loop:start stop`.
 
-Each session opens as a tab in [Orca](https://orca.dev), or in the terminal `LOOP_TERMINAL` names in `~/loop/config.sh` (`kitty`, `ghostty`, `foot` or `tmux`). You can watch any session and type into it.
+Each session opens as a tab in [Orca](https://orca.dev), or where `LOOP_TERMINAL` says in `~/loop/config.sh`: `claude-app` (the Claude desktop app), `kitty`, `ghostty`, `foot` or `tmux`. In the Claude app the session that ran `/jk-loop:start` opens the others, and the hook `loop-app-guard` refuses what a Loop session may not do. You can watch any session and type into it.
 
 ### The commands you use
 
@@ -106,7 +106,8 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | --- | --- |
 | `loop-run.sh` | One round: clean up, triage, open Designers and Workers |
 | `loop-next` | Starting the next round when a session ends |
-| `loop-orca` | Opening, watching and closing every session, in Orca or in the terminal `LOOP_TERMINAL` names |
+| `loop-orca` | Opening, watching and closing every session, in Orca or where `LOOP_TERMINAL` says |
+| `loop-app` | The sessions in the Claude app: requests that wait to be opened, their worktree, their state |
 | `loop-state` | Each task's status, worktree path, session id, verdict and base branch |
 | `loop-spec` | Design status, approval, and the decision log |
 | `loop-ask` | One read-only question to a model from another vendor |

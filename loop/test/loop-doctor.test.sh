@@ -34,7 +34,7 @@ esac'
 eq "a wrong phase" "$(code "$DOCTOR" everything)" 2
 eq "an empty machine needs work" "$(code "$DOCTOR")" 1
 out=$("$DOCTOR")
-has "no scripts yet" "$out" "need install scripts: missing: loop-ask"
+has "no scripts yet" "$out" "need install scripts: missing: loop-app loop-ask"
 has "no config yet" "$out" "need config config: no $LOOP_DIR/config.sh"
 eq "nothing was written" "$(find "$LOOP_DIR" -type f | wc -l | tr -d ' ')" 0
 

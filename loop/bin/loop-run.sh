@@ -81,7 +81,7 @@ DID=0   # set to 1 when the run changed something or failed, so a summary is wor
 terminal_label() {
   local terminal
   terminal=$("$ORCA_BIN" terminal 2>/dev/null)
-  if [ "${terminal:-orca}" = orca ]; then echo Orca; else echo "$terminal"; fi
+  if [ "${terminal:-orca}" = orca ]; then echo Orca; elif [ "$terminal" = claude-app ]; then echo "Claude app"; else echo "$terminal"; fi
 }
 
 # Summary session: turns this run's log into a short Thai digest with a link to every place acted on.
@@ -137,6 +137,7 @@ DENY_COMMON=(
   "Bash(git push --force:*)" "Bash(git push -f:*)" "Bash(git push --force-with-lease:*)"
   "Bash(git reset:*)" "Bash(git rebase:*)" "Bash(git merge:*)" "Bash(git clean:*)"
   "Bash(glab mr merge:*)" "Bash(glab mr approve:*)" "Bash(rm -rf:*)" "WebFetch"
+  "Edit(**/.claude/settings*)" "Write(**/.claude/settings*)" "Edit(/$LOOP_DIR/state/deny/**)" "Write(/$LOOP_DIR/state/deny/**)"
 )
 WORKSPACE_READ=(
   "mcp__${WORKSPACE_MCP}__list_spaces" "mcp__${WORKSPACE_MCP}__list_sprints" "mcp__${WORKSPACE_MCP}__query_view"
@@ -190,6 +191,30 @@ for PACKAGE_FILE in spec.md design.md grounding.md "parts/**" "sketch/**"; do
   CHECKER_DENY+=("Edit(/$LOOP_DIR/designs/*/$PACKAGE_FILE)" "Write(/$LOOP_DIR/designs/*/$PACKAGE_FILE)")
 done
 
+write_deny_lists() {
+  mkdir -p "$LOOP_DIR/state/deny"
+  printf '%s\n' "${WORKER_DENY[@]}" > "$LOOP_DIR/state/deny/worker"
+  printf '%s\n' "${DESIGNER_DENY[@]}" > "$LOOP_DIR/state/deny/designer"
+  printf '%s\n' "${CHECKER_DENY[@]}" > "$LOOP_DIR/state/deny/checker"
+}
+
+in_app() { [ "$("$ORCA_BIN" terminal 2>/dev/null)" = claude-app ]; }
+
+request_app_session() {
+  local name="$1" folder="$2" command="$3" how="$4" request="$LOOP_DIR/state/launch-${1// /-}.json" main
+  read -r main _ < <("$STATE" repo "$SESSION_REPO")
+  python3 -I -c 'import json, sys
+name, repo, main, command, how, model, effort = sys.argv[1:]
+prompt = command
+if command.startswith("/"):
+    skill, _, arguments = command[1:].partition(" ")
+    prompt = "Use the Skill tool with the skill `%s` and the arguments `%s`, and follow it to the end." % (skill, arguments)
+print(json.dumps({"task": name.split(" ", 1)[1], "repo": repo, "main": main, "prompt": prompt, "resume": how == "--resume", "model": model, "effort": effort}))' \
+    "$name" "$SESSION_REPO" "$main" "$command" "$how" "${SESSION_MODEL:-sonnet}" "${SESSION_EFFORT:-medium}" > "$request" || return 1
+  "$ORCA_BIN" launch "$name" "$folder" "$request" 2>&1 || return 1
+  echo "Claude app session '$name' waits for /jk-loop:start to open it"
+}
+
 session_settings() {
   python3 -I -c 'import json, shlex, sys
 hook = {"type": "command", "command": shlex.quote(sys.argv[1]), "timeout": 60}
@@ -204,6 +229,7 @@ write_launcher() {
 
 open_session() {
   local name="$1" folder="$2" session="$3" command="$4" how="${5:---session-id}" dirs=("$LOOP_DIR") remote=() line script
+  if in_app; then request_app_session "$name" "$folder" "$command" "$how"; return; fi
   [ "${LOOP_REMOTE_CONTROL:-0}" != 1 ] || remote=(--remote-control "$name")
   while IFS= read -r line; do [ -n "$line" ] && dirs+=("$line"); done <<< "${SESSION_DIRS:-}"
   script="$LOOP_DIR/state/launch-${name// /-}.sh"
@@ -235,6 +261,7 @@ resume_dead_workers() {
     "$ORCA_BIN" alive "$wt" >/dev/null 2>&1 && continue
     DID=1
     SESSION_DENY=("${WORKER_DENY[@]}")
+    SESSION_REPO=$("$STATE" get "$task" repo)
     if where=$(open_session "loop $task" "$wt" "$session" "$(resume_prompt "$task")" --resume); then
       log "## $NOW worker resumed $task — $where" ""
     else
@@ -345,6 +372,7 @@ blocker_unfinished() {
 }
 
 trim_idle_sessions() {
+  in_app && return
   local task wt seen live=0 idle=""
   while read -r task _; do
     [ -n "$task" ] || continue
@@ -371,6 +399,7 @@ open_reader_session() {
     if [ -z "$first_dir" ]; then first_dir="$repo_dir"; continue; fi
     SESSION_DIRS="$SESSION_DIRS$repo_dir"$'\n'
   done
+  SESSION_REPO="${repos%%,*}"
   open_session "$name" "$first_dir" "$(new_session_id)" "$command"
   status=$?
   SESSION_DIRS=""
@@ -559,6 +588,11 @@ start_worker() {
     git -C "$repo_dir" branch -D "$branch" >/dev/null 2>&1
     log "## $NOW worker: removed stale $branch of $task (no commits beyond origin/$base)"
   fi
+  if in_app; then
+    "$STATE" set "$task" working repo="$repo" branch="$branch" base="$base"
+    open_worker "$task" "$repo" "$risk" "$wt" ""
+    return
+  fi
   mkdir -p "$(dirname "$wt")"
   if ! { git -C "$repo_dir" worktree add --no-track -b "$branch" "$wt" "origin/$base" >/dev/null 2>"$WORKTREE_ERROR"; }; then
     log "## $NOW worker FAILED — $task: could not create worktree $wt on $branch from origin/$base: $(tail -n 1 "$WORKTREE_ERROR")"
@@ -569,7 +603,13 @@ start_worker() {
   "$HOME/.claude/hooks/wt-setup" "$wt" >/dev/null 2>&1 || log "## $NOW worker: wt-setup failed for $wt (local files not linked)"
   session=$(new_session_id)
   "$STATE" set "$task" working repo="$repo" branch="$branch" base="$base" session="$session"
+  open_worker "$task" "$repo" "$risk" "$wt" "$session"
+}
+
+open_worker() {
+  local task="$1" repo="$2" risk="$3" wt="$4" session="$5" where
   DID=1
+  SESSION_REPO="$repo"
   SESSION_DENY=("${WORKER_DENY[@]}")
   if where=$(open_session "loop $task" "$wt" "$session" "/jk-loop:work $task $repo $risk"); then
     log "## $NOW worker started $task ($repo, risk:$risk) — $where" "worktree: $wt" ""
@@ -688,6 +728,7 @@ offer_to_helper() {
   log "## $NOW $task offered to the helper machines ($repo, risk:$risk)"
 }
 
+write_deny_lists
 if ! WHY=$("$ORCA_BIN" up 2>&1); then
   DID=1
   if [ "$(terminal_label)" = Orca ]; then WHY="Orca did not start"; fi

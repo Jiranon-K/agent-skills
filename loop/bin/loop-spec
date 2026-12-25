@@ -195,6 +195,7 @@ cmd_escalate() {
 }
 
 need_own_check() {
+  [ -n "${LOOP_CHECK_TASK:-}" ] || LOOP_CHECK_TASK=$("$(dirname "$0")/loop-app" check-task 2>/dev/null)
   [ -n "${LOOP_CHECK_TASK:-}" ] || return 0
   [ "$1" = "$LOOP_CHECK_TASK" ] && awaits_check "$1" || die "this design-check session decides only $LOOP_CHECK_TASK, and only while it is in checking"
 }

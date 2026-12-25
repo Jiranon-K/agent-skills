@@ -15,3 +15,5 @@ mkdir -p "$LOOP_DIR/logs"
 cd "$LOOP_DIR" || exit 1
 LOOP_CHAINED=1 nohup env -u ONLY_TASK -u TRIAGE_ONLY "$LOOP_DIR/bin/loop-run.sh" >> "$LOOP_DIR/logs/runner.log" 2>&1 < /dev/null &
 echo "loop-next: started a run"
+[ "$("$LOOP_DIR/bin/loop-orca" terminal 2>/dev/null)" != claude-app ] \
+  || echo "loop-next: sessions it asks for wait until /jk-loop:start open, or until the session that ran /jk-loop:start wakes"

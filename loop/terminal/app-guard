@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from fnmatch import fnmatchcase
+from pathlib import Path
+
+ROLES = {"work": "worker", "design": "designer", "check": "checker"}
+READERS = ("designer", "checker")
+WRITERS = ("Edit", "Write", "NotebookEdit")
+PREFIXES = {"env", "command", "nohup", "time", "exec", "sudo", "xargs", "builtin"}
+SHELLS = {"bash", "sh", "zsh"}
+
+
+def role_of(project):
+    found = re.match(r"loop-(work|design|check)-", os.path.basename(project.rstrip("/")))
+    return ROLES[found.group(1)] if found else None
+
+
+def is_linked_worktree(project):
+    return os.path.isfile(os.path.join(project, ".git"))
+
+
+def words(segment):
+    try:
+        return shlex.split(segment)
+    except ValueError:
+        return segment.replace('"', " ").replace("'", " ").split()
+
+
+def strip_prefixes(tokens):
+    while tokens and (tokens[0] in PREFIXES or re.match(r"[A-Za-z_]\w*=", tokens[0])):
+        tokens = tokens[1:]
+    return tokens
+
+
+def commands_in(command, depth=0):
+    scripts = []
+    if depth < 3:
+        tokens = words(command)
+        for index, token in enumerate(tokens[:-2]):
+            if os.path.basename(token) in SHELLS and re.fullmatch(r"-\w*c", tokens[index + 1]):
+                scripts.append(tokens[index + 2])
+    found = [" ".join(strip_prefixes(words(part))) for part in re.split(r"&&|\|\||[;|&\n`(){}]", command)]
+    for script in scripts:
+        found += commands_in(script, depth + 1)
+    return [one for one in found if one]
+
+
+def bash_denied(pattern, command):
+    if not pattern.endswith(":*"):
+        return any(one == pattern for one in commands_in(command))
+    prefix = pattern[:-2]
+    return any(one == prefix or one.startswith(prefix + " ") for one in commands_in(command))
+
+
+def path_denied(pattern, path):
+    if pattern.startswith("//"):
+        return fnmatchcase(path, pattern[1:])
+    return fnmatchcase(path, pattern) or fnmatchcase(path, "*/" + pattern.lstrip("/"))
+
+
+def rule_denies(rule, tool, tool_input, project):
+    found = re.fullmatch(r"([^()]+)\((.*)\)", rule, re.S)
+    if not found:
+        return rule == tool
+    rule_tool, pattern = found.groups()
+    if rule_tool != tool:
+        return False
+    if tool == "Bash":
+        return bash_denied(pattern, tool_input.get("command", ""))
+    path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
+    path = os.path.join(project, os.path.expanduser(path))
+    return any(path_denied(pattern, one) for one in {os.path.normpath(path), os.path.realpath(path)})
+
+
+def writes_into(project, tool, tool_input):
+    if tool not in WRITERS:
+        return False
+    path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
+    real = os.path.realpath(os.path.join(project, os.path.expanduser(path)))
+    return real.startswith(os.path.realpath(project) + os.sep)
+
+
+def rules_for(role):
+    folder = Path(os.environ.get("LOOP_DIR", Path.home() / "loop"), "state", "deny")
+    return [line for line in Path(folder, role).read_text().splitlines() if line]
+
+
+def refusal(role, call, project):
+    tool, tool_input = call["tool_name"], call.get("tool_input", {})
+    if role in READERS and writes_into(project, tool, tool_input):
+        return f"a Loop {role} only reads the repo"
+    rules = rules_for(role)
+    if not rules:
+        return f"the deny list of the Loop {role} is empty"
+    for rule in rules:
+        if rule_denies(rule, tool, tool_input, project):
+            return f"{rule} is denied for a Loop {role}"
+    return None
+
+
+def refuse(reason):
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": f"{reason}. Nothing ran. Do not reach the same end another way.",
+    }}))
+
+
+def main():
+    payload = sys.stdin.read()
+    project = os.environ.get("CLAUDE_PROJECT_DIR", "")
+    role = role_of(project)
+    if not role or not is_linked_worktree(project):
+        return
+    try:
+        call = json.loads(payload)
+        reason = refusal(role, call, project)
+    except (OSError, ValueError, KeyError, AttributeError) as error:
+        refuse(f"the Loop guard could not check this call ({type(error).__name__})")
+        return
+    if reason:
+        refuse(reason)
+        return
+    if call["tool_name"] == "Bash":
+        ask = subprocess.run([str(Path(__file__).resolve().parent / "refuse-ask")], input=payload, text=True, capture_output=True)
+        sys.stdout.write(ask.stdout)
+
+
+main()

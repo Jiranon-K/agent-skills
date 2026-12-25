@@ -1,6 +1,6 @@
 ---
 name: board
-description: Shows where every Loop Engineering task stands right now, grouped by stage (in the sprint but not in the Loop yet, needs a grill, designing, design waits for the owner, waits for a Worker, Worker running, blocked, MR open and waits for verify, merged), as left-to-right box art in the chat, then the promotion readiness of each Epic branch into the base. Flags sources that disagree. Read-only. Usage `/jk-loop:board`.
+description: Shows where every Loop Engineering task stands right now, grouped by stage (in the sprint but not in the Loop yet, needs a grill, designing, design waits for the owner, waits for a Worker, Worker running, blocked, MR open and waits for verify, merged), as a colour widget in the Claude app or left-to-right box art in a terminal, then the promotion readiness of each Epic branch into the base. Flags sources that disagree. Read-only. Usage `/jk-loop:board`.
 ---
 
 # Loop Board
@@ -90,6 +90,29 @@ For each Epic branch that is the `base=` of a `loop-state` task or a line `<epic
   - `เข้าแล้ว`: every repo that has the Epic branch has drift 0 and no card is unfinished. Leave the Epic off the board: no box and no line.
 
 ## 4. Reply in the chat
+
+### Which form
+
+- **In the Claude app** (the tool `mcp__visualize__show_widget` is in the session): draw the board as one colour widget, per "Widget" below. No box art.
+- **In a terminal**: the box art below.
+
+Stages, order, notes, next commands and mismatch rules are the same in both.
+
+### Widget
+
+Call `mcp__visualize__read_me` (module `interactive`) once, then `show_widget` with one HTML widget the owner can read at a glance:
+
+- **Top**: a row of number tiles, one per non-empty stage in stage order, stage 8b included.
+- **Stages**: one section per non-empty stage in stage order, with a solid colour header (icon, name, count) and its tasks as cards or rows below. Each task shows its key as a link to the card, a short Thai title, the repo, the MR as a link, then note, next command and session when it has them. Never show an empty stage.
+- **★ stages come first**, above the others, and each next command is a button that calls `sendPrompt` with that command.
+- **Stage 8b** is a list with the reviewer, the handover date and what holds it, oldest first. `-` becomes `พร้อม merge`.
+- **Epic** boxes and **⚠ ไม่ตรงกัน** follow, the mismatches in the danger colour with the command to look.
+- **Colour is bright and means the stage**, the same one every time: grey not in the Loop, purple design (1 to 4), blue Worker (5, 6), red blocked (3, 7), pink ★ owner acts (4, 7b, 8), amber waits for the merge rota (8b), green merged (9). Where two apply, pink wins, then red. Solid saturated headers and tiles, pale tint behind cards, text readable in light and dark mode.
+- Text is 13px or larger, Thai, with no horizontal scroll at 680px.
+
+The chat text under the widget is one or two lines: how many tasks wait for the owner, and the mismatch count when there are any. It does not repeat the widget.
+
+### Box art
 
 The board is the reply. Stages with tasks only, as columns read left to right in stage order, so the flow from not-yet-in-the-Loop to merged runs across the screen. At most 3 columns per row; a fourth non-empty stage starts a new row of columns below. Each column is 34 cells wide; pad by display width (Thai vowel and tone marks take no cell). One task is one block of lines in its column with no blank line between tasks: the key and repo on the first line, then base (`base <branch>`), MR and note, next and session as lines indented by two spaces, skipping lines with no value. The base line shows the branch the task was cut from and merges into: the repo's base or an `epic/` branch; a task with no `base=` shows none. Shorten a long topic or title to fit, never widen the column.
 

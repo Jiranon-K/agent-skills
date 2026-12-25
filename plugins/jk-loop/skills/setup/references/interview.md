@@ -82,14 +82,15 @@ When there is only one product, delete the half of the sentence that speaks of t
 
 ## terminal
 
-Ask first, and only then look at the rest: in which terminal should the Loop open its sessions? Offer what this machine has: `orca` (desktop and phone, the default), `kitty` (macOS, Linux), `ghostty` (macOS), `foot` (Linux with Wayland). Say what each costs:
+Ask first, and only then look at the rest: in which terminal should the Loop open its sessions? Offer what this machine has: `claude-app` (the Code tab of the Claude desktop app), `orca` (desktop and phone, the default), `kitty` (macOS, Linux), `ghostty` (macOS), `foot` (Linux with Wayland). Say what each costs:
 
+- `claude-app` shows every session in the app's sidebar. A script cannot open one there, so the Claude session that ran `/jk-loop:start` opens them and must stay in the app. The owner opens each repo's folder in the app once. The app has no deny list per session, so the hook `loop-app-guard` refuses the forbidden calls: after a yes, add it to `PreToolUse` in `~/.claude/settings.json` with the matcher `*` and the command `"$HOME/.claude/hooks/loop-app-guard"`.
 - `orca` shows every session and its state in one sidebar and on the phone. The app must be installed.
 - `kitty` opens one Loop window with a tab per session. The Loop starts its own kitty with remote control on a private socket; the owner's `kitty.conf` is not changed.
 - `ghostty` opens one Loop window with a tab per session over AppleScript. macOS asks once whether the Loop may control Ghostty; the owner answers.
 - `foot` has no tabs, so it is a window per session, and it cannot show a note on the window title.
 
-Outside Orca a session lives only as long as its tab: closing the tab or quitting the terminal stops it and frees its memory (about 450 MB each). The next run opens a `working` task again in a new tab with `claude --resume`; `/jk-loop:start stop` keeps it closed. Without a screen nothing opens, and the run fails and says so.
+In a terminal other than Orca a session lives only as long as its tab: closing the tab or quitting the terminal stops it and frees its memory (about 450 MB each). The next run opens a `working` task again in a new tab with `claude --resume`; `/jk-loop:start stop` keeps it closed. Without a screen nothing opens, and the run fails and says so.
 
 | Target | Look up | What to do |
 |---|---|---|

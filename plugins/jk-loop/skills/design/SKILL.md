@@ -1,6 +1,6 @@
 ---
 name: design
-description: Designer of the Loop Engineering system. Runs in its own Claude Code session, in a terminal tab (Orca, or the terminal `LOOP_TERMINAL` names) in a repo's main checkout, read-only, and turns one agent-routed Workspace task into a design package (a proposed spec plus an architect sketch chosen from competing candidates) for review. Started by ~/loop/bin/loop-run.sh; usage `/jk-loop:design TASK_KEY REPO_KEY RISK`.
+description: Designer of the Loop Engineering system. Runs in its own Claude Code session, in the Claude app or a terminal tab (`LOOP_TERMINAL` says which), read-only in the repo, and turns one agent-routed Workspace task into a design package (a proposed spec plus an architect sketch chosen from competing candidates) for review. Started by ~/loop/bin/loop-run.sh; usage `/jk-loop:design TASK_KEY REPO_KEY RISK`.
 ---
 
 # Loop Designer

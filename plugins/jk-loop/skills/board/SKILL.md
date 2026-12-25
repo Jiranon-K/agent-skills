@@ -63,7 +63,7 @@ Stage 8 sub-state, in the card's `note`, from the MR:
 - no label `needs:human-verify` and `loop-state` has no `rota=yes` → `อนุมัติแล้ว ติดด่าน`, with the reason `~/loop/bin/loop-watch <task>` prints, and next is what that reason asks for: the owner ran `/jk-loop:merge-approved` and a gate refused.
 - no label `needs:human-verify`, `loop-state` has `rota=yes`, the repo is in `LOOP_ROTA_REPOS` and the MR's target branch is the repo's base (`loop-state repo <repo>`) → stage 8b, never stage 8: the owner has verified it and the merge rota merges it. An MR that is already `merged` while `loop-state` is still `mr-open` is not in stage 8 or 8b: it goes to stage 9 and gets its mismatch line. A rota repo's MR with the label is still ★ with next `/jk-loop:merge-approved <task>`.
 
-A session never decides a stage. A live session whose `name` names the task becomes the card's `session`: `<role> <state>` (`worker done`), opened from its tab (the Orca sidebar, or the Loop window of the terminal that `~/loop/bin/loop-orca terminal` names).
+A session never decides a stage. A live session whose `name` names the task becomes the card's `session`: `<role> <state>` (`worker done`), opened from its tab (the sidebar of the Claude app or Orca, or the Loop window of the terminal that `~/loop/bin/loop-orca terminal` names). With `claude-app`, a session with `opened` false is only a request: write `รอเปิด` and the next command `/jk-loop:start open`.
 
 ## 3. Find disagreements
 

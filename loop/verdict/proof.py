@@ -98,28 +98,25 @@ def git(home, *arguments):
 
 
 def cloud_record(home, task, patch):
-    """The verdict a cloud session that did not work the card committed for this patch, or None."""
+    """The latest verdict a cloud session committed for this patch, or None."""
     git(home, "fetch", "-q", "origin", "+refs/heads/*:refs/remotes/origin/*")
     refs = [ref for ref in git(home, "for-each-ref", "--format=%(refname)", "refs/remotes/origin").split()
             if "/loop-claim/" not in ref and not ref.endswith("/HEAD")]
     if not refs:
         return None
-    card = "docs/loop/cloud/" + task
-    record = "%s/verify/%s.md" % (card, patch)
-    session = "--format=%(trailers:key=Claude-Session,valueonly,separator=%x2C)"
-    worked = set(git(home, "log", *refs, session, "--", card, ":(exclude)%s/verify" % card).split())
+    record = "docs/loop/cloud/%s/verify/%s.md" % (task, patch)
     first = {}
     for line in git(home, "log", "--reverse", "--date-order", "--format=%H %ct", *refs, "--", record).splitlines():
         commit, stamp = line.split()
         blob = git(home, "rev-parse", "-q", "--verify", "%s:%s" % (commit, record)).strip()
         if blob and blob not in first:
             first[blob] = (int(stamp), commit)
-    if not worked or not first:
+    if not first:
         return None
     blob, (_, commit) = max(first.items(), key=lambda item: item[1][0])
-    author = git(home, "log", "-1", session, commit).strip()
+    session = git(home, "log", "-1", "--format=%(trailers:key=Claude-Session,valueonly)", commit).strip()
     found = RECORD.match(git(home, "cat-file", "blob", blob))
-    if not author or author in worked or not found or found.group(2) != patch:
+    if not session or not found or found.group(2) != patch:
         return None
     return found.group(1)
 

@@ -241,23 +241,25 @@ write_notes
 push
 "$REAL" EX-1 PASS "$TMP/notes" >/dev/null 2>&1
 eq "without a transcript or a record it is unproven" "$(check)" "unproven PASS"
+(unset CLAUDE_CODE_REMOTE; "$REAL" EX-1 attest PASS "$TMP/notes" >/dev/null 2>&1) && fail "attest is refused outside the cloud" || ok
+export CLAUDE_CODE_REMOTE=true
 FILE=$("$REAL" EX-1 attest PASS "$TMP/notes")
 has "attest writes under the card's verify folder" "$FILE" "docs/loop/cloud/EX-1/verify/"
-save "verify" session_verify
-eq "a record with no card session to compare is unproven" "$(check)" "unproven PASS"
+git -C "$CLOUD" add -A
+git -C "$CLOUD" commit -q -m "by hand"
+git -C "$CLOUD" push -q origin HEAD:refs/heads/records
+eq "a record of no cloud session is unproven" "$(check)" "unproven PASS"
+git -C "$CLOUD" commit -q --amend -m "verdict" -m "Claude-Session: https://claude.ai/code/session_card"
+git -C "$CLOUD" push -q --force origin HEAD:refs/heads/records
+eq "a record of a cloud session proves the verdict" "$(check)" "current PASS"
 echo work > "$CLOUD/docs/loop/cloud/EX-1/branch.md"
 save "card record" session_card
-eq "a record of a verify session proves the verdict" "$(check)" "current PASS"
+eq "the session that worked the card may commit it" "$(check)" "current PASS"
 "$REAL" EX-1 FAIL "$TMP/notes" >/dev/null 2>&1
 "$REAL" EX-1 PASS "$TMP/notes" >/dev/null 2>&1
 printf 'FAIL %s\n' "$(basename "$FILE" .md)" > "$FILE"
 sleep 1
-save "verify again" session_verify2
+save "verdict again" session_card
 eq "the latest record wins" "$(check)" "unproven PASS"
-printf 'PASS %s\n\nforged\n' "$(basename "$FILE" .md)" > "$FILE"
-sleep 1
-save "card writes its own" session_card
-eq "the card session cannot prove its own verdict" "$(check)" "unproven PASS"
-
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

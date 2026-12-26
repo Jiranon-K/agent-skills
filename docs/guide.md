@@ -111,7 +111,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 | `loop-state` | Each task's status, worktree path, session id, verdict and base branch |
 | `loop-spec` | Design status, approval, and the decision log |
 | `loop-ask` | One read-only question to a model from another vendor |
-| `loop-heavy` | One heavy command at a time across Workers; logs wait and run seconds to `state/heavy.tsv`. `--once` reuses a recorded pass of the same command on the same committed files |
+| `loop-heavy` | One heavy command at a time across Workers; logs wait and run seconds to `state/heavy.tsv`. `--once` reuses a recorded pass of the same command on the same committed files; `LOOP_RECORDS_<repo>` names record files that do not count |
 | `loop-e2e` | Lends the one e2e port to one browser run: serve, log in, run, stop; logs to `state/e2e.tsv` |
 | `loop-timing` | Where a Worker spent its time, by phase, from its transcripts |
 | `loop-push` | The only push a Worker can do |

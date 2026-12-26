@@ -20,6 +20,8 @@ loop-e2e lends the one e2e port to one browser run at a time.
 
   loop-e2e <task> [--serve <dir>] <command...>
   loop-e2e <task> [--serve <dir>] --hold [<seconds>]   serve and log in nothing; hold the port for a Playwright MCP walk
+  loop-e2e <task> --base <dir> <command...>           the same as --serve, for the base ref's code, where checks are meant to
+                                                      fail: a wait for a missing element ends after 5 seconds
   loop-e2e <task> --release                           end that task's hold
 
 It waits for the port's lock, serves <dir> (default: the task's worktree) with the repo's dev command,
@@ -30,6 +32,8 @@ busy, 70 when the server does not come up.
 
 Config, per repo key (from loop-state): LOOP_DEV_<repo> serves, LOOP_E2E_LOGIN_<repo> logs in,
 LOOP_E2E_ENV_<repo> holds the assignments the login and the command run with. LOOP_E2E_PORT (4200).
+--base gives `playwright test -c <config>` a copy of that config with short waits, no video and no trace. Another command
+reads LOOP_WAIT_MS and sets its own waits from it. LOOP_E2E_BASE_WAIT (5000) and LOOP_E2E_BASE_TEST (30000) are in ms.
 Each run appends to state/e2e.tsv: time, task, seconds waited, seconds run, exit code, command.
 USAGE
   exit 2
@@ -88,14 +92,53 @@ hold() {
   rm -f "$RELEASE"
 }
 
+base_config() {
+  local real="$1"
+  case "$real" in /*) ;; *) real="$PWD/$real" ;; esac
+  [ -f "$real" ] || die "no Playwright config at '$real'"
+  cat > "$BASE_CONFIG" <<CONFIG
+import { dirname, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const real = $(python3 -I -c 'import json, sys; print(json.dumps(sys.argv[1]))' "$real");
+const loaded = (await import(pathToFileURL(real).href)).default;
+const config = loaded.default ?? loaded;
+const here = dirname(real);
+const wait = Number(process.env.LOOP_WAIT_MS);
+const quick = { actionTimeout: wait, video: "off", trace: "off" };
+const testDir = resolve(here, config.testDir ?? ".");
+
+export default {
+    ...config,
+    testDir,
+    outputDir: $(python3 -I -c 'import json, sys; print(json.dumps(sys.argv[1]))' "$STATE_DIR/e2e-base-$TASK-out"),
+    reporter: [["list"]],
+    retries: 0,
+    timeout: $BASE_TEST,
+    expect: { ...config.expect, timeout: wait },
+    use: { ...config.use, ...quick },
+    projects: config.projects?.map((project) => ({
+        ...project,
+        testDir: project.testDir ? resolve(here, project.testDir) : testDir,
+        retries: 0,
+        timeout: $BASE_TEST,
+        expect: { ...project.expect, timeout: wait },
+        use: { ...project.use, ...quick },
+    })),
+};
+CONFIG
+}
+
 [ $# -ge 2 ] || usage
 TASK="$1"
 shift
 RELEASE="$STATE_DIR/e2e-release-$TASK"
 [ "$1" = "--release" ] && release
 SERVE_DIR=""
-if [ "$1" = "--serve" ]; then
+BASE_RUN=""
+if [ "$1" = "--serve" ] || [ "$1" = "--base" ]; then
   [ $# -ge 3 ] || usage
+  [ "$1" = "--base" ] && BASE_RUN=1
   SERVE_DIR="$2"
   shift 2
 fi
@@ -118,6 +161,28 @@ WORKTREE="$("$LOOP_DIR/bin/loop-state" path "$REPO" "$TASK" 2>/dev/null)"
 [ -d "$SERVE_DIR" ] || die "nothing to serve at '$SERVE_DIR'"
 [ -d "$WORKTREE" ] || WORKTREE="$SERVE_DIR"
 mkdir -p "$STATE_DIR"
+
+if [ -n "$BASE_RUN" ]; then
+  BASE_TEST="${LOOP_E2E_BASE_TEST:-30000}"
+  BASE_CONFIG="$STATE_DIR/e2e-base-$TASK.config.mjs"
+  export LOOP_WAIT_MS="${LOOP_E2E_BASE_WAIT:-5000}"
+  case "$LOOP_WAIT_MS$BASE_TEST" in *[!0-9]*) usage ;; esac
+  case " $* " in
+    *" playwright test "*)
+      previous=""
+      swapped=()
+      for arg in "$@"; do
+        case "$previous" in
+          -c|--config) base_config "$arg"; arg="$BASE_CONFIG" ;;
+          *) case "$arg" in --config=*) base_config "${arg#--config=}"; arg="--config=$BASE_CONFIG" ;; esac ;;
+        esac
+        previous="$arg"
+        swapped+=("$arg")
+      done
+      set -- "${swapped[@]}"
+      ;;
+  esac
+fi
 
 waited=0
 said=""

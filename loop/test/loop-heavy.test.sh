@@ -58,6 +58,31 @@ find "$LOOP_DIR/state/heavy-pass" -type f -exec touch -t 202001010000 {} +
 "$HEAVY" --once "$TMP/suite" >/dev/null 2>&1
 eq "an old pass runs again" "$(runs)" "10"
 
+echo "LOOP_RECORDS_web_app='^(features/[^/]+/progress/|docs/post-mortems/)'" > "$LOOP_DIR/config.sh"
+export LOOP_HEAVY_REPO=web-app
+"$HEAVY" --once "$TMP/suite" >/dev/null 2>&1
+before=$(runs)
+mkdir -p features/one/progress docs/post-mortems
+echo done > features/one/progress/run.md; echo why > docs/post-mortems/one.md
+git add .; git commit -qm record
+"$HEAVY" --once "$TMP/suite" >/dev/null 2>&1
+eq "a commit of record files only keeps the pass" "$(runs)" "$before"
+"$HEAVY" --once bash "$TMP/suite" >/dev/null 2>&1
+eq "bash in front of the same script is the same command" "$(runs)" "$before"
+echo plan > features/one/stories.md; git add .; git commit -qm stories
+"$HEAVY" --once "$TMP/suite" >/dev/null 2>&1
+eq "a file outside the pattern runs again" "$(runs)" "$((before + 1))"
+echo three > code; echo more >> features/one/progress/run.md; git commit -qam both
+"$HEAVY" --once "$TMP/suite" >/dev/null 2>&1
+eq "code beside a record runs again" "$(runs)" "$((before + 2))"
+echo late >> features/one/progress/run.md; git commit -qam late
+LOOP_HEAVY_REPO=other "$HEAVY" --once "$TMP/suite" >/dev/null 2>&1
+eq "a repo without the pattern counts every file" "$(runs)" "$((before + 3))"
+echo dirty >> features/one/progress/run.md
+"$HEAVY" --once "$TMP/suite" >/dev/null 2>&1
+eq "an uncommitted record is never shared" "$(runs)" "$((before + 4))"
+git checkout -q .
+
 mkdir "$TMP/bin"
 printf '#!/bin/sh\necho "CI=${CI:-unset}"\n' > "$TMP/bin/yarn"
 chmod +x "$TMP/bin/yarn"

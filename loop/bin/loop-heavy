@@ -7,7 +7,9 @@
 # Waits up to 60 minutes for the lock. A lock older than 90 minutes is stale and is taken over.
 set -u
 
-LOCK="${LOOP_DIR:-$HOME/loop}/state/heavy.lock"
+LOOP_DIR="${LOOP_DIR:-$HOME/loop}"
+[ -f "$LOOP_DIR/config.sh" ] && . "$LOOP_DIR/config.sh"
+LOCK="$LOOP_DIR/state/heavy.lock"
 usage() {
   cat >&2 <<'USAGE'
   loop-heavy <command> [args...]          run it while holding the lock
@@ -15,6 +17,9 @@ usage() {
                                           same committed files in the last 12 hours, print that result instead
   LOOP_PYTEST_WORKERS_<repo>=<n> in config.sh: ./init.sh of that repo runs its pytest in <n> processes.
   pytest-xdist lives in the Loop's folder, so the repo and its .venv stay as they are.
+
+LOOP_RECORDS_<repo> in config.sh is a pattern of record files that no suite of that repo reads. A commit that changes
+only those keeps the pass.
 
 In a cloud session `yarn test` runs with CI=true, the way GitLab runs it.
 USAGE
@@ -27,15 +32,33 @@ ONCE=0
 [ "${CLAUDE_CODE_REMOTE:-}" = true ] && [ "$1 ${2:-}" = "yarn test" ] && export CI=true
 mkdir -p "$(dirname "$LOCK")"
 
+records_pattern() {
+  local repo
+  repo="${LOOP_HEAVY_REPO:-$("$LOOP_DIR/bin/loop-state" get "$(basename "$PWD")" repo 2>/dev/null)}"
+  [ -n "$repo" ] || return 0
+  eval "printf '%s' \"\${LOOP_RECORDS_$(printf '%s' "$repo" | tr -c 'A-Za-z0-9' '_'):-}\""
+}
+suite_files() {
+  local records
+  records=$(records_pattern)
+  if [ -z "$records" ]; then
+    git rev-parse --verify -q 'HEAD^{tree}'
+    return
+  fi
+  git rev-parse --verify -q 'HEAD^{tree}' >/dev/null || return 1
+  git -c core.quotePath=false ls-tree -r --full-tree HEAD |
+    RECORDS="$records" awk -F'\t' '$2 !~ ENVIRON["RECORDS"]' | git hash-object --stdin
+}
 pass_file() {
   local tree changes
-  tree=$(git rev-parse --verify -q 'HEAD^{tree}') || return 1
+  [ "$1" = bash ] && [ -x "${2:-}" ] && shift
+  tree=$(suite_files) || return 1
   changes=$(git status --porcelain) && [ -z "$changes" ] || return 1
   echo "$PASSES/$(printf '%s\n' "$PWD" "$tree" "$@" | git hash-object --stdin)"
 }
 reuse_pass() {
   [ -n "$PASS_FILE" ] && [ -n "$(find "$PASS_FILE" -mmin -720 2>/dev/null)" ] || return 1
-  echo "loop-heavy: $* already passed on tree $(git rev-parse --short 'HEAD^{tree}'), not run again. Its last lines:"
+  echo "loop-heavy: $* already passed on tree $(git rev-parse --short 'HEAD^{tree}'), not run again (record files not counted). Its last lines:"
   tail -n 40 "$PASS_FILE"
   printf '%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$(basename "$PWD")" "$*" >> "$(dirname "$LOCK")/heavy-reused.tsv"
 }

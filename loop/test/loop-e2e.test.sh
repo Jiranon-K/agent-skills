@@ -111,5 +111,34 @@ eq "a hold ends by itself after its seconds" "$(code "$E2E" EX-3 --serve "$TMP/a
 eq "a timed-out hold stops the server" "$(port_busy)" "free"
 eq "a hold with a bad time is a usage error" "$(code "$E2E" EX-3 --serve "$TMP/a" --hold soon)" "2"
 
+mkdir -p "$TMP/bin" "$TMP/app/pw"
+cat > "$TMP/bin/yarn" <<'YARN'
+#!/bin/bash
+while [ $# -gt 0 ]; do
+  case "$1" in -c|--config) config="$2"; shift ;; --config=*) config="${1#--config=}" ;; esac
+  shift
+done
+exec node --input-type=module -e '
+  const { default: c } = await import(process.argv[1]);
+  const p = c.projects[0];
+  console.log([c.testDir, p.testDir, p.expect.timeout, p.use.actionTimeout, p.use.baseURL, c.retries, c.timeout].join(" "));
+' "file://$config"
+YARN
+chmod +x "$TMP/bin/yarn"
+cat > "$TMP/app/pw/pw.config.mjs" <<'CONFIG'
+export default {
+  testDir: "./tests", retries: 2, timeout: 120000, expect: { timeout: 15000 }, use: { actionTimeout: 20000 },
+  projects: [{ name: "chromium", use: { baseURL: "http://app" } }],
+};
+CONFIG
+base_run() { (cd "$TMP/app" && PATH="$TMP/bin:$PATH" "$E2E" EX-4 --base "$TMP/b" "$@"); }
+quick="$TMP/app/pw/tests $TMP/app/pw/tests 5000 5000 http://app 0 30000"
+eq "--base shortens the waits of the repo's Playwright config" "$(base_run yarn playwright test -c pw/pw.config.mjs a.spec.ts)" "$quick"
+eq "--base reads --config= too" "$(base_run yarn playwright test --config=pw/pw.config.mjs)" "$quick"
+eq "--base serves the folder and gives other commands the wait" "$(base_run sh -c "$FETCH; echo \$LOOP_WAIT_MS")" "$(printf 'site-b\n5000')"
+eq "--base with a missing config stops" "$(code base_run yarn playwright test -c none.ts)" "1"
+eq "a missing config leaves the port free" "$(lock_state)" "free"
+eq "--serve leaves the waits alone" "$("$E2E" EX-4 --serve "$TMP/a" sh -c 'echo "${LOOP_WAIT_MS:-none}"')" "none"
+
 echo "loop-e2e: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

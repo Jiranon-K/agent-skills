@@ -23,6 +23,7 @@ LOOP_MR_SECTIONS='Env=(^|/)(\.env\.example|env-contract\.yaml)$ Schema=^db/schem
 LOOP_REVIEW_WINDOWS="11:30 16:30"
 LOOP_GLAB_REPO_project_b_web="git.example.com/project-b/project-b-web"
 LOOP_DEV_web_app="yarn start"
+LOOP_RECORDS_web_app='^(features/[^/]+/progress/|docs/post-mortems/)'
 LOOP_E2E_ENV_web_app="BASE_URL=http://localhost:4200 PW_HEADLESS=1"
 LOOP_E2E_LOGIN_web_app="yarn playwright test --project=setup --trace=off"
 LOOP_PLAYWRIGHT="$HOME/Home/project-a/web-app"

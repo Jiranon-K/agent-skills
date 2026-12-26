@@ -66,5 +66,25 @@ eq "yarn test in a cloud session runs with CI=true" "$(ci true test)" "CI=true"
 eq "yarn test on a machine of one's own keeps CI" "$(ci "" test)" "CI=unset"
 eq "another yarn command keeps CI" "$(ci true lint)" "CI=unset"
 
+printf '#!/bin/bash\necho "${PYTEST_ADDOPTS:-none} ${PYTHONPATH:-none}"\n' > init.sh
+chmod +x init.sh
+printf '#!/bin/bash\necho "$*" >> "%s/pip"\nexit "${PIP_EXIT:-0}"\n' "$TMP" > "$TMP/bin/python3"
+chmod +x "$TMP/bin/python3"
+export PATH="$TMP/bin:$PATH"
+unset PYTEST_ADDOPTS PYTHONPATH
+eq "a repo with no workers set runs as before" "$("$HEAVY" ./init.sh)" "none none"
+echo 'LOOP_PYTEST_WORKERS_my_repo=4' > "$LOOP_DIR/config.sh"
+eq "the workers of another repo do not count" "$("$HEAVY" ./init.sh)" "none none"
+echo 'LOOP_PYTEST_WORKERS_repo=4' > "$LOOP_DIR/config.sh"
+eq "a failed install still runs the suite, in one process" "$(PIP_EXIT=1 "$HEAVY" ./init.sh 2>/dev/null)" "none none"
+eq "init.sh gets the workers and the plugin folder" "$("$HEAVY" ./init.sh)" "-n 4 $LOOP_DIR/pytest-xdist"
+"$HEAVY" ./init.sh >/dev/null
+eq "the plugin is installed once" "$(wc -l < "$TMP/pip" | tr -d ' ')" "2"
+eq "options that are already set stay" "$(PYTEST_ADDOPTS=-x "$HEAVY" ./init.sh)" "-x -n 4 $LOOP_DIR/pytest-xdist"
+eq "a suite that shares one database stays in one process" "$("$HEAVY" sh -c 'echo "${PYTEST_ADDOPTS:-none}"' tests/db)" "none"
+git add -A; git commit -qm init
+git worktree add -q "$TMP/EX-1"
+eq "a worktree counts as its repo" "$(cd "$TMP/EX-1" && "$HEAVY" ./init.sh)" "-n 4 $LOOP_DIR/pytest-xdist"
+
 echo "loop-heavy: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

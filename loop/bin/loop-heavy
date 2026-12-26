@@ -13,6 +13,8 @@ usage() {
   loop-heavy <command> [args...]          run it while holding the lock
   loop-heavy --once <command> [args...]   the same, but when that command already passed in this folder on the
                                           same committed files in the last 12 hours, print that result instead
+  LOOP_PYTEST_WORKERS_<repo>=<n> in config.sh: ./init.sh of that repo runs its pytest in <n> processes.
+  pytest-xdist lives in the Loop's folder, so the repo and its .venv stay as they are.
 
 In a cloud session `yarn test` runs with CI=true, the way GitLab runs it.
 USAGE
@@ -38,6 +40,27 @@ reuse_pass() {
   printf '%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$(basename "$PWD")" "$*" >> "$(dirname "$LOCK")/heavy-reused.tsv"
 }
 
+parallel_pytest() {
+  local loop common workers plugins fresh
+  [ "$1" = ./init.sh ] || return 0
+  loop=$(cd "$(dirname "$LOCK")/.." && pwd)
+  common=$(cd "$(git rev-parse --git-common-dir 2>/dev/null || echo .)" && pwd)
+  workers="LOOP_PYTEST_WORKERS_$(basename "$(dirname "$common")" | tr -c 'A-Za-z0-9\n' '_')"
+  workers=$([ -f "$loop/config.sh" ] && . "$loop/config.sh"; echo "${!workers:-}")
+  [ -n "$workers" ] || return 0
+  plugins="$loop/pytest-xdist"
+  if [ ! -d "$plugins" ]; then
+    fresh=$(mktemp -d "$loop/state/xdist.XXXXXX")
+    if ! python3 -m pip install -q --no-deps --target "$fresh" pytest-xdist==3.9.0 execnet==2.1.2 >&2; then
+      rm -rf "$fresh"
+      echo "loop-heavy: could not install pytest-xdist, so pytest runs in one process" >&2
+      return 0
+    fi
+    mv "$fresh" "$plugins"
+  fi
+  export PYTHONPATH="$plugins${PYTHONPATH:+:$PYTHONPATH}" PYTEST_ADDOPTS="${PYTEST_ADDOPTS:+$PYTEST_ADDOPTS }-n $workers"
+}
+
 PASS_FILE=""
 if [ "$ONCE" = 1 ]; then
   PASS_FILE=$(pass_file "$@") || echo "loop-heavy: uncommitted files or no git here, so this result is not shared" >&2
@@ -59,6 +82,7 @@ trap 'rmdir "$LOCK" 2>/dev/null' EXIT INT TERM
 
 reuse_pass "$@" && exit 0
 
+parallel_pytest "$@"
 started=$(date +%s)
 if [ -n "$PASS_FILE" ]; then
   mkdir -p "$PASSES"

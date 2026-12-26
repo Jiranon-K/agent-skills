@@ -58,5 +58,13 @@ find "$LOOP_DIR/state/heavy-pass" -type f -exec touch -t 202001010000 {} +
 "$HEAVY" --once "$TMP/suite" >/dev/null 2>&1
 eq "an old pass runs again" "$(runs)" "10"
 
+mkdir "$TMP/bin"
+printf '#!/bin/sh\necho "CI=${CI:-unset}"\n' > "$TMP/bin/yarn"
+chmod +x "$TMP/bin/yarn"
+ci() { env -u CI PATH="$TMP/bin:$PATH" CLAUDE_CODE_REMOTE="$1" "$HEAVY" yarn "$2"; }
+eq "yarn test in a cloud session runs with CI=true" "$(ci true test)" "CI=true"
+eq "yarn test on a machine of one's own keeps CI" "$(ci "" test)" "CI=unset"
+eq "another yarn command keeps CI" "$(ci true lint)" "CI=unset"
+
 echo "loop-heavy: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

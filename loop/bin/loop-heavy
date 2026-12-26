@@ -13,6 +13,8 @@ usage() {
   loop-heavy <command> [args...]          run it while holding the lock
   loop-heavy --once <command> [args...]   the same, but when that command already passed in this folder on the
                                           same committed files in the last 12 hours, print that result instead
+
+In a cloud session `yarn test` runs with CI=true, the way GitLab runs it.
 USAGE
   exit 2
 }
@@ -20,6 +22,7 @@ PASSES="$(dirname "$LOCK")/heavy-pass"
 ONCE=0
 [ "${1:-}" = --once ] && { ONCE=1; shift; }
 [ $# -gt 0 ] || { usage; }
+[ "${CLAUDE_CODE_REMOTE:-}" = true ] && [ "$1 ${2:-}" = "yarn test" ] && export CI=true
 mkdir -p "$(dirname "$LOCK")"
 
 pass_file() {

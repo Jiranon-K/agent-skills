@@ -9,7 +9,7 @@ cleanup() {
   rm -rf "$TMP"
 }
 trap cleanup EXIT
-export LOOP_DIR="$TMP/loop" LOOP_E2E_REPO=app LOOP_E2E_POLL=1 LOOP_E2E_BOOT=30
+export LOOP_DIR="$TMP/loop" LOOP_E2E_REPO=app LOOP_E2E_POLL=1 LOOP_E2E_BOOT=30 LOOP_E2E_SETTLE=0
 export LOOP_E2E_PORT=$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 E2E="$REPO/loop/bin/loop-e2e"
 LOCK="$LOOP_DIR/state/e2e.lock"
@@ -90,6 +90,30 @@ eq "the login runs before the command, against the served port" "$(LOOP_E2E_LOGI
 eq "the login gets the repo's environment" "$(LOOP_E2E_ENV_app='SITE=local' LOOP_E2E_LOGIN_app='echo $SITE > env.txt' "$E2E" EX-1 --serve "$TMP/a" cat "$TMP/a/env.txt")" "local"
 eq "a failed login stops the run" "$(LOOP_E2E_LOGIN_app='exit 1' code "$E2E" EX-1 --serve "$TMP/a" true)" "1"
 eq "a failed login stops the server" "$(port_busy)" "free"
+cat > "$TMP/slow.py" <<'PY'
+import http.server
+import sys
+import time
+
+started = time.time()
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if 1 < time.time() - started < 5:
+            time.sleep(5 - (time.time() - started))
+        super().do_GET()
+
+    def log_message(self, *arguments):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler)
+print("Compiled successfully.", flush=True)
+server.serve_forever()
+PY
+eq "a server that hangs after its first compile is waited for" "$(LOOP_E2E_SETTLE=3 LOOP_E2E_SERVE="python3 -I $TMP/slow.py $LOOP_E2E_PORT" "$E2E" EX-1 --serve "$TMP/a" curl -s -m 1 "http://localhost:$LOOP_E2E_PORT/marker.txt")" "site-a"
+
 eq "a server that fails to compile exits 70" "$(LOOP_E2E_SERVE='echo Failed to compile; sleep 30' code "$E2E" EX-1 --serve "$TMP/a" true)" "70"
 eq "a failed compile frees the lock" "$(lock_state)" "free"
 eq "a run with no task and command is a usage error" "$(code "$E2E" EX-1)" "2"

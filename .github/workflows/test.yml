@@ -1,10 +1,10 @@
 name: test
 on:
   pull_request:
-    paths: [loop/**, plugins/**, scripts/**, .github/workflows/test.yml]
+    paths: [loop/**, plugins/**, scripts/**, skills/**, .github/workflows/test.yml]
   push:
     branches: [main]
-    paths: [loop/**, plugins/**, scripts/**, .github/workflows/test.yml]
+    paths: [loop/**, plugins/**, scripts/**, skills/**, .github/workflows/test.yml]
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true

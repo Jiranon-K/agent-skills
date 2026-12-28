@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+SKILL = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+TEMPLATES = os.path.join(SKILL, "templates")
+FOLDER = os.environ.get("ACCOUNT_MOVE_DIR") or os.path.expanduser("~/.claude/account-move")
+FILES = ("checklist.md", "prompts.md", "inventory.md")
+CLIPBOARDS = (("pbcopy",), ("wl-copy",), ("xclip", "-selection", "clipboard"), ("clip.exe",))
+STEP = re.compile(r"^## (\d+)\. (.+)$")
+BOX = re.compile(r"^- \[([ x])\] (.+)$")
+OWNED = re.compile(r"^(\S+) · \*\*(.+?)\*\*")
+PROMPT = re.compile(r"^## (\S+)\n(.*?)(?=^## \S+\n\n- step: |\Z)", re.M | re.S)
+PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
+
+
+def read(name):
+    try:
+        with open(os.path.join(FOLDER, name), encoding="utf-8") as text:
+            return text.read()
+    except FileNotFoundError:
+        sys.exit(f"account-move: no {name} in {FOLDER}, run 'account-move init' first")
+
+
+def init():
+    os.makedirs(FOLDER, mode=0o700, exist_ok=True)
+    for name in FILES:
+        path = os.path.join(FOLDER, name)
+        if os.path.exists(path):
+            print(f"keep  {path}")
+            continue
+        shutil.copyfile(os.path.join(TEMPLATES, name), path)
+        print(f"new   {path}")
+
+
+def placeholders():
+    return sorted({name for file in FILES for name in PLACEHOLDER.findall(read(file))})
+
+
+def boxes():
+    step, number, found = None, 0, []
+    for index, line in enumerate(read("checklist.md").splitlines()):
+        heading, box = STEP.match(line), BOX.match(line)
+        if heading:
+            step, number = heading.groups(), 0
+        elif line.startswith("## "):
+            step = None
+        elif box and step:
+            number += 1
+            found.append({"id": f"{step[0]}.{number}", "step": step, "line": index, "done": box.group(1) == "x", "text": box.group(2)})
+    return found
+
+
+def prompts():
+    found = []
+    for name, body in PROMPT.findall(read("prompts.md")):
+        fields = dict(re.findall(r"^- (step|where|title): (.+)$", body, re.M))
+        fence = re.search(r"^```text\n(.*?)\n```$", body, re.M | re.S)
+        if len(fields) < 3 or not fence:
+            sys.exit(f"account-move: the prompt '{name}' needs step, where, title and a text block")
+        found.append({"name": name, **fields, "body": fence.group(1)})
+    return found
+
+
+def prompt_text(wanted):
+    known = {prompt["name"]: prompt["body"] for prompt in prompts()}
+    if wanted not in known:
+        sys.exit(f"account-move: no prompt {wanted}, take one of: {', '.join(known)}")
+    return known[wanted]
+
+
+def copy(name):
+    text = prompt_text(name)
+    command = next((command for command in CLIPBOARDS if shutil.which(command[0])), None)
+    if not command:
+        sys.exit(f"account-move: no clipboard tool here, use 'account-move show {name}'")
+    subprocess.run(command, input=text, text=True, check=True)
+    print(f"{name} is on the clipboard, {len(text)} characters")
+
+
+def status():
+    found = boxes()
+    steps = {}
+    for box in found:
+        steps.setdefault(box["step"], []).append(box)
+    for (number, title), group in steps.items():
+        print(f"{number}. {title}: {sum(box['done'] for box in group)}/{len(group)}")
+    if placeholders():
+        print(f"\nto fill in {FOLDER}: {', '.join(placeholders())}")
+    waiting = [box for box in found if not box["done"]]
+    if not waiting:
+        print("\nevery box is ticked")
+        return
+    current = waiting[0]["step"]
+    print(f"\nnext, in step {current[0]}:")
+    for box in waiting:
+        if box["step"] == current:
+            print(f"  {box['id']}  {box['text']}")
+    names = [prompt["name"] for prompt in prompts() if prompt["step"] == current[0]]
+    if names:
+        print(f"prompts: {', '.join(names)}")
+
+
+def widget(only):
+    if placeholders():
+        sys.exit(f"account-move: fill these in {FOLDER} first: {', '.join(placeholders())}")
+    steps = {}
+    for box in boxes():
+        number, title = box["step"]
+        owned = OWNED.match(box["text"])
+        owner, name = owned.groups() if owned else ("", box["text"])
+        step = steps.setdefault(number, {"n": number, "t": title, "b": [], "p": []})
+        step["b"].append([box["id"], owner, name, int(box["done"])])
+    if only and only not in steps:
+        sys.exit(f"account-move: no step {only}")
+    for prompt in prompts():
+        if prompt["step"] not in steps:
+            sys.exit(f"account-move: the prompt '{prompt['name']}' names step {prompt['step']}, which has no box")
+        body = prompt["body"] if only in (None, prompt["step"]) else ""
+        steps[prompt["step"]]["p"].append([prompt["title"], prompt["where"], body])
+    data = json.dumps(list(steps.values()), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    with open(os.path.join(SKILL, "widget.html"), encoding="utf-8") as page:
+        print(page.read().replace("__STEPS__", data), end="")
+
+
+def tick(ids, done):
+    known = {box["id"]: box for box in boxes()}
+    unknown = [wanted for wanted in ids if wanted not in known]
+    if unknown:
+        sys.exit(f"account-move: no box {', '.join(unknown)}")
+    lines = read("checklist.md").splitlines(keepends=True)
+    for wanted in ids:
+        box = known[wanted]
+        lines[box["line"]] = re.sub(r"^- \[[ x]\]", "- [x]" if done else "- [ ]", lines[box["line"]])
+        print(f"{wanted} {'done' if done else 'open'}: {box['text']}")
+    with open(os.path.join(FOLDER, "checklist.md"), "w", encoding="utf-8") as text:
+        text.writelines(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=f"Move a Claude setup to another account, from the checklist in {FOLDER}")
+    actions = parser.add_subparsers(dest="action")
+    actions.add_parser("init", help="copy the templates, keep what is there")
+    actions.add_parser("status", help="what is done and what comes next")
+    actions.add_parser("widget", help="print the checklist as a widget with the prompts").add_argument("step", nargs="?", help="carry the prompts of this step only")
+    for action in ("show", "copy"):
+        actions.add_parser(action, help=f"{action} a prompt").add_argument("name")
+    for action in ("done", "undo"):
+        actions.add_parser(action, help=f"mark boxes {action}").add_argument("ids", nargs="+", metavar="ID")
+    arguments = parser.parse_args()
+    if arguments.action == "init":
+        init()
+    elif arguments.action == "widget":
+        widget(arguments.step)
+    elif arguments.action == "show":
+        print(prompt_text(arguments.name))
+    elif arguments.action == "copy":
+        copy(arguments.name)
+    elif arguments.action in ("done", "undo"):
+        tick(arguments.ids, arguments.action == "done")
+    else:
+        status()
+
+
+main()

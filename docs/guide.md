@@ -91,7 +91,7 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 
 | Folder | Count | Holds |
 | :--- | :--- | :--- |
-| [skills/](../skills) | 5 | Skills in three buckets: productivity, design, personal |
+| [skills/](../skills) | 6 | Skills in three buckets: productivity, design, personal |
 | [plugins/jk-loop/](../plugins/jk-loop) | 18 | The `jk-loop` plugin: the Loop skills, called as `/jk-loop:<name>` |
 | [claude/agents/](../claude/agents) | 14 | Subagents, one folder per category |
 | [claude/rules/](../claude/rules) | 7 | Code style, testing, explanation style, worktree commands, and three pstack rules |
@@ -144,12 +144,13 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 
 Run the tests with `scripts/test.sh`, all at once, or `scripts/test.sh loop-spec loop-merge` for some. GitHub runs the same script on every pull request.
 
-### All 23 skills
+### All 24 skills
 
 | Bucket | Skill | What it does |
 | --- | --- | --- |
 | productivity | `team-context` | Interviews you and saves who is who per team |
 | productivity | `deslop` | Removes AI-generated slop from the branch's diff |
+| productivity | `account-move` | Moves your Claude setup to another account, with a clickable checklist and a prompt per step |
 | design | `ui-ux-pro-max` | Searches styles, palettes, fonts, and UX rules |
 | personal | `ui-inspire` | Researches UI patterns, then designs an original UI |
 | personal | `dev-challenge-generator` | Writes Frontend Mentor-style portfolio challenges |

@@ -1,0 +1,79 @@
+<style>
+.am summary{cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 0;font-size:15px;font-weight:500}
+.am details{border-top:0.5px solid var(--border)}
+.am .row{display:flex;align-items:flex-start;gap:10px;padding:5px 0;font-size:14px;cursor:pointer}
+.am .tag{font-size:12px;padding:1px 8px;border-radius:var(--radius);white-space:nowrap}
+.am .card{background:var(--bg-neutral);border-radius:var(--radius);padding:10px 12px;margin:8px 0}
+.am textarea{width:100%;height:150px;margin-top:8px;font-size:12px;font-family:var(--font-mono);box-sizing:border-box}
+.am .sub{font-size:12px;color:var(--text-secondary)}
+</style>
+<h2 class="sr-only">Checklist of the Claude account move by step, with a button to copy each prompt</h2>
+<div class="am" id="am">
+<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:12px">
+<span id="am-total" style="font-size:15px;font-weight:500;min-width:110px"></span>
+<div style="flex:1;min-width:120px;height:6px;background:var(--bg-neutral);border-radius:3px"><div id="am-bar" style="height:6px;border-radius:3px;background:var(--fill-accent);width:0"></div></div>
+<button id="am-save">Save ticks ↗</button>
+</div>
+<div id="am-note" class="sub" aria-live="polite" aria-atomic="true" style="min-height:18px"></div>
+<div id="am-steps"></div>
+</div>
+<script>
+const steps=__STEPS__;
+const color={Admin:'warning',Me:'accent',Claude:'success'};
+const el=(tag,props,...kids)=>{const node=Object.assign(document.createElement(tag),props);node.append(...kids);return node};
+const byId=id=>document.getElementById(id);
+const note=text=>{byId('am-note').textContent=text};
+const saved=new Map(steps.flatMap(s=>s.b.map(b=>[b[0],!!b[3]])));
+const now=new Map(saved);
+const counters=[];
+function refresh(){
+  const done=[...now.values()].filter(Boolean).length;
+  byId('am-total').textContent=`${done} of ${now.size} done`;
+  byId('am-bar').style.width=`${Math.round(done/now.size*100)}%`;
+  counters.forEach(update=>update());
+}
+async function copy(area){
+  area.hidden=false;
+  let ok=false;
+  try{await navigator.clipboard.writeText(area.value);ok=true}
+  catch{area.focus();area.select();try{ok=document.execCommand('copy')}catch{ok=false}}
+  if(!ok){area.focus();area.select()}
+  return ok;
+}
+function promptCard([title,where,body],step){
+  const area=el('textarea',{readOnly:true,value:body,hidden:true});
+  area.setAttribute('aria-label',title);
+  const button=el('button',{textContent:'Copy prompt'});
+  if(!body){button.textContent='Open prompt ↗';button.onclick=()=>sendPrompt(`/account-move widget ${step}`)}
+  else button.onclick=async()=>{
+    const ok=await copy(area);
+    button.textContent=ok?'Copied':'Selected';
+    note(ok?`Copied "${title}". Paste it in: ${where}`:'The text is selected. Press Cmd+C or Ctrl+C to copy it');
+    setTimeout(()=>{button.textContent='Copy prompt'},2500);
+  };
+  const text=el('div',{style:'flex:1;min-width:200px'},el('div',{textContent:title,style:'font-size:14px;font-weight:500'}),el('div',{className:'sub',textContent:'Paste in: '+where}));
+  return el('div',{className:'card'},el('div',{style:'display:flex;gap:10px;align-items:center;flex-wrap:wrap'},text,button),area);
+}
+function boxRow([id,owner,name]){
+  const input=el('input',{type:'checkbox',checked:now.get(id),style:'margin-top:4px'});
+  input.onchange=()=>{now.set(id,input.checked);refresh()};
+  const tone=color[owner];
+  const tag=el('span',{className:'tag',textContent:owner,style:tone?`background:var(--bg-${tone});color:var(--text-${tone})`:'color:var(--text-secondary)'});
+  return el('label',{className:'row'},input,el('span',{className:'sub',textContent:id,style:'min-width:30px;padding-top:2px'}),el('span',{textContent:name,style:'flex:1'}),tag);
+}
+const first=steps.find(s=>s.b.some(b=>!b[3]));
+steps.forEach(step=>{
+  const count=el('span',{className:'sub'});
+  counters.push(()=>{const done=step.b.filter(b=>now.get(b[0])).length;count.textContent=done===step.b.length?'Done':`${done}/${step.b.length}`});
+  const run=el('button',{textContent:'Let Claude do this step ↗',style:'margin:4px 0 12px'});
+  run.onclick=()=>sendPrompt(`/account-move ${step.n}`);
+  byId('am-steps').append(el('details',{open:step===first},el('summary',{},el('span',{textContent:`${step.n}. ${step.t}`,style:'flex:1'}),count),...step.b.map(boxRow),...step.p.map(prompt=>promptCard(prompt,step.n)),run));
+});
+byId('am-save').onclick=()=>{
+  const changed=want=>[...now].filter(([id,value])=>value===want&&saved.get(id)!==want).map(([id])=>id);
+  const done=changed(true),undo=changed(false);
+  if(!done.length&&!undo.length){note('No box has changed');return}
+  sendPrompt(['/account-move',done.length?`done ${done.join(' ')}`:'',undo.length?`undo ${undo.join(' ')}`:''].filter(Boolean).join(' '));
+};
+refresh();
+</script>

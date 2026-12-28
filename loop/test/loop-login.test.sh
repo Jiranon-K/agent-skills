@@ -95,17 +95,17 @@ const field = (name) => ({
   isVisible: async () => url.value.endsWith("/login"),
   waitFor: async (options) => { if (options && options.state === "hidden" && process.env.REFUSE) throw new Error("timeout"); },
   fill: async (value) => fs.appendFileSync(process.env.TYPED, value + "\n"),
-  press: async () => {},
+  press: async () => { if (process.env.REFUSE) answer(503, "POST", "https://api.example.com/login?token=secret"); },
   click: async () => { throw new Error("no prompt"); },
 });
 const mainFrame = { url: () => url.value };
 const listeners = [];
 const visit = (target) => { url.value = target; listeners.forEach((listener) => listener(mainFrame)); };
 const responseListeners = [];
-const answer = (status) => responseListeners.forEach((listener) => listener({
+const answer = (status, method = "GET", target = "https://api.example.com/bots?page=1") => responseListeners.forEach((listener) => listener({
   status: () => status,
-  url: () => "https://api.example.com/bots?page=1",
-  request: () => ({ method: () => "GET", resourceType: () => "xhr" }),
+  url: () => target,
+  request: () => ({ method: () => method, resourceType: () => "xhr", url: () => target }),
 }));
 const page = {
   on: (event, listener) => {
@@ -148,7 +148,7 @@ LOOP_LOGIN_app_shared="/login /home"
 LOOP_LOGIN_app_stg="/login /home"
 CONFIG
 OUT=$(REFUSE=1 "$LOGIN" session app-dev 2>&1); eq "a refused login exits 1" "$?" 1
-eq "a refused login says so" "$OUT" "loop-login: the site did not accept the account"
+eq "a refused login says so" "$OUT" "loop-login: the site did not accept the account (/login 503)"
 eq "a refused login saves nothing" "$(ls "$AUTH")" ""
 OUT=$("$LOGIN" session app-dev 2>&1); eq "session exits 0" "$?" 0
 eq "session says it logged in" "$OUT" "app-dev: logged in, session saved"

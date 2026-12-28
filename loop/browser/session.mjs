@@ -95,6 +95,16 @@ function trackRefusedCalls(page) {
   return refused;
 }
 
+function trackAnswers(page) {
+  const answers = [];
+  const note = (request, outcome) => {
+    if (['xhr', 'fetch'].includes(request.resourceType()) && request.method() === 'POST') answers.push(`${new URL(request.url()).pathname} ${outcome}`);
+  };
+  page.on('response', (response) => note(response.request(), response.status()));
+  page.on('requestfailed', (request) => note(request, 'failed'));
+  return answers;
+}
+
 async function homeOpens(page) {
   const refusedCalls = trackRefusedCalls(page);
   const response = await page.goto(origin + homePath, { timeout: 120_000 });
@@ -124,9 +134,10 @@ async function logIn(browser) {
   const username = page.locator('form input[type="email"]:visible, form input[type="text"]:visible, form input:not([type]):visible').first();
   await username.fill(readField('username'));
   await password.fill(readField('password'));
+  const answers = trackAnswers(page);
   await password.press('Enter');
   await password.waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => {
-    throw new Error('the site did not accept the account');
+    throw new Error(`the site did not accept the account (${answers.slice(0, 5).join(', ') || 'the form sent nothing'})`);
   });
   await page.getByText(/^later$/i).click({ timeout: 5_000 }).catch(() => undefined);
   await page.goto(origin + homePath);

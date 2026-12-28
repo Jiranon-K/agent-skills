@@ -63,6 +63,7 @@ write_notes
 calls() { [ -f "$CALLS" ] && cat "$CALLS"; }
 push() { git -C "$WORKTREE" push -q origin feat/ex-1; }
 
+eq "an unpushed task with no verdict has none" "$("$VERDICT" EX-1 check 2>/dev/null)" "none"
 echo dirty > "$WORKTREE/c.txt"
 "$VERDICT" EX-1 PASS "$TMP/notes" >/dev/null 2>&1 && fail "uncommitted changes are refused" || ok
 rm "$WORKTREE/c.txt"
@@ -261,5 +262,33 @@ printf 'FAIL %s\n' "$(basename "$FILE" .md)" > "$FILE"
 sleep 1
 save "verdict again" session_card
 eq "the latest record wins" "$(check)" "unproven PASS"
+forget() { "$STATE" set EX-1 mr-open verdict= verdict_patch= verdict_notes=; }
+judged() { printf '%s %s\n\n%s\n' "$1" "$(basename "$FILE" .md)" "$2" > "$FILE"; sleep 1; save "$2" session_card; }
+forget
+eq "with no verdict here the cloud's FAIL counts" "$(check)" "current FAIL"
+judged PASS+NOTES "judged again"
+eq "with no verdict here the cloud's PASS+NOTES counts" "$(check)" "current PASS+NOTES"
+"$STATE" set EX-1 mr-open verdict=PASS verdict_patch=0000000000000000000000000000000000000000
+eq "a stale verdict here gives way to the cloud's on the pushed patch" "$(check)" "current PASS+NOTES"
+"$STATE" set EX-1 mr-open verdict=FAIL "verdict_patch=$(basename "$FILE" .md)"
+eq "a FAIL recorded here on the pushed patch stays" "$(check)" "current FAIL"
+forget
+RESULT=FAIL write_notes; as loop-verifier EX-1 FAIL "$TMP/notes" >/dev/null 2>&1
+forget
+eq "a verifier that failed the patch here outranks the cloud" "$(check)" "none"
+rm -rf "$HOME/.claude"
+echo later >> "$WORKTREE/b.txt"
+git -C "$WORKTREE" commit -q -am "a change after the cloud judged"
+push
+eq "the cloud's verdict does not cover a later patch" "$(check)" "none"
+"$STATE" set EX-1 mr-open verdict=PASS "verdict_patch=$(basename "$FILE" .md)"
+eq "a verdict on an older patch stays stale" "$(check)" "stale PASS"
+write_notes
+FILE=$("$REAL" EX-1 attest PASS "$TMP/notes")
+git -C "$CLOUD" add -A
+git -C "$CLOUD" commit -q -m "by hand"
+git -C "$CLOUD" push -q origin HEAD:refs/heads/records
+forget
+eq "a record of no cloud session gives no verdict" "$(check)" "none"
 echo "pass $PASS fail $FAIL"
 [ "$FAIL" -eq 0 ]

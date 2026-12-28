@@ -133,5 +133,22 @@ def proven(projects, task, verdict, patch, worker_session, home=None):
     return bool(owned) and (judged is None or owned[0] > judged[0])
 
 
+def cloud_verdict(projects, task, patch, home):
+    if latest(verifier_records(projects, task), patch):
+        return None
+    return cloud_record(home, task, patch)
+
+
+def main(arguments):
+    projects = os.path.expanduser("~/.claude/projects")
+    home = os.environ.get("LOOP_HOME") or os.path.expanduser("~/Home")
+    if arguments[1:2] == ["cloud"]:
+        verdict = cloud_verdict(projects, arguments[0], arguments[2], home)
+        if verdict:
+            print(verdict)
+        return 0 if verdict else 1
+    return 0 if proven(projects, *arguments[:4], home=home) else 1
+
+
 if __name__ == "__main__":
-    sys.exit(0 if proven(os.path.expanduser("~/.claude/projects"), *sys.argv[1:5], home=os.environ.get("LOOP_HOME") or os.path.expanduser("~/Home")) else 1)
+    sys.exit(main(sys.argv[1:]))

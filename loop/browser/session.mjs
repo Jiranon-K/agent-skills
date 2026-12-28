@@ -83,10 +83,23 @@ function bounceToLogin(page) {
   });
 }
 
+function trackRefusedCalls(page) {
+  const refused = new Set();
+  page.on('response', (response) => {
+    const request = response.request();
+    if (!['xhr', 'fetch'].includes(request.resourceType())) return;
+    const call = `${request.method()} ${response.url()}`;
+    if (response.status() === 401) refused.add(call);
+    else refused.delete(call);
+  });
+  return refused;
+}
+
 async function homeOpens(page) {
+  const refusedCalls = trackRefusedCalls(page);
   const response = await page.goto(origin + homePath, { timeout: 120_000 });
   if (response && response.status() >= 400) return false;
-  return isSignedIn(page);
+  return (await isSignedIn(page)) && refusedCalls.size === 0;
 }
 
 async function savedSessionWorks(browser) {

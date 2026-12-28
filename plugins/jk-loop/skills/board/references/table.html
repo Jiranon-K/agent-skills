@@ -1,0 +1,44 @@
+<style>
+#board{font-size:13px;line-height:1.55;color:var(--text-primary);padding:8px 0}
+#board a{color:var(--text-accent);text-decoration:none}
+#board table{width:100%;border-collapse:collapse;table-layout:fixed}
+#board th{text-align:left;font-weight:500;color:var(--text-secondary);padding:8px;border-bottom:1px solid var(--border-strong)}
+#board td{padding:9px 8px;border-bottom:0.5px solid var(--border-strong);vertical-align:top;overflow-wrap:anywhere}
+#board .topic td{font-weight:500;font-size:14px;padding-top:14px}
+#board .soft{color:var(--text-secondary)}
+#board .pill{display:inline-block;border-radius:8px;padding:2px 8px;background:var(--bg-neutral);color:var(--text-secondary)}
+#board .you{background:var(--bg-warning);color:var(--text-warning)}
+#board .stuck{background:var(--bg-danger);color:var(--text-danger)}
+#board .run{background:var(--bg-accent);color:var(--text-accent)}
+#board .below{padding-top:14px}
+</style>
+<h2 class="sr-only">Loop board</h2>
+<div id="board"></div>
+<script>
+(() => {
+const TASK = 'https://tracker.example.com/tasks/';
+const TOPICS = [
+  ['Search page', [
+    {key: 'APP-12', what: 'Show results while typing', mrs: [['!519', 'https://gitlab.example.com/team/web/-/merge_requests/519']], from: 'Cloud', tone: 'you', status: 'รอคุณ verify', note: 'MR ชน conflict'},
+    {key: 'APP-20', what: 'API that returns the results', mrs: [], from: 'ในเครื่อง', tone: 'run', status: 'กำลังทำ', note: ''},
+  ]],
+];
+const MERGED = ['APP-9'];
+const EPICS = [{key: 'APP-5', tone: '', status: 'ready', lines: ['epic/app-5-search', 'api: +1 ยังไม่เข้า develop, ตามหลัง 3', '/jk-loop:epic-mr APP-5']}];
+const MISMATCHES = [{key: 'APP-14', lines: ['MR merge แล้ว แต่ loop-state เป็น mr-open', '~/loop/bin/loop-watch APP-14']}];
+const safe = text => String(text).replace(/[&<>"]/g, sign => `&#${sign.charCodeAt(0)};`);
+const link = (text, url) => `<a href="${safe(url)}">${safe(text)}</a>`;
+const card = key => link(key, TASK + key);
+const pill = (text, tone = '') => `<span class="pill ${tone}">${safe(text)}</span>`;
+const soft = text => text ? `<div class="soft">${safe(text)}</div>` : '';
+const row = task => `<tr><td>${card(task.key)}</td><td>${safe(task.what)}</td><td>${task.mrs.map(mr => link(...mr)).join(' ') || '<span class="soft">ยังไม่มี</span>'}</td><td>${pill(task.from)}</td><td>${pill(task.status, task.tone)}${soft(task.note)}</td></tr>`;
+const topic = ([name, tasks], place) => `<tr class="topic"><td colspan="5">${place + 1}. ${safe(name)}</td></tr>${tasks.map(row).join('')}`;
+const below = (label, tone, item) => `<div class="below">${pill(label, tone)} ${card(item.key)}${item.lines.map(soft).join('')}</div>`;
+const columns = [12, 36, 13, 16, 23].map(width => `<col style="width:${width}%">`).join('');
+const names = ['การ์ด', 'แก้อะไร', 'MR', 'ที่มา', 'สถานะ'].map(name => `<th scope="col">${name}</th>`).join('');
+document.getElementById('board').innerHTML = `<table><colgroup>${columns}</colgroup><thead><tr>${names}</tr></thead><tbody>${TOPICS.map(topic).join('')}</tbody></table>`
+  + (MERGED.length ? `<div class="below">${pill('merge แล้ว ' + MERGED.length)} ${MERGED.map(card).join(' · ')}</div>` : '')
+  + EPICS.map(epic => below('Epic ' + epic.status, epic.tone, epic)).join('')
+  + MISMATCHES.map(item => below('⚠ ไม่ตรงกัน', 'stuck', item)).join('');
+})();
+</script>

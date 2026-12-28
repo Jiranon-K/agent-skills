@@ -144,13 +144,14 @@ Logs, state and summaries stay in `~/loop` on your machine and are never committ
 
 Run the tests with `scripts/test.sh`, all at once, or `scripts/test.sh loop-spec loop-merge` for some. GitHub runs the same script on every pull request.
 
-### All 24 skills
+### All 25 skills
 
 | Bucket | Skill | What it does |
 | --- | --- | --- |
 | productivity | `team-context` | Interviews you and saves who is who per team |
 | productivity | `deslop` | Removes AI-generated slop from the branch's diff |
 | productivity | `account-move` | Moves your Claude setup to another account, with a clickable checklist and a prompt per step |
+| productivity | `pick-card` | Shows the cards you can start now, with a button that copies the prompt of each for its cloud project |
 | design | `ui-ux-pro-max` | Searches styles, palettes, fonts, and UX rules |
 | personal | `ui-inspire` | Researches UI patterns, then designs an original UI |
 | personal | `dev-challenge-generator` | Writes Frontend Mentor-style portfolio challenges |

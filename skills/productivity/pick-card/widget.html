@@ -1,0 +1,130 @@
+<style>
+#pick{font-size:14px;line-height:1.6;color:var(--text-primary);padding:8px 0}
+#pick a{color:var(--text-accent);text-decoration:none}
+#pick .bar,#pick .line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#pick .grow{flex:1;min-width:0}
+#pick .soft{font-size:13px;color:var(--text-secondary)}
+#pick .card{background:var(--surface-2);border:0.5px solid var(--border-strong);border-radius:12px;padding:14px 16px;margin-top:10px}
+#pick .card.first{border:2px solid var(--fill-accent)}
+#pick .what{font-size:15px;font-weight:500;margin:6px 0 2px}
+#pick .pill{font-size:12px;border-radius:var(--radius);padding:2px 8px;background:var(--bg-neutral);color:var(--text-secondary)}
+#pick .accent{background:var(--bg-accent);color:var(--text-accent)}
+#pick .warning{background:var(--bg-warning);color:var(--text-warning)}
+#pick .first-product{background:var(--bg-tint-aqua);color:var(--text-tint-aqua)}
+#pick .second-product{background:var(--bg-tint-violet);color:var(--text-tint-violet)}
+#pick button[aria-pressed=true]{background:var(--bg-accent);color:var(--text-accent)}
+#pick textarea{width:100%;height:230px;margin-top:10px;font-size:12px;font-family:var(--font-mono);box-sizing:border-box}
+#pick .wait{border-top:0.5px solid var(--border-strong);padding:9px 0}
+#pick summary{cursor:pointer;font-weight:500;padding:18px 0 8px}
+#pick [hidden]{display:none}
+</style>
+<h2 class="sr-only">การ์ดที่เริ่มทำได้ตอนนี้ แยกตามโปรดักต์ พร้อมปุ่มคัดลอก Prompt</h2>
+<div id="pick">
+<div class="bar" id="pick-bar"></div>
+<div class="soft" id="pick-note" aria-live="polite" aria-atomic="true" style="min-height:22px;padding-top:6px"></div>
+<div id="pick-ready"></div>
+<details id="pick-wait"><summary></summary></details>
+</div>
+<script>
+(() => {
+const CHECKED = '28/12 22:30';
+const TASK = 'https://tracker.example.com/tasks/';
+const PRODUCTS = ['Product A', 'Product B'];
+const READY_LABEL = 'ready-for-agent';
+const GUIDE = 'เปิด thread ใหม่ 1 thread ให้การ์ดนี้ แล้วทำตามคู่มือของโปรเจกต์ ตั้งแต่ design จนเปิด MR';
+const READY = [
+  {key: 'APP-12', product: 'Product A', title: 'Search shows results while typing', status: 'Ready', what: 'ค้นหาแล้วเห็นผลทันทีระหว่างพิมพ์', why: 'ส่ง 11 ม.ค.', repos: ['web'], size: 'S', mine: true, label: false, partial: false, know: ['API อยู่บน staging แล้ว (คอมเมนต์ Ann 28/12 ใน APP-9)']},
+  {key: 'OPS-7', product: 'Product B', title: 'Calls end cleanly', status: 'Todo', what: 'วางสายแล้วระบบจบสายทันที', why: 'ด่วน', repos: ['api'], size: '', mine: false, label: true, partial: true, know: []},
+];
+const WAITING = [
+  {key: 'APP-14', product: 'Product A', what: 'หน้าเลือกแพ็กเกจ', reason: 'รอ APP-13 เสร็จก่อน'},
+];
+const promptOf = card => [
+  `เริ่มทำการ์ด ${card.key}: ${card.title}`,
+  TASK + card.key,
+  '',
+  GUIDE,
+  `repo: ${card.repos.join(', ')}`,
+  '',
+  'ผมอนุญาตสำหรับการ์ดนี้:',
+  card.mine ? '- รับการ์ดและย้ายเป็น In Progress' : '- assign การ์ดให้ผม (ตอนนี้ยังไม่มีคนรับ) และย้ายเป็น In Progress',
+  ...(card.label ? [] : [`- ใส่ label ${READY_LABEL} ให้การ์ดก่อนเริ่ม ผมตัดสินใจแล้วว่าการ์ดนี้พร้อมทำ`]),
+  '',
+  `เช็กเมื่อ ${CHECKED}: การ์ดอยู่ ${card.status} และไม่พบว่ามี thread, MR หรือ session บนเครื่องของผมทำอยู่ ให้เช็กซ้ำก่อนเริ่ม ถ้ามีคนทำอยู่แล้วให้หยุดและบอกผม`,
+  ...(card.know.length ? ['', 'ข้อมูลที่ควรรู้ก่อนเริ่ม (ตรวจกับการ์ดอีกครั้ง):', ...card.know.map(fact => `- ${fact}`)] : []),
+].join('\n');
+const make = (tag, props, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+const pill = (text, tone = '') => make('span', {className: `pill ${tone}`, textContent: text});
+const productPill = card => pill(card.product, PRODUCTS.indexOf(card.product) ? 'second-product' : 'first-product');
+const keyLink = card => make('a', {href: TASK + card.key, textContent: card.key});
+const note = make('span', {});
+document.getElementById('pick-note').append(note);
+const copyText = async area => {
+  try { await navigator.clipboard.writeText(area.value); return true; } catch { area.hidden = false; }
+  area.focus();
+  area.select();
+  try { return document.execCommand('copy'); } catch { return false; }
+};
+const readyCard = (card, first) => {
+  const area = make('textarea', {readOnly: true, hidden: true, value: promptOf(card)});
+  area.setAttribute('aria-label', `Prompt ของ ${card.key}`);
+  const show = make('button', {textContent: 'ดู Prompt'});
+  show.setAttribute('aria-expanded', 'false');
+  const sync = () => {
+    show.textContent = area.hidden ? 'ดู Prompt' : 'ซ่อน Prompt';
+    show.setAttribute('aria-expanded', String(!area.hidden));
+  };
+  show.onclick = () => { area.hidden = !area.hidden; sync(); };
+  const copy = make('button', {textContent: 'คัดลอก Prompt'});
+  copy.onclick = async () => {
+    const copied = await copyText(area);
+    sync();
+    copy.textContent = copied ? 'คัดลอกแล้ว' : 'กด ⌘C';
+    note.textContent = copied ? `คัดลอก ${card.key} แล้ว วางในแชตของโปรเจกต์ ${card.product} บน Claude` : 'เลือกข้อความให้แล้ว กด ⌘C เพื่อคัดลอก';
+    setTimeout(() => { copy.textContent = 'คัดลอก Prompt'; }, 2500);
+  };
+  const tags = [productPill(card), ...(first ? [pill('แนะนำใบแรก', 'accent')] : []), ...(card.partial ? [pill('เริ่มได้บางส่วน', 'warning')] : []), ...(card.mine ? [] : [pill('ยังไม่มีคนรับ', 'warning')])];
+  const facts = [card.why, card.repos.join(', '), card.size && `ขนาด ${card.size}`].filter(Boolean).join(' · ');
+  return make('div', {className: `card${first ? ' first' : ''}`},
+    make('div', {className: 'line'}, keyLink(card), ...tags),
+    make('div', {className: 'what', textContent: card.what}),
+    make('div', {className: 'soft', textContent: facts}),
+    ...card.know.map(fact => make('div', {className: 'soft', textContent: `• ${fact}`})),
+    make('div', {className: 'line', style: 'margin-top:10px'}, copy, show),
+    area);
+};
+const waitingRow = card => make('div', {className: 'wait'},
+  make('div', {className: 'line'}, keyLink(card), productPill(card), make('span', {className: 'grow', textContent: card.what})),
+  make('div', {className: 'soft', textContent: card.reason}));
+const rows = [];
+const ready = document.getElementById('pick-ready');
+const wait = document.getElementById('pick-wait');
+const place = (parent, card, node) => { rows.push([card.product, node]); parent.append(node); };
+PRODUCTS.forEach(product => {
+  const own = READY.filter(card => card.product === product);
+  own.forEach((card, index) => place(ready, card, readyCard(card, index === 0)));
+  if (!own.length) place(ready, {product}, make('div', {className: 'card soft', textContent: `${product} ไม่มีการ์ดที่เริ่มได้ตอนนี้`}));
+});
+WAITING.forEach(card => place(wait, card, waitingRow(card)));
+const count = (cards, product) => cards.filter(card => !product || card.product === product).length;
+const filters = [['ทั้งหมด', ''], ...PRODUCTS.map(product => [product, product])].map(([name, product]) => {
+  const button = make('button', {textContent: `${name} ${count(READY, product)}`});
+  button.onclick = () => choose(product);
+  return [button, product];
+});
+const choose = product => {
+  filters.forEach(([button, value]) => button.setAttribute('aria-pressed', String(value === product)));
+  rows.forEach(([value, node]) => { node.hidden = Boolean(product) && value !== product; });
+  wait.hidden = !count(WAITING, product);
+  wait.querySelector('summary').textContent = `ยังเริ่มไม่ได้ ${count(WAITING, product)} ใบ`;
+};
+const refresh = make('button', {textContent: 'เช็กใหม่ ↗'});
+refresh.onclick = () => sendPrompt('/pick-card');
+document.getElementById('pick-bar').append(...filters.map(([button]) => button), make('span', {className: 'grow'}), make('span', {className: 'soft', textContent: `เช็กเมื่อ ${CHECKED}`}), refresh);
+choose('');
+})();
+</script>

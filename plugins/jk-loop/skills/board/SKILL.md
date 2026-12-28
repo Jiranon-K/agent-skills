@@ -1,15 +1,22 @@
 ---
 name: board
-description: Shows where every Loop Engineering task stands right now, grouped by stage (in the sprint but not in the Loop yet, needs a grill, designing, design waits for the owner, waits for a Worker, Worker running, blocked, MR open and waits for verify, merged), as a colour widget in the Claude app or left-to-right box art in a terminal, then the promotion readiness of each Epic branch into the base. Flags sources that disagree. Read-only. Usage `/jk-loop:board`.
+description: Shows where every Loop Engineering task stands right now, in every space and whatever its sprint, with its stage (in the sprint but not in the Loop yet, needs a grill, designing, design waits for the owner, waits for a Worker, Worker running, blocked, MR open and waits for verify, merged), as one table grouped by topic in the Claude app or left-to-right box art by stage in a terminal, then the promotion readiness of each Epic branch into the base. Flags sources that disagree. Read-only. Usage `/jk-loop:board`.
 ---
 
 # Loop Board
 
 One picture of the Loop now: every task it has touched, in the stage it is in, and what the owner must do next. Reply in Thai, per `~/.claude/rules/explanation-style.md`. Run inline; no subagents.
 
-**Read-only.** Writes nothing: no files, no Artifact, no Workspace, GitLab, `loop-state`, `loop-spec` or `jk-loop:summary` marker. The only Workspace calls are the read-only `list_sprints` and `query_view` for the sprint below, `get_task` for the stage 5 candidates, and `get_space_doc` for the merge duty names of stage 8b; card links use the key. The only git calls are `git fetch` of the base and Epic branches and read-only `git rev-list` and `git cherry`; the board never opens an MR into the base.
+**Read-only.** Writes nothing: no files, no Artifact, no Workspace, GitLab, `loop-state`, `loop-spec` or `jk-loop:summary` marker. The only Workspace calls are the read-only `list_sprints` and `query_view`, `get_task` where step 1 asks for it, and `get_space_doc` for the merge duty names of stage 8b; card links use the key. The only git calls are `git fetch` of the base and Epic branches and read-only `git rev-list` and `git cherry`; the board never opens an MR into the base.
 
-**Current sprint only.** The board shows a task only when it is in its space's current sprint, its key is in the `workspace.md` list "Out-of-sprint tasks the owner asked for", or a cloud session works it: it has a cloud record (step 1) and its Workspace status is not complete. Every other task is left out: no card, no mismatch line, no count.
+**Every task in work, whatever its sprint.** The board shows an open task (its Workspace status is not complete) when any of these holds:
+
+- it is in its space's current sprint, or its key is in the `workspace.md` list "Out-of-sprint tasks the owner asked for";
+- it is assigned to the owner and its status is the space's "Working" or "MR open" status in `workspace.md`;
+- `loop-state` holds it, or `loop-spec` holds it with a status other than `none`;
+- it has a cloud record (step 1).
+
+A task in a planned sprint, or in none, is on the board like any other. Every other task is left out: no card, no mismatch line, no count. When a space in `workspace.md` ends with no task on the board, say so in the chat text, so that an empty space is never a silent gap.
 
 ## 1. Read the sources
 
@@ -17,24 +24,26 @@ Run these in one message:
 
 - `~/loop/bin/loop-state list` → `<task> status=… repo=… [branch=…] [base=…] [mr=…] [ui=…]`
 - The repos of the merge rota: the line `LOOP_ROTA_REPOS=` of `~/loop/config.sh` (run `grep '^LOOP_ROTA_REPOS=' ~/loop/config.sh`; read nothing else from that file). The sections "AI-SDLC spaces" and "Ready label of the other spaces" of `~/loop/workspace.md`: each listed space and its ready label.
-- The cloud records, where `~/Home/setup/bin/board-snapshot` exists: `git -C ~/Home fetch -q origin "+refs/heads/*:refs/remotes/origin/*"`, then `~/Home/setup/bin/board-snapshot cloud /dev/stdout` → per task `record` (`working`, `handoff`, `blocked`, `done`), `committed`, `state` (the `loop-state` of the cloud session, or null), `spec` and `mr`. A failed call is a mismatch line (`อ่าน record ของ cloud ไม่ได้: <error>`), never an empty result. Run `get_task` for each of these tasks that the sprint does not hold.
-- `~/loop/bin/loop-spec list` → `<task> <design status> repo=… risk=…`. It does not name a task that got its spec as a slice or part of another task's design, so after the sprint keys are known, run `~/loop/bin/loop-spec status <task>` for each sprint key it does not name and keep the answer (`approved` from a handed-out slice or part, `none` otherwise).
+- The cloud records, where `~/Home/setup/bin/board-snapshot` exists: `git -C ~/Home fetch -q origin "+refs/heads/*:refs/remotes/origin/*"`, then `~/Home/setup/bin/board-snapshot cloud /dev/stdout` → per task `record` (`working`, `handoff`, `blocked`, `done`), `committed`, `state` (the `loop-state` of the cloud session, or null), `spec` and `mr`. A `record` of `part` is a sub-task card with no record of its own: `state` and `spec` are its own, the rest is in its parent's record. A failed call is a mismatch line (`อ่าน record ของ cloud ไม่ได้: <error>`), never an empty result. Run `get_task` for each of these tasks that the Workspace query below does not return, and drop it when its status is complete.
+- `~/loop/bin/loop-spec list` → `<task> <design status> repo=… risk=…`. It does not name a task that got its spec as a slice or part of another task's design, so after the keys on the board are known, run `~/loop/bin/loop-spec status <task>` for each key it does not name and keep the answer (`approved` from a handed-out slice or part, `none` otherwise).
 - The table under `### ต้อง grill ก่อน Agent เริ่มได้` in `~/loop/state/last-triage.md` (its task cells are links already; keep them). "ไม่มี" means none.
 - `~/loop/bin/loop-orca sessions` → `result.agents`, the live sessions; a session's `title` starts with `<role> <task>` (`loop` = Worker, `design` = Designer, `check` = design check), followed by ` · <note>` once its status changed, and `state` is `working`, `waiting`, `blocked` or `done`. Match a session by that start of its title: in Orca every session shares one `worktreeId`, and in another terminal there is none.
 - The task URL base, the "Spaces" table and the list "Out-of-sprint tasks the owner asked for" in `~/loop/workspace.md`. Link a card as `<base>/tasks/<KEY>`.
-- Per space in that table: `list_sprints` `space=<key>` and take the sprint whose `state` is `running`, then `query_view` `space=<key>`, `sprint=<its id>`, `assignee=me`, `view_type=table`, `group=none`. The keys it returns, plus the owner's list, are the sprint keys. The same call with `open=true` added gives the open sprint tasks; keep each one's `status` and `route`. A failed call means the board cannot be filtered: say so in one line above the board and show every task.
+- Per space in that table, every space each time: `query_view` `space=<key>`, `assignee=me`, `open=true`, `view_type=table`, `group=none`, with no `sprint`. Keep each task's `status`, `route`, `labels` and `sprint`. `list_sprints` `space=<key>` names the current sprint, the one whose `state` is `running`. A failed call means tasks may be missing: say which space in one line above the board.
 
 Then, for each `loop-state` task with `mr=`, in one message: from `https://<host>/<path>/-/merge_requests/<n>` run `glab mr view <n> -R <host>/<path> -F json` and keep `state`, `draft`, `labels`, `title`. A failed call is a mismatch line (`อ่าน MR ไม่ได้: <error>`), never a guess.
 
-In the same message, run `get_task <task>` for each stage 5 candidate (a sprint task whose `loop-spec` status is `approved` and that has no `loop-state` entry). Keep its `subTasks` and its `dependencies.blockers`. A failed call is a mismatch line (`อ่าน card ไม่ได้: <error>`), and the task stays in stage 5 with no note.
+A task on the board whose status is "MR open" and that has no `mr` in `loop-state` or in its cloud record: run `get_task` and take the MR from its `links` of kind `pr`. Not from `pull_requests`: there the host of a gitlab.com MR can be wrong. Read it with `glab mr view` like the others; its labels and state place it in stage 8, 8b or 9.
+
+In the same message, run `get_task <task>` for each stage 5 candidate (a task whose `loop-spec` status is `approved` and that has no `loop-state` entry). Keep its `subTasks` and its `dependencies.blockers`. A failed call is a mismatch line (`อ่าน card ไม่ได้: <error>`), and the task stays in stage 5 with no note.
 
 ## 2. Put each task in one stage
 
-Drop every task that the rule "Current sprint only" leaves out before placing it. One source decides each stage. A task appears once, in the first stage that matches, in this order:
+Drop every task that the rule "Every task in work" leaves out before placing it. One source decides each stage. A task appears once, in the first stage that matches, in this order:
 
 | # | stage | owner acts | source and rule |
 |---|---|---|---|
-| 0 | ใน sprint ยังไม่เข้า loop | | an open sprint task that matches no stage below and is not a `split` design |
+| 0 | ใน sprint ยังไม่เข้า loop | | an open task of the current sprint, or one in a "Working" or "MR open" status, that matches no stage below and is not a `split` design |
 | 1 | ต้อง grill | | a row of the triage grill table |
 | 2 | Designer กำลังทำ | | `loop-spec` `designing` or `redo` |
 | 2b | กำลังตรวจ design | | `loop-spec` `checking` |
@@ -52,8 +61,9 @@ Drop every task that the rule "Current sprint only" leaves out before placing it
 
 Where a task is in both `loop-spec` and `loop-state`, `loop-state` decides (stages 6 to 9, 7b included, win over 2 to 5). `split` designs are not shown. A stage 0 task's `note` says why the Loop has not taken it, from its route and status: `ยังไม่มี ready-for-agent` (the space's ready label) when the task's space has one and the card lacks it, `route human`, `ยังไม่ triage` (no route), `อยู่ Triage`, `route agent แต่อยู่ <status>` when its status is not the space's "Pick from" status in `workspace.md`, `รอ part จาก <key>` when it carries the label `part-of:<key>`, `route agent รอรอบ cloud` when `~/loop/machine.sh` sets `LOOP_MAX_DESIGNERS_<SPACE>` to 0, or `route agent รอ Designer slot`. It has no `next`.
 
+A card with sub-task cards (`subTasks` not empty) is a parent whose work its parts carry: it is not shown in any stage, like a `split` design.
+
 Stage 5 from `get_task`:
-- A card with sub-task cards (`subTasks` not empty) is a parent whose work its parts carry: it is not shown, like a `split` design.
 - A blocker is unfinished when its `loop-state` status is set and is not `merged`, or, with no `loop-state` entry, when its Workspace status is not complete; this is the rule the runner uses before it starts a Worker. For each unfinished blocker the card gets the note `รอ <blocker> merge`. When that blocker sits in a ★ stage, the card's `next` is the blocker's own next command (for example `/jk-loop:merge-approved <blocker>`), so the owner sees which step unblocks it. The card itself is not counted in `★ รอคุณ <n>`: its blocker already is.
 
 Stage 8 sub-state, in the card's `note`, from the MR:
@@ -81,9 +91,9 @@ Add one mismatch line per case, saying what each source says and the command to 
 
 ## 3b. Epic promotion
 
-For each Epic branch that is the `base=` of a `loop-state` task or a line `<epic key> <epic branch>` of `~/loop/epics` (the key is the start of the branch name: `epic/pb-26-…` is `PB-26`), and that has a sprint task, find out whether the Epic branch is ready to merge into the base. Skip the section when no Epic qualifies.
+For each Epic branch that is the `base=` of a `loop-state` task or a line `<epic key> <epic branch>` of `~/loop/epics` (the key is the start of the branch name: `epic/pb-26-…` is `PB-26`), and that has a task on the board, find out whether the Epic branch is ready to merge into the base. Skip the section when no Epic qualifies.
 
-- **Bill of materials**: the Epic's cards are the `loop-state` tasks with `base=<epic branch>`, plus the sprint tasks labelled `part-of:<epic key>` or `part-of:<a key labelled part-of:<epic key>>`. Its repos are those cards' repos plus the `repo:` labels of the Epic card. Keep each card's Workspace status and, from step 1, its `loop-state` status and MR state.
+- **Bill of materials**: the Epic's cards are the `loop-state` tasks with `base=<epic branch>`, plus the tasks labelled `part-of:<epic key>` or `part-of:<a key labelled part-of:<epic key>>`. Its repos are those cards' repos plus the `repo:` labels of the Epic card. Keep each card's Workspace status and, from step 1, its `loop-state` status and MR state.
 - **Integration drift**, per repo, in one message: `git -C <main checkout> fetch origin <base> <epic branch>`, then `git -C <main checkout> cherry origin/<base> origin/<epic branch>` and count the `+` lines (commits not yet in the base), and `git -C <main checkout> rev-list --count origin/<epic branch>..origin/<base>` (commits the base has that the Epic lacks). A squash merge leaves `+` lines behind, so where a repo has any, run `glab mr list -R <host>/<path> --source-branch <epic branch> --target-branch <base> --merged -F json`: when a merged MR's `sha` is the head of `origin/<epic branch>`, the drift is 0. A repo with no Epic branch on origin shows `ไม่มี branch`. A failed call is a mismatch line, never a guess.
 - **Promotion readiness**, one of:
   - `ready`: every card is in the space's "After merge" status or `loop-state` `merged`, no MR into the Epic branch is open, and at least one repo has drift above 0. Next: `/jk-loop:epic-mr <epic key>` opens the MR `<epic branch> → <base>` in the repos that need one, and the merge rota merges it, never the owner.
@@ -94,24 +104,25 @@ For each Epic branch that is the `base=` of a `loop-state` task or a line `<epic
 
 ### Which form
 
-- **In the Claude app** (the tool `mcp__visualize__show_widget` is in the session): draw the board as one colour widget, per "Widget" below. No box art.
+- **In the Claude app** (the tool `mcp__visualize__show_widget` is in the session): one table grouped by topic, per "Widget" below. No box art.
 - **In a terminal**: the box art below.
 
 Stages, order, notes, next commands and mismatch rules are the same in both.
 
 ### Widget
 
-Call `mcp__visualize__read_me` (module `interactive`) once, then `show_widget` with one HTML widget the owner can read at a glance:
+The owner chose this form on 2026-12-28. Call `mcp__visualize__read_me` (module `interactive`) once. Read `references/table.html` next to this file, replace the example values of `TASK`, `TOPICS`, `MERGED`, `EPICS` and `MISMATCHES`, and pass the result to `show_widget`. Change nothing else in it: no tiles, no stage sections, no cards.
 
-- **Top**: a row of number tiles, one per non-empty stage in stage order, stage 8b included.
-- **Stages**: one section per non-empty stage in stage order, with a solid colour header (icon, name, count) and its tasks as cards or rows below. Each task shows its key as a link to the card, a short Thai title, the repo, the MR as a link, then note, next command and session when it has them. Never show an empty stage.
-- **★ stages come first**, above the others, and each next command is a button that calls `sendPrompt` with that command.
-- **Stage 8b** is a list with the reviewer, the handover date and what holds it, oldest first. `-` becomes `พร้อม merge`.
-- **Epic** boxes and **⚠ ไม่ตรงกัน** follow, the mismatches in the danger colour with the command to look.
-- **Colour is bright and means the stage**, the same one every time: grey not in the Loop, purple design (1 to 4), blue Worker (5, 6), red blocked (3, 7), pink ★ owner acts (4, 7b, 8), amber waits for the merge rota (8b), green merged (9). Where two apply, pink wins, then red. Solid saturated headers and tiles, pale tint behind cards, text readable in light and dark mode.
-- Text is 13px or larger, Thai, with no horizontal scroll at 680px.
+- **Topics**: group the tasks by what they are about, not by stage, repo or product. Tasks of one Epic or one parent card go together, then tasks on the same screen or feature. A topic name is a few plain Thai words; add the parent's key when there is one (`Developer mode: เลือกว่าใครเห็นฟีเจอร์ไหน (APP-32)`). Aim for 3 to 7 topics. Topics with a ★ task come first, and ★ tasks come first inside a topic.
+- **Every task of stages 0 to 8b is one row**, from every space. Count the rows against the tasks placed in step 2 before you draw: the two numbers are equal.
+- **แก้อะไร**: what changes for the user, in one short Thai line. Not the card's title.
+- **MR**: every MR of the task, linked, with its real host. An empty list shows `ยังไม่มี`.
+- **ที่มา**: `Cloud` for a task with a cloud record, `ในเครื่อง` for one in `loop-state` or `loop-spec` here, `ในเครื่อง + Cloud` for both, `-` for neither.
+- **สถานะ** (`status`, `tone`): ★ stages are `you`: `รอคุณรีวิว design` (4), `รอคุณดู UI` (7b), `รอคุณ verify` (8). Stages 1, 3 and 7 are `stuck`: `ต้อง grill`, `design ติด`, `ติดอยู่`. Stages 2, 2b, 5 and 6 are `run`: `กำลังออกแบบ`, `กำลังตรวจ design`, `รอ Worker`, `กำลังทำ`. The others have no tone: `ยังไม่เข้า Loop` (0), `รอเวร merge` (8b).
+- **note**: one short line, only when something is in the way or somebody else must act: a conflict, a failed pipeline, `กด review-gate`, who it waits for, for 8b the reviewer and the handover date, for 0 the reason from step 2. For a UI task that waits for e2e, `รอ e2e`.
+- **Below the table**: `MERGED` holds the keys of stage 9. `EPICS` holds the `ready` and `blocked` Epics of step 3b (`tone` `stuck` when blocked) with branch, drift per repo, then the critical path or the next command. `MISMATCHES` holds step 3, each with the command to look.
 
-The chat text under the widget is one or two lines: how many tasks wait for the owner, and the mismatch count when there are any. It does not repeat the widget.
+The chat text under the widget is one or two lines: how many tasks wait for the owner, any space with no task, and the mismatch count when there are any. It does not repeat the table.
 
 ### Box art
 

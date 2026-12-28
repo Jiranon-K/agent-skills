@@ -104,7 +104,7 @@ Then open Claude Code and type `/jk-loop:setup`. It asks for your own values, be
   <tr>
     <td align="center" valign="top" width="25%">
       <img src="docs/assets/inside-skills.webp" alt="A stack of lab handbooks" width="100%"><br>
-      <b><a href="docs/guide.md#all-24-skills">24 skills</a></b>
+      <b><a href="docs/guide.md#all-25-skills">25 skills</a></b>
     </td>
     <td align="center" valign="top" width="25%">
       <img src="docs/assets/inside-agents.webp" alt="Five small robots with tools" width="100%"><br>

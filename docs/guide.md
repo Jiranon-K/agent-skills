@@ -190,7 +190,7 @@ The plugin carries the example values. The Loop still needs the scripts under `l
 
 ### Which models does the Loop use?
 
-The Designer, the Worker and triage run Sonnet at medium effort. Both sessions start with `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` and `CLAUDE_CODE_SUBAGENT_EFFORT=high`, so a subagent that names no model or effort runs on Sonnet at high effort. A design-check session runs Sonnet at high effort. The design judge runs at every risk and comes from another vendor through `loop-ask`, with Claude Sonnet as the second judge for `risk:high` and as the fallback below it. Change a session's model in `loop/bin/loop-run.sh`: the defaults in `open_session` for the Designer and the Worker, `SESSION_EFFORT` in `start_design_check` for the design check.
+The Designer, the Worker and triage run Sonnet at medium effort. Both sessions start with `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` and `CLAUDE_CODE_SUBAGENT_EFFORT=high`, so a subagent that names no model or effort runs on Sonnet at high effort. A design-check session runs Sonnet at high effort. The design judge runs at every risk and comes from another vendor through `loop-ask`, with Claude Opus at medium effort as the second judge for `risk:high` and as the fallback below it. Change a session's model in `loop/bin/loop-run.sh`: the defaults in `open_session` for the Designer and the Worker, `SESSION_EFFORT` in `start_design_check` for the design check.
 
 ### Does anything run while I am away?
 

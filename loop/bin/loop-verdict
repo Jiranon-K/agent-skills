@@ -30,6 +30,8 @@ the patch, whitespace included, makes it stale.
 A PASS is proven by the transcript of the loop-verifier agent that recorded it, latest first, or by the
 owner's own session. A cloud session keeps no transcript: there the proof is the file that attest
 wrote, committed by a cloud session. Without any of these it is unproven and the merge is refused.
+When this machine has no verdict on the pushed patch, check uses the latest one that a cloud session
+committed for that patch, unless a loop-verifier here has judged it.
 USAGE
   exit 2
 }
@@ -152,13 +154,24 @@ is_proven() {
   [ "$1" = FAIL ] || python3 -I -B "$CHECKS/proof.py" "$TASK" "$1" "$2" "$("$STATE" get "$TASK" session)"
 }
 
+cloud_verdict() {
+  python3 -I -B "$CHECKS/proof.py" "$TASK" cloud "$1"
+}
+
 check() {
-  local verdict patch
+  local verdict patch cloud
   verdict=$("$STATE" get "$TASK" verdict) || verdict=""
-  [ -n "$verdict" ] || { echo none; return 0; }
-  fetch_pushed
+  if ! (fetch_pushed); then
+    [ -z "$verdict" ] || exit 1
+    echo none
+    return 0
+  fi
   patch=$(patch_of "$MAIN" "refs/remotes/origin/$BRANCH")
-  [ "$patch" = "$("$STATE" get "$TASK" verdict_patch)" ] || { echo "stale $verdict"; return 0; }
+  if [ -z "$verdict" ] || [ "$patch" != "$("$STATE" get "$TASK" verdict_patch)" ]; then
+    cloud=$(cloud_verdict "$patch") && { echo "current $cloud"; return 0; }
+    [ -n "$verdict" ] && echo "stale $verdict" || echo none
+    return 0
+  fi
   is_proven "$verdict" "$patch" || { echo "unproven $verdict"; return 0; }
   echo "current $verdict"
 }

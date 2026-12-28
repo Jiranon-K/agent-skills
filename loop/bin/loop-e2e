@@ -11,6 +11,8 @@ PORT="${LOOP_E2E_PORT:-4200}"
 WAIT_LIMIT="${LOOP_E2E_WAIT:-3600}"
 BOOT_LIMIT="${LOOP_E2E_BOOT:-600}"
 POLL="${LOOP_E2E_POLL:-5}"
+SETTLE="${LOOP_E2E_SETTLE:-8}"
+SETTLE_LIMIT="${LOOP_E2E_SETTLE_LIMIT:-120}"
 READY="${LOOP_E2E_READY:-Compiled successfully|bundle generation complete}"
 BROKEN="${LOOP_E2E_BROKEN:-Failed to compile|bundle generation failed|EADDRINUSE|heap out of memory}"
 
@@ -25,7 +27,7 @@ loop-e2e lends the one e2e port to one browser run at a time.
   loop-e2e <task> --release                           end that task's hold
 
 It waits for the port's lock, serves <dir> (default: the task's worktree) with the repo's dev command,
-waits for the compile, logs in from the task's worktree, runs <command> in the current folder, then stops the server and frees the
+waits for the compile and until the server answered at once for LOOP_E2E_SETTLE (8) seconds in a row, logs in from the task's worktree, runs <command> in the current folder, then stops the server and frees the
 lock, also when the command fails or the run is stopped. --hold runs no login and no command: it prints the URL,
 then keeps the server up until --release or <seconds> (LOOP_E2E_HOLD, 1200) pass. Exit code: the command's, 75 when the port stays
 busy, 70 when the server does not come up.
@@ -83,6 +85,14 @@ release() {
   rm -f "$RELEASE"
   echo "loop-e2e: released $TASK"
   exit 0
+}
+
+settle() {
+  local quick=0 until_time=$(($(date +%s) + SETTLE_LIMIT))
+  while [ "$quick" -lt "$SETTLE" ] && [ "$(date +%s)" -lt "$until_time" ]; do
+    curl -s -o /dev/null -m 2 "http://localhost:$PORT/"
+    case $? in 7) return ;; 28) quick=0 ;; *) quick=$((quick + 1)); sleep 1 ;; esac
+  done
 }
 
 hold() {
@@ -235,6 +245,8 @@ while [ "$booted" -lt "$BOOT_LIMIT" ]; do
   booted=$((booted + 1))
 done
 [ "$booted" -lt "$BOOT_LIMIT" ] || die "the dev server did not compile in $BOOT_LIMIT seconds, see $SERVER_LOG" 70
+
+settle
 
 if [ -n "$LOGIN_CMD" ] && [ -z "$HOLD" ]; then
   (cd "$WORKTREE" && exec env $RUN_ENV /bin/bash -c "$LOGIN_CMD") &

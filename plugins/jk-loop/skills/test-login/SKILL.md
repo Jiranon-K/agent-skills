@@ -11,15 +11,27 @@ description: How a web page is tested in a browser here, with Playwright MCP sig
 
 Local first: a criterion is proven on this machine or in the cloud VM, against the code of the branch. The owner reads that result and does not test it again. Go to dev or staging only for what a local run cannot show: an outside service, old or real data, or an environment's own settings. Say with each result where it ran and, for a page, which API answered: the real one started locally, dev or staging, or a mock.
 
+### The real API on this machine
+
+`~/Home/setup/bin/cloud-backend` starts the databases and the real API of Voicebot or Chatbot with made-up data, on the Mac and in a cloud VM. No staging, no account, no login step. A page and a backend branch that are not merged, tagged or deployed are tested together:
+
+1. `cloud-backend PRODUCT up --worktree <backend repo key>=<path>`, one `--worktree` per changed backend repo. For chatbot `--worktree packages=<path>` takes the shared packages without a tag. Repos you leave out run the newest code of their base branch.
+2. An API criterion: `cloud-backend PRODUCT test`, then your own `.bru` files with `bru run`.
+3. A page criterion: `cloud-e2e TASK --local <absolute path of your spec>`. For work that is no Loop card: `cloud-e2e <name> --local --worktree <page repo key>=<path> <spec>`.
+4. `cloud-backend PRODUCT down` at once when you are done. On the Mac only one product runs at a time, and it has 8 GB of memory.
+
+What it can prove, the test data and the limits: "The real backend in the VM" in `~/Home/docs/loop/cloud/README.md`. Copy the `code:` lines into the report.
+
 ## Tool
 
 | Situation | Tool |
 |---|---|
-| Any page check on local, dev or staging | Playwright MCP, server `playwright` (headless): `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_fill_form`, `browser_take_screenshot`, `browser_console_messages`, `browser_network_requests` |
+| A page or an API with the real API started here | `cloud-backend` and `cloud-e2e --local`, as above |
+| Any other page check on local, dev or staging | Playwright MCP, server `playwright` (headless): `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_fill_form`, `browser_take_screenshot`, `browser_console_messages`, `browser_network_requests` |
 | A walk the owner watches (`/jk-loop:e2e` only) | Playwright MCP, server `playwright-window` |
 | A backend API | Bruno CLI: `bru run <folder or .bru file> --env <env>` in a Bruno collection, the repo's own when it has one, else one you write in `~/loop/state/api-<task>/` |
 | A CAPTCHA, or production with the owner logged in | Claude in Chrome |
-| Any of these in a cloud thread (`CLAUDE_CODE_REMOTE` is `true`) | No Playwright MCP there. The page: `~/Home/setup/bin/cloud-e2e TASK --local`. The API: `~/Home/setup/bin/cloud-backend PRODUCT up`, then `bru run`. Both run the real API inside the VM with its own test user, so skip the login steps below. How: "The real backend in the VM" in `~/Home/docs/loop/cloud/README.md` |
+| Any of these in a cloud thread (`CLAUDE_CODE_REMOTE` is `true`) | No Playwright MCP there. The page: `~/Home/setup/bin/cloud-e2e TASK --local`. The API: `~/Home/setup/bin/cloud-backend PRODUCT up`, then `bru run`. See "The real API on this machine" above, and skip the login steps below |
 
 Both MCP servers run `~/loop/bin/loop-mcp-browser`: an isolated browser signed in to every site `loop-login` saved. An agent tests headless, without asking, on sites with access `full` or `test-data`. Google, LINE and Firebase popups, a one-time code and a consent screen are the owner's: no tool here drives them, so use the site's own form.
 

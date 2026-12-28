@@ -15,6 +15,7 @@ description: How a web page is tested in a browser here, with Playwright MCP sig
 | A walk the owner watches (`/jk-loop:e2e` only) | Playwright MCP, server `playwright-window` |
 | A backend API | Bruno CLI: `bru run <folder or .bru file> --env <env>` in a Bruno collection, the repo's own when it has one, else one you write in `~/loop/state/api-<task>/` |
 | A CAPTCHA, or production with the owner logged in | Claude in Chrome |
+| Any of these in a cloud thread (`CLAUDE_CODE_REMOTE` is `true`) | No Playwright MCP there. The page: `~/Home/setup/bin/cloud-e2e TASK --local`. The API: `~/Home/setup/bin/cloud-backend PRODUCT up`, then `bru run`. Both run the real API inside the VM with its own test user, so skip the login steps below. How: "The real backend in the VM" in `~/Home/docs/loop/cloud/README.md` |
 
 Both MCP servers run `~/loop/bin/loop-mcp-browser`: an isolated browser signed in to every site `loop-login` saved. An agent tests headless, without asking, on sites with access `full` or `test-data`. Google, LINE and Firebase popups, a one-time code and a consent screen are the owner's: no tool here drives them, so use the site's own form.
 

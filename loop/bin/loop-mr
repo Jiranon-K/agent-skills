@@ -53,6 +53,15 @@ line_of() { grep -n -m1 -- "$1" "$BODY" | cut -d: -f1; }
 
 has_content() { awk -v from="$1" -v to="$2" -v pattern="$3" 'NR > from && NR < to && $0 ~ pattern { found = 1 } END { exit !found }' "$BODY"; }
 
+results_table() {
+  tail -n "+$1" "$BODY" | awk -F'|' '
+    /^ *\| *Criterion *\| *Result *\| *Where *\| *Proof *\| *$/ { inside = 1; next }
+    !inside || /^ *\|[-: |]+$/ { next }
+    !/^ *\|/ { exit }
+    { rows++; if ($3 !~ /^ *(passed|not tested) *$/ || $4 !~ /local|dev|staging/) bad = 1 }
+    END { exit !(rows && !bad) }'
+}
+
 check_order() {
   local heading line previous=0 missing=""
   for heading in "$@"; do
@@ -102,6 +111,8 @@ check_body() {
     || die "Verification needs a '**Before:**' line"
   sed -n "${verification},\$p" "$BODY" | grep -q '\*\*After:\*\*' \
     || die "Verification needs an '**After:**' line"
+  results_table "$verification" \
+    || die "Verification needs the table '| Criterion | Result | Where | Proof |', each row with 'passed' or 'not tested', then local, dev or staging"
 }
 
 warn_size() {

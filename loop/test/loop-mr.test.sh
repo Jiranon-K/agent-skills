@@ -61,7 +61,8 @@ write_body() {
     '## What changed' '' '- Adds the thing.' '' '```diff' '+ thing' '```' '' \
     '## Scope' '' 'The thing only.' '' \
     '## Blast Radius' '' '**Door:** two-way' '' 'Touches the thing page only.' '' \
-    '## Verification' '' '- **Before:** 1 failed' '  **After:** 9 passed' > "$BODY"
+    '## Verification' '' '- **Before:** 1 failed' '  **After:** 9 passed' '' \
+    '| Criterion | Result | Where | Proof |' '|---|---|---|---|' '| The list loads | passed | local, real API | ac1.png |' > "$BODY"
 }
 refused() {
   run EX-1 >/dev/null && fail "$1: expected a refusal" || ok
@@ -77,6 +78,16 @@ write_body; sed -i.bak '/Before/d' "$BODY"
 refused "a verification without a before"
 write_body; sed -i.bak 's/two-way/maybe/' "$BODY"
 refused "a door that is neither one-way nor two-way"
+write_body; sed -i.bak '/Criterion/d' "$BODY"
+refused "a verification without the results table"
+write_body; sed -i.bak '/The list loads/d' "$BODY"
+refused "a results table with no row"
+write_body; sed -i.bak 's/| passed |/| |/' "$BODY"
+refused "a row without a result"
+write_body; echo '| The mail arrives | probably | local | none |' >> "$BODY"
+refused "a later row with a result of its own wording"
+write_body; sed -i.bak 's/local, real API/somewhere/' "$BODY"
+refused "a row that does not say where it ran"
 write_body; sed -i.bak 's/^## Verification$/## Evidence/' "$BODY"
 refused "a renamed section"
 write_body; sed -i.bak '/^## Scope$/d' "$BODY"
@@ -136,7 +147,8 @@ write_rota_body() {
     '## Scope' '' 'The thing only.' '' \
     '## Decisions made by the agent' '' 'None' '' \
     '## Blast Radius' '' '**Door:** two-way' '' 'Touches the thing page only.' '' \
-    '## Verification' '' '- **Before:** 1 failed' '  **After:** 9 passed' > "$BODY"
+    '## Verification' '' '- **Before:** 1 failed' '  **After:** 9 passed' '' \
+    '| Criterion | Result | Where | Proof |' '|---|---|---|---|' '| The list loads | passed | local, real API | ac1.png |' > "$BODY"
 }
 tradeoffs_before() { awk -v heading="$1" '$0 == heading { print "## Tradeoffs"; print ""; print "None."; print "" } { print }' "$BODY" > "$BODY.new" && mv "$BODY.new" "$BODY"; }
 echo 'LOOP_ROTA_REPOS="other web-app"' >> "$LOOP_DIR/config.sh"

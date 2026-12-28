@@ -7,6 +7,10 @@ description: How a web page is tested in a browser here, with Playwright MCP sig
 
 `~/loop/bin/loop-login list` shows every site with its host, its access, whether an account is stored (and the site it shares one with) and its test target. With no `<site>` and no test to run, show the list in Thai and stop.
 
+## Where
+
+Local first: a criterion is proven on this machine or in the cloud VM, against the code of the branch. The owner reads that result and does not test it again. Go to dev or staging only for what a local run cannot show: an outside service, old or real data, or an environment's own settings. Say with each result where it ran and, for a page, which API answered: the real one started locally, dev or staging, or a mock.
+
 ## Tool
 
 | Situation | Tool |
